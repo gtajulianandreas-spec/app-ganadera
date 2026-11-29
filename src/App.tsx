@@ -66,47 +66,49 @@ export const App: React.FC = () => {
   // Farms and active selection
   const [selectedFarmId, setSelectedFarmId] = useState<string>('farm-1');
   const isGlobal = selectedFarmId === 'all';
+  const authState = useOptionalAuth();
+  const tenantKey = authState?.user?.id ?? 'anon';
 
   // Reactive Dexie live queries (indexed by farmId in Dexie v3)
-  const farms = useLiveQuery(() => db.farms.toArray(), [], [] as Farm[]);
+  const farms = useLiveQuery(() => db.farms.toArray(), [tenantKey], [] as Farm[]);
   const displayedAnimals = useLiveQuery(
     () => (isGlobal ? db.animals.toArray() : db.animals.where('farmId').equals(selectedFarmId).toArray()),
-    [isGlobal, selectedFarmId],
+    [isGlobal, selectedFarmId, tenantKey],
     [] as Animal[]
   );
   const displayedLots = useLiveQuery(
     () => (isGlobal ? db.lots.toArray() : db.lots.where('farmId').equals(selectedFarmId).toArray()),
-    [isGlobal, selectedFarmId],
+    [isGlobal, selectedFarmId, tenantKey],
     [] as Lot[]
   );
   const displayedPastures = useLiveQuery(
     () => (isGlobal ? db.pastures.toArray() : db.pastures.where('farmId').equals(selectedFarmId).toArray()),
-    [isGlobal, selectedFarmId],
+    [isGlobal, selectedFarmId, tenantKey],
     [] as Pasture[]
   );
   const displayedReproEvents = useLiveQuery(
     () => (isGlobal ? db.reproductionEvents.reverse().toArray() : db.reproductionEvents.where('farmId').equals(selectedFarmId).reverse().toArray()),
-    [isGlobal, selectedFarmId],
+    [isGlobal, selectedFarmId, tenantKey],
     [] as ReproductionEvent[]
   );
   const displayedMilking = useLiveQuery(
     () => (isGlobal ? db.milkingRecords.reverse().toArray() : db.milkingRecords.where('farmId').equals(selectedFarmId).reverse().toArray()),
-    [isGlobal, selectedFarmId],
+    [isGlobal, selectedFarmId, tenantKey],
     [] as MilkingRecord[]
   );
   const displayedWeights = useLiveQuery(
     () => (isGlobal ? db.weightRecords.reverse().toArray() : db.weightRecords.where('farmId').equals(selectedFarmId).reverse().toArray()),
-    [isGlobal, selectedFarmId],
+    [isGlobal, selectedFarmId, tenantKey],
     [] as WeightRecord[]
   );
   const displayedHealth = useLiveQuery(
     () => (isGlobal ? db.healthRecords.reverse().toArray() : db.healthRecords.where('farmId').equals(selectedFarmId).reverse().toArray()),
-    [isGlobal, selectedFarmId],
+    [isGlobal, selectedFarmId, tenantKey],
     [] as HealthRecord[]
   );
   const displayedFinances = useLiveQuery(
     () => (isGlobal ? db.financialRecords.reverse().toArray() : db.financialRecords.where('farmId').equals(selectedFarmId).reverse().toArray()),
-    [isGlobal, selectedFarmId],
+    [isGlobal, selectedFarmId, tenantKey],
     [] as FinancialRecord[]
   );
 
@@ -129,8 +131,6 @@ export const App: React.FC = () => {
   const [chipScanCallback, setChipScanCallback] = useState<((code: string) => void) | null>(null);
   const [activeDevice, setActiveDevice] = useState<SimulatedDevice>('none');
 
-  const authState = useOptionalAuth();
-
   useEffect(() => {
     if (authState?.urlVerifyToken || authState?.urlResetToken || authState?.urlAuthError) {
       setIsAuthModalOpen(true);
@@ -147,23 +147,34 @@ export const App: React.FC = () => {
     }
   }, [farms, selectedFarmId]);
 
-  // Initialize DB and Seed Data once on mount
+  // Initialize DB and Seed Data once on mount (never block UI on transient DB/tenant switch errors)
   useEffect(() => {
-    async function init() {
-      setIsLoading(true);
-      await seedDemoDataIfEmpty();
-      syncEngine.startPeriodicSync();
-      setIsLoading(false);
+    let mounted = true;
+    const safetyTimer = setTimeout(() => {
+      if (mounted) setIsLoading(false);
+    }, 4000);
 
-      // Check if new tester should see welcome onboarding
-      const hasSeen = localStorage.getItem('has_seen_pilot_welcome');
-      if (!hasSeen) {
-        setIsWelcomeOpen(true);
+    async function init() {
+      try {
+        await seedDemoDataIfEmpty();
+      } catch (err) {
+        console.warn('[INIT SEED WARNING]', err);
+      } finally {
+        if (mounted) {
+          syncEngine.startPeriodicSync();
+          setIsLoading(false);
+          const hasSeen = localStorage.getItem('has_seen_pilot_welcome');
+          if (!hasSeen) {
+            setIsWelcomeOpen(true);
+          }
+        }
       }
     }
-    init();
+    void init();
 
     return () => {
+      mounted = false;
+      clearTimeout(safetyTimer);
       syncEngine.stopPeriodicSync();
     };
   }, []);
