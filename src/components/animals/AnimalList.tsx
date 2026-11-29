@@ -47,16 +47,45 @@ export const AnimalList: React.FC<AnimalListProps> = ({
   const [selectedPurpose, setSelectedPurpose] = useState<string>('all');
   const [selectedStage, setSelectedStage] = useState<string>('all');
   const [selectedLotId, setSelectedLotId] = useState<string>('all');
+  const [sortBy, setSortBy] = useState<'tag_asc' | 'weight_desc' | 'weight_asc' | 'recent'>('tag_asc');
   const [viewMode, setViewMode] = useState<'table' | 'grid'>('table');
 
   const lotMap = useMemo(() => new Map(lots.map(l => [l.id, l])), [lots]);
   const farmMap = useMemo(() => new Map(farms.map(f => [f.id, f])), [farms]);
 
-  // Filter animals
+  const herdStats = useMemo(() => {
+    const active = animals.filter(a => a.status === 'active');
+    const females = active.filter(a => a.gender === 'female').length;
+    const males = active.length - females;
+    const weighted = active.filter(a => typeof a.currentWeightKg === 'number' && a.currentWeightKg > 0);
+    const avgWeightKg =
+      weighted.length > 0
+        ? Math.round(weighted.reduce((sum, a) => sum + (a.currentWeightKg || 0), 0) / weighted.length)
+        : 0;
+    const rfidCount = active.filter(a => Boolean(a.electronicId)).length;
+    return { activeCount: active.length, females, males, avgWeightKg, rfidCount };
+  }, [animals]);
+
+  const hasActiveFilters =
+    searchTerm.trim() !== '' ||
+    selectedGender !== 'all' ||
+    selectedPurpose !== 'all' ||
+    selectedStage !== 'all' ||
+    selectedLotId !== 'all';
+
+  const resetFilters = () => {
+    setSearchTerm('');
+    setSelectedGender('all');
+    setSelectedPurpose('all');
+    setSelectedStage('all');
+    setSelectedLotId('all');
+  };
+
+  // Filter & sort animals
   const filteredAnimals = useMemo(() => {
     const searchLower = searchTerm.trim().toLowerCase();
-    return animals.filter(a => {
-      const matchesSearch = 
+    const list = animals.filter(a => {
+      const matchesSearch =
         !searchLower ||
         a.earTagCode.toLowerCase().includes(searchLower) ||
         (a.name && a.name.toLowerCase().includes(searchLower)) ||
@@ -69,7 +98,14 @@ export const AnimalList: React.FC<AnimalListProps> = ({
 
       return matchesSearch && matchesGender && matchesPurpose && matchesStage && matchesLot;
     });
-  }, [animals, searchTerm, selectedGender, selectedPurpose, selectedStage, selectedLotId]);
+
+    return [...list].sort((a, b) => {
+      if (sortBy === 'weight_desc') return (b.currentWeightKg || 0) - (a.currentWeightKg || 0);
+      if (sortBy === 'weight_asc') return (a.currentWeightKg || 0) - (b.currentWeightKg || 0);
+      if (sortBy === 'recent') return (b.updatedAt || 0) - (a.updatedAt || 0);
+      return a.earTagCode.localeCompare(b.earTagCode, 'es', { numeric: true });
+    });
+  }, [animals, searchTerm, selectedGender, selectedPurpose, selectedStage, selectedLotId, sortBy]);
 
   const handleExportExcel = async () => {
     const { ExcelService } = await import('../../services/excelService');
@@ -87,18 +123,18 @@ export const AnimalList: React.FC<AnimalListProps> = ({
   return (
     <div className="space-y-4">
       {/* Top Banner & Action Header */}
-      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 bg-white p-5 rounded-2xl border border-gray-200 shadow-xs">
+      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 bg-[#FFFDF6] p-5 rounded-2xl border border-[#E2DFD5] shadow-2xs">
         <div className="min-w-0">
-          <h1 className="text-lg sm:text-xl font-bold text-gray-900 tracking-tight flex items-center flex-wrap gap-2">
+          <h1 className="text-lg sm:text-xl font-bold text-[#18392B] tracking-tight flex items-center flex-wrap gap-2">
             <span>Inventario de Ganado</span>
-            <span className="text-xs sm:text-sm font-semibold bg-gray-100 text-gray-700 px-2.5 py-0.5 rounded-full whitespace-nowrap shrink-0 tabular-nums">
+            <span className="text-xs sm:text-sm font-semibold bg-[#F8F2DC] text-[#18392B] px-2.5 py-0.5 rounded-full whitespace-nowrap shrink-0 tabular-nums border border-[#E2DFD5]">
               {filteredAnimals.length} de {animals.length} cabezas
             </span>
           </h1>
-          <p className="text-xs text-gray-500 mt-1">
-            {currentFarmId === 'all' 
+          <p className="text-xs text-[#5C6B63] mt-1">
+            {currentFarmId === 'all'
               ? 'Visión consolidada de todas las haciendas registradas con trazabilidad fotográfica'
-              : `Hacienda activa: ${farmMap.get(currentFarmId)?.name || 'Finca'} • Control individual de pesaje y ordeño`}
+              : `Hacienda activa: ${farmMap.get(currentFarmId)?.name || 'Finca'} · Control individual de pesaje y ordeño`}
           </p>
         </div>
 
@@ -106,7 +142,7 @@ export const AnimalList: React.FC<AnimalListProps> = ({
           {/* Primary Action */}
           <button
             onClick={onOpenCreate}
-            className="col-span-2 sm:col-span-1 sm:order-4 inline-flex items-center justify-center px-3.5 py-2 text-xs font-bold rounded-xl bg-ranch-600 hover:bg-ranch-700 text-white transition-colors shadow-xs whitespace-nowrap"
+            className="col-span-2 sm:col-span-1 sm:order-4 inline-flex items-center justify-center px-3.5 py-2 text-xs font-bold rounded-xl bg-[#18392B] hover:bg-[#214C3A] text-[#FFFDF6] transition-colors shadow-xs whitespace-nowrap"
           >
             <Plus className="w-4 h-4 mr-1.5 shrink-0" />
             Nuevo Animal
@@ -115,23 +151,23 @@ export const AnimalList: React.FC<AnimalListProps> = ({
           {/* Visual Search Button */}
           <button
             onClick={() => onOpenVisualSearch && onOpenVisualSearch()}
-            className="sm:order-1 inline-flex items-center justify-center px-3 py-2 text-xs font-semibold rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 transition-colors whitespace-nowrap"
+            className="sm:order-1 inline-flex items-center justify-center px-3 py-2 text-xs font-semibold rounded-xl bg-[#F8F2DC] hover:bg-[#efe5c2] text-[#18392B] border border-[#E2DFD5] transition-colors whitespace-nowrap"
             title="Buscar ganado cargando o tomando una fotografía"
           >
-            <Camera className="w-3.5 h-3.5 mr-1.5 text-emerald-600 shrink-0" />
+            <Camera className="w-3.5 h-3.5 mr-1.5 text-[#18392B] shrink-0" />
             Buscar por Foto
           </button>
 
           <button
             onClick={handleExportExcel}
-            className="sm:order-2 inline-flex items-center justify-center px-3 py-2 text-xs font-semibold rounded-xl bg-white hover:bg-gray-50 text-gray-700 transition-colors border border-gray-200 shadow-2xs whitespace-nowrap"
+            className="sm:order-2 inline-flex items-center justify-center px-3 py-2 text-xs font-semibold rounded-xl bg-[#FFFDF6] hover:bg-[#F4F3EF] text-[#18392B] transition-colors border border-[#E2DFD5] whitespace-nowrap"
           >
             <Download className="w-3.5 h-3.5 mr-1.5 shrink-0" />
             Exportar
           </button>
           <button
             onClick={onOpenBulk}
-            className="col-span-2 sm:col-span-1 sm:order-3 inline-flex items-center justify-center px-3 py-2 text-xs font-semibold rounded-xl bg-white hover:bg-gray-50 text-gray-700 transition-colors border border-gray-200 shadow-2xs whitespace-nowrap"
+            className="col-span-2 sm:col-span-1 sm:order-3 inline-flex items-center justify-center px-3 py-2 text-xs font-semibold rounded-xl bg-[#FFFDF6] hover:bg-[#F4F3EF] text-[#18392B] transition-colors border border-[#E2DFD5] whitespace-nowrap"
           >
             <Upload className="w-3.5 h-3.5 mr-1.5 shrink-0" />
             Carga Masiva
@@ -139,39 +175,64 @@ export const AnimalList: React.FC<AnimalListProps> = ({
         </div>
       </div>
 
+      {/* Operational Herd KPI Strip */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="bg-[#FFFDF6] border border-[#E2DFD5] rounded-2xl p-3.5">
+          <p className="text-[11px] font-semibold text-[#5C6B63]">Cabezas activas</p>
+          <p className="text-xl font-extrabold text-[#18392B] tabular-nums mt-0.5">{herdStats.activeCount}</p>
+        </div>
+        <div className="bg-[#FFFDF6] border border-[#E2DFD5] rounded-2xl p-3.5">
+          <p className="text-[11px] font-semibold text-[#5C6B63]">Hembras / Machos</p>
+          <p className="text-xl font-extrabold text-[#18392B] tabular-nums mt-0.5">
+            {herdStats.females} <span className="text-sm font-semibold text-[#5C6B63]">/ {herdStats.males}</span>
+          </p>
+        </div>
+        <div className="bg-[#FFFDF6] border border-[#E2DFD5] rounded-2xl p-3.5">
+          <p className="text-[11px] font-semibold text-[#5C6B63]">Peso promedio</p>
+          <p className="text-xl font-extrabold text-[#18392B] tabular-nums mt-0.5">
+            {herdStats.avgWeightKg > 0 ? `${herdStats.avgWeightKg} kg` : '—'}
+          </p>
+        </div>
+        <div className="bg-[#FFFDF6] border border-[#E2DFD5] rounded-2xl p-3.5">
+          <p className="text-[11px] font-semibold text-[#5C6B63]">Identificados RFID</p>
+          <p className="text-xl font-extrabold text-[#18392B] tabular-nums mt-0.5">{herdStats.rfidCount}</p>
+        </div>
+      </div>
+
       {/* Filter and Search Bar */}
-      <div className="bg-white p-4 rounded-2xl border border-gray-200 shadow-xs space-y-3">
+      <div className="bg-[#FFFDF6] p-4 rounded-2xl border border-[#E2DFD5] shadow-2xs space-y-3">
         {/* Row 1: Search + RFID + View Toggle */}
         <div className="flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center">
           <div className="flex items-center flex-1 gap-2">
             <div className="relative flex-1 min-w-0">
-              <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
+              <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[#5C6B63] pointer-events-none" />
               <input
                 type="text"
                 value={searchTerm}
                 onChange={e => setSearchTerm(e.target.value)}
-                placeholder="Buscar por arete (ej. HLP-101), nombre o chip RFID..."
-                className="w-full pl-9 pr-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-ranch-500 focus:bg-white transition-all"
+                aria-label="Buscar animal por arete, nombre o chip RFID"
+                placeholder="Buscar por arete, nombre o chip RFID..."
+                className="w-full pl-9 pr-3 py-2 bg-[#F4F3EF] border border-[#E2DFD5] rounded-xl text-sm text-[#18392B] placeholder:text-[#5C6B63]/70 focus:outline-none focus:ring-2 focus:ring-[#18392B]/25 focus:bg-[#FFFDF6] transition-colors"
               />
             </div>
             {onOpenScanner && (
               <button
                 onClick={onOpenScanner}
-                className="px-3 py-2 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300/80 rounded-xl text-xs font-bold flex items-center space-x-1.5 shadow-2xs transition-colors shrink-0 whitespace-nowrap"
+                className="px-3 py-2 bg-[#F8F2DC] hover:bg-[#efe5c2] text-[#18392B] border border-[#E2DFD5] rounded-xl text-xs font-bold flex items-center space-x-1.5 transition-colors shrink-0 whitespace-nowrap"
                 title="Lector de Chip RFID / NFC y Aretes"
               >
-                <Radio className="w-3.5 h-3.5 text-amber-600" />
+                <Radio className="w-3.5 h-3.5 text-[#18392B]" />
                 <span>Chip / NFC</span>
               </button>
             )}
           </div>
 
           {/* View Mode Toggle */}
-          <div className="flex items-center bg-gray-100 p-1 rounded-xl border border-gray-200 self-start sm:self-auto shrink-0">
+          <div className="flex items-center bg-[#F4F3EF] p-1 rounded-xl border border-[#E2DFD5] self-start sm:self-auto shrink-0">
             <button
               onClick={() => setViewMode('table')}
               className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center space-x-1.5 transition-all ${
-                viewMode === 'table' ? 'bg-white shadow-xs text-gray-900' : 'text-gray-500 hover:text-gray-700'
+                viewMode === 'table' ? 'bg-[#FFFDF6] shadow-xs text-[#18392B]' : 'text-[#5C6B63] hover:text-[#18392B]'
               }`}
               title="Vista de lista detallada"
             >
@@ -181,7 +242,7 @@ export const AnimalList: React.FC<AnimalListProps> = ({
             <button
               onClick={() => setViewMode('grid')}
               className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center space-x-1.5 transition-all ${
-                viewMode === 'grid' ? 'bg-white shadow-xs text-gray-900' : 'text-gray-500 hover:text-gray-700'
+                viewMode === 'grid' ? 'bg-[#FFFDF6] shadow-xs text-[#18392B]' : 'text-[#5C6B63] hover:text-[#18392B]'
               }`}
               title="Vista en cuadrícula con fotos"
             >
@@ -191,13 +252,14 @@ export const AnimalList: React.FC<AnimalListProps> = ({
           </div>
         </div>
 
-        {/* Row 2: Quick Filter Selects */}
+        {/* Row 2: Quick Filter Selects + Sort */}
         <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 text-xs">
           {/* Stage */}
           <select
             value={selectedStage}
             onChange={e => setSelectedStage(e.target.value)}
-            className="w-full sm:w-auto px-2.5 py-2 bg-gray-50 border border-gray-200 rounded-xl font-medium text-gray-700 text-[11px] sm:text-xs truncate focus:outline-none focus:ring-2 focus:ring-ranch-500"
+            aria-label="Filtrar por etapa"
+            className="w-full sm:w-auto px-2.5 py-2 bg-[#F4F3EF] border border-[#E2DFD5] rounded-xl font-medium text-[#18392B] text-xs truncate focus:outline-none focus:ring-2 focus:ring-[#18392B]/25"
           >
             <option value="all">Todas las Etapas</option>
             <option value="calf">Ternero / Cría</option>
@@ -210,49 +272,86 @@ export const AnimalList: React.FC<AnimalListProps> = ({
           <select
             value={selectedPurpose}
             onChange={e => setSelectedPurpose(e.target.value)}
-            className="w-full sm:w-auto px-2.5 py-2 bg-gray-50 border border-gray-200 rounded-xl font-medium text-gray-700 text-[11px] sm:text-xs truncate focus:outline-none focus:ring-2 focus:ring-ranch-500"
+            aria-label="Filtrar por propósito"
+            className="w-full sm:w-auto px-2.5 py-2 bg-[#F4F3EF] border border-[#E2DFD5] rounded-xl font-medium text-[#18392B] text-xs truncate focus:outline-none focus:ring-2 focus:ring-[#18392B]/25"
           >
             <option value="all">Todos los Propósitos</option>
-              <option value="milk">Lechero</option>
-              <option value="beef">Carne / Ceba</option>
-              <option value="dual_purpose">Doble Propósito</option>
-              <option value="breeding">Reproductor</option>
-            </select>
+            <option value="milk">Lechero</option>
+            <option value="beef">Carne / Ceba</option>
+            <option value="dual_purpose">Doble Propósito</option>
+            <option value="breeding">Reproductor</option>
+          </select>
 
-            {/* Sex */}
-            <select
-              value={selectedGender}
-              onChange={e => setSelectedGender(e.target.value)}
-              className="px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl font-medium text-gray-700 focus:outline-none focus:ring-2 focus:ring-ranch-500"
-            >
-              <option value="all">Todos los Sexos</option>
-              <option value="female">Hembra</option>
-              <option value="male">Macho Entero</option>
-              <option value="castrated">Castrado / Buey</option>
-            </select>
+          {/* Sex */}
+          <select
+            value={selectedGender}
+            onChange={e => setSelectedGender(e.target.value)}
+            aria-label="Filtrar por sexo"
+            className="w-full sm:w-auto px-2.5 py-2 bg-[#F4F3EF] border border-[#E2DFD5] rounded-xl font-medium text-[#18392B] text-xs truncate focus:outline-none focus:ring-2 focus:ring-[#18392B]/25"
+          >
+            <option value="all">Todos los Sexos</option>
+            <option value="female">Hembra</option>
+            <option value="male">Macho Entero</option>
+            <option value="castrated">Castrado / Buey</option>
+          </select>
 
-            {/* Lot */}
-            <select
-              value={selectedLotId}
-              onChange={e => setSelectedLotId(e.target.value)}
-              className="px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl font-medium text-gray-700 focus:outline-none focus:ring-2 focus:ring-ranch-500"
+          {/* Lot */}
+          <select
+            value={selectedLotId}
+            onChange={e => setSelectedLotId(e.target.value)}
+            aria-label="Filtrar por lote"
+            className="w-full sm:w-auto px-2.5 py-2 bg-[#F4F3EF] border border-[#E2DFD5] rounded-xl font-medium text-[#18392B] text-xs truncate focus:outline-none focus:ring-2 focus:ring-[#18392B]/25"
+          >
+            <option value="all">Todos los Lotes</option>
+            {lots.map(l => (
+              <option key={l.id} value={l.id}>{l.name}</option>
+            ))}
+          </select>
+
+          {/* Sort */}
+          <select
+            value={sortBy}
+            onChange={e => setSortBy(e.target.value as any)}
+            aria-label="Ordenar animales"
+            className="col-span-2 sm:col-span-1 w-full sm:w-auto px-2.5 py-2 bg-[#F4F3EF] border border-[#E2DFD5] rounded-xl font-medium text-[#18392B] text-xs truncate focus:outline-none focus:ring-2 focus:ring-[#18392B]/25"
+          >
+            <option value="tag_asc">Orden: Arete (A–Z)</option>
+            <option value="weight_desc">Orden: Mayor Peso</option>
+            <option value="weight_asc">Orden: Menor Peso</option>
+            <option value="recent">Orden: Más Recientes</option>
+          </select>
+
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={resetFilters}
+              className="col-span-2 sm:col-span-1 px-3 py-2 rounded-xl text-xs font-semibold text-[#18392B] bg-[#F8F2DC] hover:bg-[#efe5c2] border border-[#E2DFD5] transition-colors whitespace-nowrap"
             >
-              <option value="all">Todos los Lotes</option>
-              {lots.map(l => (
-                <option key={l.id} value={l.id}>{l.name}</option>
-              ))}
-            </select>
-          </div>
+              Limpiar filtros
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Main View: Table Mode (Mobile Card List + Desktop Table) */}
       {viewMode === 'table' ? (
-        <div className="bg-white rounded-2xl border border-gray-200 shadow-xs overflow-hidden">
+        <div className="bg-[#FFFDF6] rounded-2xl border border-[#E2DFD5] shadow-2xs overflow-hidden">
           {/* Mobile Compact List (< md) */}
-          <div className="md:hidden divide-y divide-gray-100">
+          <div className="md:hidden divide-y divide-[#E2DFD5]/70">
             {filteredAnimals.length === 0 ? (
-              <div className="py-12 px-4 text-center text-gray-400 text-sm font-medium">
-                No se encontraron animales con los filtros seleccionados.
+              <div className="py-12 px-4 text-center space-y-3">
+                <p className="text-[#5C6B63] text-sm font-medium">
+                  {hasActiveFilters
+                    ? 'No se encontraron animales con los filtros seleccionados.'
+                    : 'Aún no hay animales registrados en esta finca.'}
+                </p>
+                <button
+                  type="button"
+                  onClick={hasActiveFilters ? resetFilters : onOpenCreate}
+                  className="inline-flex items-center px-3.5 py-2 rounded-xl text-xs font-bold bg-[#18392B] text-[#FFFDF6] hover:bg-[#214C3A] transition-colors"
+                >
+                  {hasActiveFilters ? 'Limpiar filtros' : 'Registrar primer animal'}
+                </button>
               </div>
             ) : (
               filteredAnimals.map(animal => {
@@ -319,9 +418,9 @@ export const AnimalList: React.FC<AnimalListProps> = ({
           {/* Desktop Table (>= md) */}
           <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left text-sm">
-              <thead className="bg-gray-50 border-b border-gray-200 text-[11px] uppercase font-semibold text-gray-500 tracking-wider">
+              <thead className="bg-[#F4F3EF] border-b border-[#E2DFD5] text-[11px] uppercase font-semibold text-[#5C6B63] tracking-wider">
                 <tr>
-                  <th className="py-3 pl-4 pr-2">Animal & Arete</th>
+                  <th className="py-3 pl-4 pr-2">Animal &amp; Arete</th>
                   <th className="py-3 px-2.5">Nombre / Raza</th>
                   {currentFarmId === 'all' && <th className="py-3 px-2.5">Hacienda</th>}
                   <th className="py-3 px-2.5">Sexo / Etapa</th>
@@ -332,11 +431,22 @@ export const AnimalList: React.FC<AnimalListProps> = ({
                   <th className="py-3 pl-2 pr-4 text-center">Ficha</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-gray-100">
+              <tbody className="divide-y divide-[#E2DFD5]/60">
                 {filteredAnimals.length === 0 ? (
                   <tr>
-                    <td colSpan={currentFarmId === 'all' ? 9 : 8} className="py-12 text-center text-gray-400 font-medium">
-                      No se encontraron animales con los filtros seleccionados.
+                    <td colSpan={currentFarmId === 'all' ? 9 : 8} className="py-14 text-center space-y-3">
+                      <p className="text-[#5C6B63] font-medium">
+                        {hasActiveFilters
+                          ? 'No se encontraron animales con los filtros seleccionados.'
+                          : 'Aún no hay animales registrados en esta finca.'}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={hasActiveFilters ? resetFilters : onOpenCreate}
+                        className="inline-flex items-center px-4 py-2 rounded-xl text-xs font-bold bg-[#18392B] text-[#FFFDF6] hover:bg-[#214C3A] transition-colors"
+                      >
+                        {hasActiveFilters ? 'Limpiar filtros' : 'Registrar primer animal'}
+                      </button>
                     </td>
                   </tr>
                 ) : (
@@ -348,7 +458,7 @@ export const AnimalList: React.FC<AnimalListProps> = ({
                     return (
                       <tr 
                         key={animal.id}
-                        className="hover:bg-gray-50/80 transition-colors cursor-pointer group"
+                        className="hover:bg-[#F8F2DC]/45 transition-colors cursor-pointer group"
                         onClick={() => onSelectAnimal(animal)}
                       >
                         {/* Photo Thumbnail + Ear Tag */}

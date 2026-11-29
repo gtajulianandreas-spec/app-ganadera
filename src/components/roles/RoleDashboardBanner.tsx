@@ -1,19 +1,16 @@
 import React from 'react';
-import { 
-  Briefcase, 
-  Dna, 
-  Stethoscope, 
-  UserCheck, 
-  Shield, 
-  Settings2, 
-  ChevronRight,
+import {
+  Briefcase,
+  Dna,
+  Stethoscope,
+  UserCheck,
+  Settings2,
   TrendingUp,
   AlertTriangle,
-  Layers,
-  Sparkles
+  Milk,
+  Scale,
 } from 'lucide-react';
 import type { UserRole } from '../../types/userRole';
-import { USER_ROLES } from '../../types/userRole';
 
 interface RoleDashboardBannerProps {
   currentRole: UserRole;
@@ -27,184 +24,183 @@ interface RoleDashboardBannerProps {
 export const RoleDashboardBanner: React.FC<RoleDashboardBannerProps> = ({
   currentRole,
   onOpenStageConfig,
-  onOpenInvestorView,
   onSelectTab,
   withdrawalCount = 0,
-  transitionCount = 0
+  transitionCount = 0,
 }) => {
-  const roleInfo = USER_ROLES[currentRole];
-
   if (currentRole === 'admin') {
-    return null; // Standard full dashboard, no extra banner needed
+    return null;
   }
 
   return (
-    <div className="mb-4 sm:mb-6 rounded-2xl border overflow-hidden shadow-2xs transition-all animate-in fade-in duration-150">
-      
-      {/* Zootechnician Custom Banner */}
+    <div className="mb-4 sm:mb-5 rounded-2xl border border-[#214C3A] bg-[#18392B] text-[#FFFDF6] p-4 sm:p-5 shadow-xs">
       {currentRole === 'zootechnician' && (
-        <div className="bg-gradient-to-r from-emerald-900 via-teal-900 to-emerald-950 text-white p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
           <div className="flex items-center space-x-3">
-            <div className="w-10 h-10 rounded-xl bg-emerald-500/20 text-emerald-300 flex items-center justify-center shrink-0 border border-emerald-400/30">
+            <div className="w-10 h-10 rounded-xl bg-[#F8F2DC]/15 text-[#F8F2DC] flex items-center justify-center shrink-0 border border-[#F8F2DC]/25">
               <Dna className="w-5 h-5" />
             </div>
             <div>
-              <div className="flex items-center space-x-2">
-                <span className="text-xs font-bold uppercase tracking-wider text-emerald-300">Modo Zootécnico Activo</span>
-                <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/30 text-emerald-100 font-semibold">
-                  Nutrición, Ganancia Diaria & Genética
+              <div className="flex items-center flex-wrap gap-2">
+                <span className="text-xs font-bold uppercase tracking-wider text-[#F8F2DC]">
+                  Perfil Zootécnico
+                </span>
+                <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-[#F8F2DC]/15 text-[#F8F2DC] font-semibold">
+                  Nutrición, GDP y Genética
                 </span>
               </div>
-              <p className="text-xs text-emerald-200 mt-0.5">
-                {transitionCount > 0 
-                  ? `Hay ${transitionCount} animales listos para transicionar de etapa según su edad.`
+              <p className="text-xs text-[#F8F2DC]/80 mt-1">
+                {transitionCount > 0
+                  ? `${transitionCount} animales listos para transición de etapa según su edad.`
                   : 'Todas las etapas de crecimiento están al día conforme a la edad del hato.'}
               </p>
             </div>
           </div>
 
-          <div className="flex items-center space-x-2 w-full sm:w-auto">
+          <div className="flex items-center flex-wrap gap-2 w-full sm:w-auto">
             {onOpenStageConfig && (
               <button
                 onClick={onOpenStageConfig}
-                className="w-full sm:w-auto inline-flex items-center justify-center px-3.5 py-2 text-xs font-bold rounded-xl bg-emerald-500 hover:bg-emerald-400 text-emerald-950 transition-colors shadow-xs"
+                className="flex-1 sm:flex-none inline-flex items-center justify-center px-3.5 py-2 text-xs font-bold rounded-xl bg-[#F8F2DC] hover:bg-[#FFFDF6] text-[#18392B] transition-colors"
               >
                 <Settings2 className="w-4 h-4 mr-1.5" />
-                Configurar Etapas de Transición ({transitionCount})
+                Etapas ({transitionCount})
               </button>
             )}
             {onSelectTab && (
               <button
                 onClick={() => onSelectTab('weights')}
-                className="w-full sm:w-auto inline-flex items-center justify-center px-3.5 py-2 text-xs font-bold rounded-xl bg-white/10 hover:bg-white/20 text-white transition-colors"
+                className="flex-1 sm:flex-none inline-flex items-center justify-center px-3.5 py-2 text-xs font-semibold rounded-xl bg-[#214C3A] hover:bg-[#2c624b] text-[#FFFDF6] border border-[#F8F2DC]/20 transition-colors"
               >
-                <TrendingUp className="w-4 h-4 mr-1.5 text-emerald-300" />
-                Curvas de Ganancia (GDP)
+                <TrendingUp className="w-4 h-4 mr-1.5 text-[#F8F2DC]" />
+                Curvas GDP
               </button>
             )}
           </div>
         </div>
       )}
 
-      {/* Investor Custom Banner */}
       {currentRole === 'investor' && (
-        <div className="bg-gradient-to-r from-indigo-950 via-slate-900 to-indigo-900 text-white p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
           <div className="flex items-center space-x-3">
-            <div className="w-10 h-10 rounded-xl bg-indigo-500/20 text-indigo-300 flex items-center justify-center shrink-0 border border-indigo-400/30">
+            <div className="w-10 h-10 rounded-xl bg-[#F8F2DC]/15 text-[#F8F2DC] flex items-center justify-center shrink-0 border border-[#F8F2DC]/25">
               <Briefcase className="w-5 h-5" />
             </div>
             <div>
-              <div className="flex items-center space-x-2">
-                <span className="text-xs font-bold uppercase tracking-wider text-indigo-300">Modo Inversionista Activo</span>
-                <span className="text-[10px] px-2 py-0.5 rounded-full bg-indigo-500/30 text-indigo-100 font-semibold">
+              <div className="flex items-center flex-wrap gap-2">
+                <span className="text-xs font-bold uppercase tracking-wider text-[#F8F2DC]">
+                  Perfil Inversionista
+                </span>
+                <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-[#F8F2DC]/15 text-[#F8F2DC] font-semibold">
                   Patrimonio y Rentabilidad
                 </span>
               </div>
-              <p className="text-xs text-indigo-200 mt-0.5">
+              <p className="text-xs text-[#F8F2DC]/80 mt-1">
                 Visualización financiera ejecutiva sin formularios operativos de campo.
               </p>
             </div>
           </div>
 
-          <div className="flex items-center space-x-2 w-full sm:w-auto">
-            {onSelectTab && (
-              <button
-                onClick={() => onSelectTab('finance')}
-                className="w-full sm:w-auto inline-flex items-center justify-center px-4 py-2 text-xs font-bold rounded-xl bg-indigo-500 hover:bg-indigo-400 text-indigo-950 transition-colors shadow-xs"
-              >
-                <TrendingUp className="w-4 h-4 mr-1.5" />
-                Ver Portafolio de Inversión y Rentabilidad / Ha
-              </button>
-            )}
-          </div>
+          {onSelectTab && (
+            <button
+              onClick={() => onSelectTab('finance')}
+              className="w-full sm:w-auto inline-flex items-center justify-center px-4 py-2 text-xs font-bold rounded-xl bg-[#F8F2DC] hover:bg-[#FFFDF6] text-[#18392B] transition-colors"
+            >
+              <TrendingUp className="w-4 h-4 mr-1.5" />
+              Ver Portafolio y Rentabilidad
+            </button>
+          )}
         </div>
       )}
 
-      {/* Veterinarian Custom Banner */}
       {currentRole === 'veterinarian' && (
-        <div className="bg-gradient-to-r from-rose-950 via-red-900 to-rose-900 text-white p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
           <div className="flex items-center space-x-3">
-            <div className="w-10 h-10 rounded-xl bg-rose-500/20 text-rose-300 flex items-center justify-center shrink-0 border border-rose-400/30">
+            <div className="w-10 h-10 rounded-xl bg-[#F8F2DC]/15 text-[#F8F2DC] flex items-center justify-center shrink-0 border border-[#F8F2DC]/25">
               <Stethoscope className="w-5 h-5" />
             </div>
             <div>
-              <div className="flex items-center space-x-2">
-                <span className="text-xs font-bold uppercase tracking-wider text-rose-300">Modo Veterinario Activo</span>
+              <div className="flex items-center flex-wrap gap-2">
+                <span className="text-xs font-bold uppercase tracking-wider text-[#F8F2DC]">
+                  Perfil Veterinario
+                </span>
                 {withdrawalCount > 0 && (
-                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-rose-500/40 text-rose-100 font-bold flex items-center">
-                    <AlertTriangle className="w-3 h-3 mr-1 text-rose-300" />
-                    {withdrawalCount} animales en período de retiro
+                  <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-amber-300/20 text-amber-200 border border-amber-300/30 font-bold inline-flex items-center">
+                    <AlertTriangle className="w-3 h-3 mr-1" />
+                    {withdrawalCount} en retiro activo
                   </span>
                 )}
               </div>
-              <p className="text-xs text-rose-200 mt-0.5">
-                Control de dosis exactas, vías de aplicación, sanidad y chequeos reproductivos.
+              <p className="text-xs text-[#F8F2DC]/80 mt-1">
+                Control de dosis, vías de aplicación, sanidad y chequeos reproductivos.
               </p>
             </div>
           </div>
 
-          <div className="flex items-center space-x-2 w-full sm:w-auto">
+          <div className="flex items-center flex-wrap gap-2 w-full sm:w-auto">
             {onSelectTab && (
               <button
                 onClick={() => onSelectTab('health')}
-                className="w-full sm:w-auto inline-flex items-center justify-center px-3.5 py-2 text-xs font-bold rounded-xl bg-rose-500 hover:bg-rose-400 text-rose-950 transition-colors shadow-xs"
+                className="flex-1 sm:flex-none inline-flex items-center justify-center px-3.5 py-2 text-xs font-bold rounded-xl bg-[#F8F2DC] hover:bg-[#FFFDF6] text-[#18392B] transition-colors"
               >
-                Sanidad y Retiros ({withdrawalCount})
+                Sanidad ({withdrawalCount})
               </button>
             )}
             {onSelectTab && (
               <button
                 onClick={() => onSelectTab('reproduction')}
-                className="w-full sm:w-auto inline-flex items-center justify-center px-3.5 py-2 text-xs font-bold rounded-xl bg-white/10 hover:bg-white/20 text-white transition-colors"
+                className="flex-1 sm:flex-none inline-flex items-center justify-center px-3.5 py-2 text-xs font-semibold rounded-xl bg-[#214C3A] hover:bg-[#2c624b] text-[#FFFDF6] border border-[#F8F2DC]/20 transition-colors"
               >
-                Secados & Partos
+                Secados y Partos
               </button>
             )}
           </div>
         </div>
       )}
 
-      {/* Mayordomo / Worker Custom Banner */}
       {currentRole === 'worker' && (
-        <div className="bg-gradient-to-r from-amber-950 via-yellow-900 to-amber-900 text-white p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
           <div className="flex items-center space-x-3">
-            <div className="w-10 h-10 rounded-xl bg-amber-500/20 text-amber-300 flex items-center justify-center shrink-0 border border-amber-400/30">
+            <div className="w-10 h-10 rounded-xl bg-[#F8F2DC]/15 text-[#F8F2DC] flex items-center justify-center shrink-0 border border-[#F8F2DC]/25">
               <UserCheck className="w-5 h-5" />
             </div>
             <div>
-              <div className="flex items-center space-x-2">
-                <span className="text-xs font-bold uppercase tracking-wider text-amber-300">Modo Mayordomo / Operario</span>
-                <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-500/30 text-amber-100 font-semibold">
-                  Operación Rápida de Campo
+              <div className="flex items-center flex-wrap gap-2">
+                <span className="text-xs font-bold uppercase tracking-wider text-[#F8F2DC]">
+                  Operación de Campo
+                </span>
+                <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-[#F8F2DC]/15 text-[#F8F2DC] font-semibold">
+                  Acceso Rápido
                 </span>
               </div>
-              <p className="text-xs text-amber-200 mt-0.5">
-                Botones táctiles grandes para pesaje en báscula, ordeño diario y lectura de chips RFID.
+              <p className="text-xs text-[#F8F2DC]/80 mt-1">
+                Registro directo de pesaje en báscula, ordeño diario y lectura RFID.
               </p>
             </div>
           </div>
 
-          <div className="flex items-center space-x-2 w-full sm:w-auto">
+          <div className="flex items-center flex-wrap gap-2 w-full sm:w-auto">
             {onSelectTab && (
               <button
                 onClick={() => onSelectTab('milking')}
-                className="w-full sm:w-auto inline-flex items-center justify-center px-3.5 py-2 text-xs font-bold rounded-xl bg-amber-400 hover:bg-amber-300 text-amber-950 transition-colors shadow-xs"
+                className="flex-1 sm:flex-none inline-flex items-center justify-center px-3.5 py-2.5 text-xs font-bold rounded-xl bg-[#F8F2DC] hover:bg-[#FFFDF6] text-[#18392B] transition-colors"
               >
-                🥛 Registrar Ordeño
+                <Milk className="w-4 h-4 mr-1.5" />
+                Registrar Ordeño
               </button>
             )}
             {onSelectTab && (
               <button
                 onClick={() => onSelectTab('weights')}
-                className="w-full sm:w-auto inline-flex items-center justify-center px-3.5 py-2 text-xs font-bold rounded-xl bg-white/10 hover:bg-white/20 text-white transition-colors"
+                className="flex-1 sm:flex-none inline-flex items-center justify-center px-3.5 py-2.5 text-xs font-semibold rounded-xl bg-[#214C3A] hover:bg-[#2c624b] text-[#FFFDF6] border border-[#F8F2DC]/20 transition-colors"
               >
-                ⚖️ Registrar Pesaje
+                <Scale className="w-4 h-4 mr-1.5 text-[#F8F2DC]" />
+                Registrar Pesaje
               </button>
             )}
           </div>
         </div>
       )}
-
     </div>
   );
 };

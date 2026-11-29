@@ -81,7 +81,7 @@ export const MobileTabBar: React.FC<MobileTabBarProps> = ({
   return (
     <>
       {/* Bottom Bar: Visible only on mobile screens (hidden on md+) */}
-      <nav className="fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-gray-200 px-2 pt-1.5 pb-1.5 flex items-end justify-around md:hidden shadow-lg safe-bottom">
+      <nav aria-label="Navegación móvil" className="fixed bottom-0 left-0 right-0 z-40 bg-[#FFFDF6]/95 backdrop-blur-md border-t border-[#E2DFD5] px-2 pt-1.5 pb-1.5 flex items-end justify-around md:hidden shadow-lg safe-bottom">
         {/* Tab 1: Ganado */}
         <button
           onClick={() => {
@@ -89,14 +89,14 @@ export const MobileTabBar: React.FC<MobileTabBarProps> = ({
             setIsActionSheetOpen(false);
             setIsMoreMenuOpen(false);
           }}
-          className={`flex flex-col items-center justify-end flex-1 py-1 transition-colors relative ${
-            currentTab === 'animals' ? 'text-ranch-600 font-bold' : 'text-gray-500'
+          className={`flex flex-col items-center justify-end flex-1 py-1 min-h-[44px] transition-colors relative ${
+            currentTab === 'animals' ? 'text-[#18392B] font-bold' : 'text-[#5C6B63]'
           }`}
         >
           <div className="relative inline-flex items-center justify-center w-6 h-6">
             <Users className="w-5 h-5" />
             {counts?.animals ? (
-              <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 flex items-center justify-center text-[9px] font-bold bg-ranch-100 text-ranch-800 rounded-full ring-2 ring-white tabular-nums">
+              <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 flex items-center justify-center text-[9px] font-bold bg-[#F8F2DC] text-[#18392B] rounded-full ring-2 ring-[#FFFDF6] tabular-nums">
                 {counts.animals}
               </span>
             ) : null}
@@ -111,14 +111,14 @@ export const MobileTabBar: React.FC<MobileTabBarProps> = ({
             setIsActionSheetOpen(false);
             setIsMoreMenuOpen(false);
           }}
-          className={`flex flex-col items-center justify-end flex-1 py-1 transition-colors relative ${
-            currentTab === 'reproduction' ? 'text-ranch-600 font-bold' : 'text-gray-500'
+          className={`flex flex-col items-center justify-end flex-1 py-1 min-h-[44px] transition-colors relative ${
+            currentTab === 'reproduction' ? 'text-[#18392B] font-bold' : 'text-[#5C6B63]'
           }`}
         >
           <div className="relative inline-flex items-center justify-center w-6 h-6">
             <GitBranch className="w-5 h-5" />
             {counts?.pregnant ? (
-              <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 flex items-center justify-center text-[9px] font-bold bg-amber-100 text-amber-800 rounded-full ring-2 ring-white tabular-nums">
+              <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 flex items-center justify-center text-[9px] font-bold bg-amber-100 text-amber-900 rounded-full ring-2 ring-[#FFFDF6] tabular-nums">
                 {counts.pregnant}
               </span>
             ) : null}
@@ -133,8 +133,9 @@ export const MobileTabBar: React.FC<MobileTabBarProps> = ({
               setIsActionSheetOpen(true);
               setIsMoreMenuOpen(false);
             }}
-            className="w-9 h-9 -mt-3 rounded-full bg-ranch-600 hover:bg-ranch-700 text-white flex items-center justify-center shadow-md active:scale-95 transition-transform ring-4 ring-white"
+            className="w-10 h-10 -mt-3 rounded-full bg-[#18392B] hover:bg-[#214C3A] text-[#F8F2DC] flex items-center justify-center shadow-md active:scale-95 transition-transform ring-4 ring-[#FFFDF6]"
             title="Acción rápida de potrero"
+            aria-label="Acción rápida de potrero"
           >
             <Plus className="w-5 h-5" />
           </button>

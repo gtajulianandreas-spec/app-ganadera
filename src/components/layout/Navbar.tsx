@@ -168,7 +168,7 @@ export const Navbar: React.FC<NavbarProps> = ({
         <div className="flex items-center justify-between h-14 sm:h-16 gap-2">
           
           {/* MUUMORIA Brand Logo & Farm Selector (Left Group) */}
-          <div className="flex items-center space-x-2 sm:space-x-3 min-w-0 shrink">
+          <div className="flex items-center space-x-2 sm:space-x-3 min-w-0 flex-1 overflow-hidden">
             <div className="flex items-center space-x-2 shrink-0">
               <div className="w-9 h-9 rounded-xl bg-[#18392B] p-1 flex items-center justify-center shadow-xs shrink-0">
                 <img
@@ -183,26 +183,26 @@ export const Navbar: React.FC<NavbarProps> = ({
             </div>
 
             {/* Farm Selector Pill with Dropdown */}
-            <div className="relative min-w-0" ref={dropdownRef}>
+            <div className="relative min-w-0 flex-1 max-w-fit" ref={dropdownRef}>
               <button
                 onClick={() => setIsFarmDropdownOpen(!isFarmDropdownOpen)}
-                className="flex items-center space-x-1.5 text-left p-1 sm:p-1.5 rounded-xl hover:bg-gray-100 transition-colors group min-w-0"
+                className="flex items-center space-x-1.5 text-left p-1 sm:p-1.5 rounded-xl hover:bg-[#F4F3EF] transition-colors group min-w-0 max-w-full overflow-hidden"
                 title="Cambiar de finca o ver consolidado global"
               >
-                <div className="flex items-center justify-center w-6 h-6 sm:w-7 sm:h-7 rounded-lg bg-gray-100 group-hover:bg-white text-gray-700 border border-gray-200 shrink-0">
+                <div className="flex items-center justify-center w-6 h-6 sm:w-7 sm:h-7 rounded-lg bg-[#F4F3EF] group-hover:bg-[#FFFDF6] text-[#18392B] border border-[#E2DFD5] shrink-0">
                   {isGlobalView ? (
                     <Globe className="w-3.5 h-3.5 text-blue-600" />
                   ) : (
-                    <Building2 className="w-3.5 h-3.5 text-ranch-700" />
+                    <Building2 className="w-3.5 h-3.5 text-[#18392B]" />
                   )}
                 </div>
 
-                <div className="min-w-0 truncate">
-                  <div className="flex items-center space-x-1">
-                    <span className="font-bold text-gray-900 text-xs sm:text-sm tracking-tight truncate max-w-[110px] xs:max-w-[150px] sm:max-w-[200px] md:max-w-[240px]">
+                <div className="min-w-0 overflow-hidden">
+                  <div className="flex items-center space-x-1 min-w-0">
+                    <span className="font-bold text-[#18392B] text-xs sm:text-sm tracking-tight truncate max-w-[92px] xs:max-w-[130px] sm:max-w-[200px] md:max-w-[240px]">
                       {isGlobalView ? 'Todas las Fincas' : currentFarm?.name || 'Hacienda'}
                     </span>
-                    <ChevronDown className="w-3 h-3 text-gray-400 group-hover:text-gray-700 transition-transform shrink-0" />
+                    <ChevronDown className="w-3 h-3 text-[#5C6B63] group-hover:text-[#18392B] transition-transform shrink-0" />
                   </div>
                   <p className="text-[10px] sm:text-[11px] text-gray-500 font-medium truncate hidden sm:block">
                     {isGlobalView 

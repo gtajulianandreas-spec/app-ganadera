@@ -99,18 +99,23 @@ export const AnimalDetailModal: React.FC<AnimalDetailModalProps> = ({
   const latestAdg = weightRecords[0]?.averageDailyGainKg?.toFixed(2) || '—';
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="bg-white rounded-3xl max-w-3xl w-full shadow-2xl border border-gray-100 overflow-hidden flex flex-col max-h-[90vh]">
+    <div className="fixed inset-0 z-50 overflow-y-auto bg-black/55 backdrop-blur-xs flex items-center justify-center p-4">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={`Ficha de ${animal.name || animal.earTagCode}`}
+        className="bg-[#FFFDF6] rounded-3xl max-w-3xl w-full shadow-2xl border border-[#E2DFD5] overflow-hidden flex flex-col max-h-[90vh]"
+      >
         
         {/* Header Bar */}
-        <div className="px-6 py-4 bg-gradient-to-r from-ranch-700 to-ranch-800 text-white flex items-center justify-between">
+        <div className="px-6 py-4 bg-[#18392B] text-[#FFFDF6] flex items-center justify-between">
           <div className="flex items-center space-x-3">
             <div className="relative group">
-              <div className="w-14 h-14 rounded-2xl bg-white/10 flex items-center justify-center text-xl font-bold border border-white/20 overflow-hidden shrink-0 shadow-sm bg-gray-900/40">
+              <div className="w-14 h-14 rounded-2xl bg-[#F8F2DC]/15 flex items-center justify-center text-xl font-bold border border-[#F8F2DC]/25 overflow-hidden shrink-0 shadow-sm">
                 {currentPhoto ? (
                   <img src={currentPhoto} alt={animal.earTagCode} className="w-full h-full object-cover" />
                 ) : (
-                  <span>🐄</span>
+                  <Tag className="w-6 h-6 text-[#F8F2DC]" />
                 )}
               </div>
               <button
