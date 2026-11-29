@@ -30,3 +30,4 @@ Thumbs.db
 # Editor and IDE
 .vscode/
 .idea/
+.neon

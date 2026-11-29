@@ -223,22 +223,25 @@ export const AuthModal: React.FC<AuthModalProps> = ({ initialMode = 'login', onC
     <div className="fixed inset-0 z-50 overflow-y-auto bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
       <div className="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-gray-200 overflow-hidden">
         {/* Header */}
-        <div className="px-6 py-4 border-b border-[#294B38] flex items-center justify-between bg-[#1A3627] text-[#E9E3D2]">
+        <div className="px-6 py-4 border-b border-[#214C3A] flex items-center justify-between bg-[#18392B] text-[#F8F2DC]">
           <div className="flex items-center space-x-3">
             <img
-              src="/brand/haterra-lockup-horizontal-dark.svg"
-              alt="HATERRA"
-              className="h-9 w-auto object-contain shrink-0"
+              src="/brand/muumoria-icon-128.png"
+              alt="MUUMORIA"
+              className="w-10 h-10 object-contain shrink-0"
             />
-            <div className="border-l border-[#486456] pl-3">
-              <h2 className="text-sm sm:text-base font-bold text-white">
+            <div className="border-l border-[#3f7257] pl-3">
+              <div className="text-[10px] font-brand font-bold tracking-widest text-[#F8F2DC]/85 uppercase">
+                MUUMORIA
+              </div>
+              <h2 className="text-sm sm:text-base font-bold text-[#FFFDF6]">
                 {mode === 'login' && 'Iniciar Sesión'}
                 {mode === 'register' && 'Crear Cuenta Ganadera'}
                 {mode === 'forgot' && 'Recuperar Contraseña'}
                 {mode === 'reset' && 'Nueva Contraseña'}
                 {mode === 'verify' && 'Verificación de Correo'}
               </h2>
-              <p className="text-[11px] text-[#E9E3D2]/80">Acceso seguro y cifrado para tu hacienda</p>
+              <p className="text-[11px] text-[#F8F2DC]/80">Acceso seguro y cifrado para tu hacienda</p>
             </div>
           </div>
           <button
@@ -246,7 +249,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ initialMode = 'login', onC
               clearUrlAuthParams();
               onClose();
             }}
-            className="p-1.5 rounded-xl text-[#E9E3D2]/75 hover:text-white hover:bg-[#294B38] transition-colors"
+            className="p-1.5 rounded-xl text-[#F8F2DC]/75 hover:text-[#FFFDF6] hover:bg-[#214C3A] transition-colors"
             aria-label="Cerrar modal de autenticación"
           >
             <X className="w-5 h-5" />

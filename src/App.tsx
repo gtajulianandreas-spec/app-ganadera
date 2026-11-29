@@ -259,15 +259,17 @@ export const App: React.FC = () => {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-[#F6F5EF] flex flex-col items-center justify-center p-6 text-center">
-        <img
-          src="/brand/haterra-lockup-stacked-light.svg"
-          alt="HATERRA"
-          className="h-24 w-auto rounded-2xl mb-4 animate-pulse object-contain"
-        />
-        <h2 className="text-lg font-bold text-[#1A3627] tracking-tight">Cargando HATERRA...</h2>
-        <p className="text-sm text-[#69766C] mt-1 max-w-sm">
-          La esencia del campo, bajo control. Inicializando base de datos local offline-first.
+      <div className="min-h-screen bg-[#18392B] flex flex-col items-center justify-center p-6 text-center">
+        <div className="w-24 h-24 rounded-3xl bg-[#F8F2DC]/10 border border-[#F8F2DC]/20 p-3 flex items-center justify-center mb-4 animate-pulse">
+          <img
+            src="/brand/muumoria-icon-256.png"
+            alt="MUUMORIA"
+            className="w-full h-full object-contain"
+          />
+        </div>
+        <h2 className="text-xl font-brand font-bold text-[#F8F2DC] tracking-wider">MUUMORIA</h2>
+        <p className="text-sm text-[#F8F2DC]/80 mt-1 max-w-sm">
+          Inicializando base de datos ganadera offline-first...
         </p>
       </div>
     );
@@ -276,7 +278,7 @@ export const App: React.FC = () => {
   // Core App UI Content
   const appContent = (
     <FarmProvider value={farmContextValue}>
-      <div className="min-h-screen bg-[#F6F5EF] flex flex-col antialiased pb-24 md:pb-8">
+      <div className="min-h-screen bg-[#F4F3EF] flex flex-col antialiased pb-24 md:pb-8">
         {/* Top Application Bar with Multi-Farm and Role Selector */}
         <Navbar
           onOpenCreateFarm={() => setIsCreateFarmOpen(true)}

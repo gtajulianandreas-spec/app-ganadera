@@ -32,7 +32,7 @@ export async function createFullBackup(description: string = 'Respaldo manual'):
       exportedAt: new Date().toISOString(),
       timestamp: Date.now(),
       description,
-      app: 'HATERRA'
+      app: 'MUUMORIA'
     },
     tables: {
       farms,
@@ -89,8 +89,8 @@ export async function restoreFromBackup(file: File): Promise<{ success: boolean;
     const text = await file.text();
     const data = JSON.parse(text);
 
-    if (!data.tables || !data.metadata || !['HATERRA', 'APP GANADERA'].includes(data.metadata.app)) {
-      throw new Error('El archivo seleccionado no es un respaldo válido de HATERRA');
+    if (!data.tables || !data.metadata || !['MUUMORIA', 'HATERRA', 'APP GANADERA'].includes(data.metadata.app)) {
+      throw new Error('El archivo seleccionado no es un respaldo válido de MUUMORIA');
     }
 
     // Atomic transaction for restoring all tables

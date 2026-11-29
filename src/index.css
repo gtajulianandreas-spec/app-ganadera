@@ -7,15 +7,15 @@
 @layer base {
   body {
     @apply antialiased font-sans;
-    background-color: var(--ht-canvas);
-    color: var(--ht-text);
-    font-family: var(--ht-font-body);
+    background-color: var(--mm-neutral);
+    color: var(--mm-text);
+    font-family: var(--mm-font-body);
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
     -webkit-tap-highlight-color: transparent;
   }
 
   h1, h2, h3, h4 {
-    font-family: var(--ht-font-heading);
+    font-family: var(--mm-font-heading);
   }
 
   button:focus-visible,
@@ -24,7 +24,7 @@
   select:focus-visible,
   textarea:focus-visible {
     @apply outline-none ring-2 ring-offset-1;
-    --tw-ring-color: rgba(26, 54, 39, 0.35);
+    --tw-ring-color: rgba(24, 57, 43, 0.35);
   }
 }
 
@@ -47,12 +47,12 @@
   height: 6px;
 }
 ::-webkit-scrollbar-track {
-  background: var(--ht-canvas);
+  background: var(--mm-neutral);
 }
 ::-webkit-scrollbar-thumb {
-  background: #c8c5b8;
+  background: #c7c4b8;
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: var(--ht-sage);
+  background: var(--mm-forest);
 }

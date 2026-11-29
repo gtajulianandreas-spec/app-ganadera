@@ -158,10 +158,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
       </div>
 
       {/* Footer Info */}
-      <div className="px-4 py-3 border-t border-[#E5E3DA] bg-[#F6F5EF]/70 text-[11px] text-[#69766C] flex items-center justify-between">
-        <span className="font-semibold text-[#1A3627] flex items-center space-x-1.5">
-          <img src="/brand/haterra-mark-transparent.svg" alt="" aria-hidden="true" className="h-3.5 w-auto object-contain" />
-          <span>HATERRA v1.0</span>
+      <div className="px-4 py-3 border-t border-[#E2DFD5] bg-[#F4F3EF]/80 text-[11px] text-[#5C6B63] flex items-center justify-between">
+        <span className="font-semibold text-[#18392B] flex items-center space-x-1.5">
+          <img src="/brand/muumoria-icon-128.png" alt="" aria-hidden="true" className="h-4 w-4 object-contain" />
+          <span>MUUMORIA v1.0</span>
         </span>
         <span className="flex items-center text-emerald-700 font-semibold">
           <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 mr-1.5"></span>

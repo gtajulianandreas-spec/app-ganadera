@@ -46,21 +46,21 @@ export const WelcomePilotModal: React.FC<WelcomePilotModalProps> = ({
       <div className="bg-white rounded-3xl max-w-lg w-full shadow-2xl border border-gray-100 overflow-hidden flex flex-col max-h-[92vh] animate-in fade-in zoom-in-95 duration-200">
         
         {/* Hero Header */}
-        <div className="bg-[#1A3627] text-white p-6 text-center relative overflow-hidden">
+        <div className="bg-[#18392B] text-[#FFFDF6] p-6 text-center relative overflow-hidden">
           <img
-            src="/brand/haterra-lockup-stacked-dark.svg"
-            alt="HATERRA"
-            className="h-24 w-auto mx-auto mb-3 object-contain"
+            src="/brand/muumoria-icon-256.png"
+            alt="MUUMORIA"
+            className="w-20 h-20 mx-auto mb-3 object-contain"
           />
-          <span className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-full bg-[#B49A67]/20 text-[#E9E3D2] text-[11px] font-bold border border-[#B49A67]/40 uppercase tracking-wider mb-2">
-            <Sparkles className="w-3.5 h-3.5 text-[#B49A67]" />
+          <span className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-full bg-[#F8F2DC]/15 text-[#F8F2DC] text-[11px] font-bold border border-[#F8F2DC]/30 uppercase tracking-wider mb-2">
+            <Sparkles className="w-3.5 h-3.5 text-[#F8F2DC]" />
             <span>Edición Campo &amp; Nube</span>
           </span>
-          <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight text-white">
-            ¡Bienvenido a HATERRA!
+          <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight text-[#FFFDF6]">
+            ¡Bienvenido a MUUMORIA!
           </h2>
-          <p className="text-xs text-[#E9E3D2]/85 mt-1 max-w-sm mx-auto leading-relaxed">
-            La esencia del campo, bajo control. Gestión técnica, reproductiva y financiera de tu hato.
+          <p className="text-xs text-[#F8F2DC]/85 mt-1 max-w-sm mx-auto leading-relaxed">
+            Gestión técnica, reproductiva y financiera de tu hato en campo y en la nube.
           </p>
         </div>
 

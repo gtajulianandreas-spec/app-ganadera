@@ -1,17 +1,16 @@
-const CACHE_NAME = 'haterra-v5';
+const CACHE_NAME = 'muumoria-v6';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
   '/manifest.webmanifest',
-  '/favicon.svg',
   '/favicon.ico',
-  '/apple-touch-icon.png',
-  '/icons/haterra-app-icon.svg',
-  '/icons/icon-192.png',
-  '/icons/icon-512.png',
-  '/brand/haterra-lockup-horizontal-light.svg',
-  '/brand/haterra-lockup-horizontal-dark.svg',
-  '/brand/haterra-mark-transparent.svg'
+  '/apple-touch-icon-180.png',
+  '/muumoria-icon-192.png',
+  '/muumoria-icon-512.png',
+  '/muumoria-maskable-192.png',
+  '/muumoria-maskable-512.png',
+  '/brand/muumoria-icon-128.png',
+  '/brand/muumoria-icon-256.png'
 ];
 
 // Install: Cache critical static shell

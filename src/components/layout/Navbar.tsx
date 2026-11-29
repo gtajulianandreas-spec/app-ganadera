@@ -163,22 +163,24 @@ export const Navbar: React.FC<NavbarProps> = ({
   const roleInfo = USER_ROLES[effectiveRole];
 
   return (
-    <header className="bg-white/95 backdrop-blur-sm border-b border-[#E5E3DA] sticky top-0 z-30 shadow-xs safe-top">
+    <header className="bg-[#FFFDF6]/95 backdrop-blur-sm border-b border-[#E2DFD5] sticky top-0 z-30 shadow-xs safe-top">
       <div className="max-w-7xl mx-auto px-2.5 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-14 sm:h-16 gap-2">
           
-          {/* HATERRA Brand Logo & Farm Selector (Left Group) */}
+          {/* MUUMORIA Brand Logo & Farm Selector (Left Group) */}
           <div className="flex items-center space-x-2 sm:space-x-3 min-w-0 shrink">
-            <img
-              src="/brand/haterra-lockup-horizontal-light.svg"
-              alt="HATERRA"
-              className="hidden sm:block h-9 w-auto rounded-lg object-contain shrink-0"
-            />
-            <img
-              src="/brand/haterra-mark-transparent.svg"
-              alt="HATERRA"
-              className="sm:hidden h-8 w-auto object-contain shrink-0"
-            />
+            <div className="flex items-center space-x-2 shrink-0">
+              <div className="w-9 h-9 rounded-xl bg-[#18392B] p-1 flex items-center justify-center shadow-xs shrink-0">
+                <img
+                  src="/brand/muumoria-icon-128.png"
+                  alt="MUUMORIA"
+                  className="w-full h-full object-contain"
+                />
+              </div>
+              <span className="hidden sm:inline font-brand font-bold text-[#18392B] tracking-wider text-sm">
+                MUUMORIA
+              </span>
+            </div>
 
             {/* Farm Selector Pill with Dropdown */}
             <div className="relative min-w-0" ref={dropdownRef}>
