@@ -27,6 +27,7 @@ import { AdminPanelView } from './components/admin/AdminPanelView';
 
 import { db } from './db';
 import { clearAllDatabaseForFreshStart, ensureCleanDefaultFarm, seedDemoDataIfEmpty } from './db/seed';
+import { resolveAnimalPhoto } from './services/samplePhotos';
 import { syncEngine } from './sync/engine';
 import { StageTransitionEngine } from './services/stageTransitionEngine';
 import { computeSmartAlerts } from './services/alertsEngine';
@@ -164,6 +165,20 @@ export const App: React.FC = () => {
     async function init() {
       try {
         await ensureCleanDefaultFarm();
+        // Upgrade any legacy cartoon SVG or missing animal photos to real breed portraits
+        const allAnimals = await db.animals.toArray();
+        const upgrades = allAnimals.filter(
+          (a) => !a.photoUrl || a.photoUrl.startsWith('data:image/svg+xml')
+        );
+        if (upgrades.length > 0) {
+          await Promise.all(
+            upgrades.map((a) =>
+              db.animals.update(a.id, {
+                photoUrl: resolveAnimalPhoto(a.photoUrl, a.breedComposition),
+              })
+            )
+          );
+        }
       } catch (err) {
         console.warn('[INIT SEED WARNING]', err);
       } finally {

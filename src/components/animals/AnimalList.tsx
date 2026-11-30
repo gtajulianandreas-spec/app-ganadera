@@ -18,6 +18,7 @@ import {
   Wifi
 } from 'lucide-react';
 import type { Animal, Lot, Farm } from '../../types/animal';
+import { resolveAnimalPhoto } from '../../services/samplePhotos';
 import { Button, Card, Badge, PageHeader, KpiStrip } from '../ui';
 
 interface AnimalListProps {
@@ -473,17 +474,11 @@ export const AnimalList: React.FC<AnimalListProps> = ({
                     >
                       <div className="flex items-center space-x-3.5 min-w-0">
                         <div className="w-12 h-12 rounded-full overflow-hidden border border-[#E8E0D0] shrink-0 bg-[#F1EADB]">
-                          {animal.photoUrl ? (
-                            <img
-                              src={animal.photoUrl}
-                              alt={animal.name || animal.earTagCode}
-                              className="w-full h-full object-cover"
-                            />
-                          ) : (
-                            <div className="w-full h-full flex items-center justify-center text-[#6B7A74]">
-                              <Tag className="w-4 h-4" strokeWidth={1.6} />
-                            </div>
-                          )}
+                          <img
+                            src={resolveAnimalPhoto(animal.photoUrl, animal.breedComposition)}
+                            alt={animal.name || animal.earTagCode}
+                            className="w-full h-full object-cover"
+                          />
                         </div>
                         <div className="min-w-0">
                           <div className="flex items-center gap-2">
@@ -585,17 +580,11 @@ export const AnimalList: React.FC<AnimalListProps> = ({
                           <td className="py-3 pl-5 pr-2.5">
                             <div className="flex items-center space-x-3">
                               <div className="w-11 h-11 rounded-full overflow-hidden border border-[#E8E0D0] shrink-0 bg-[#F1EADB]">
-                                {animal.photoUrl ? (
-                                  <img
-                                    src={animal.photoUrl}
-                                    alt={animal.name || animal.earTagCode}
-                                    className="w-full h-full object-cover"
-                                  />
-                                ) : (
-                                  <div className="w-full h-full flex items-center justify-center text-[#6B7A74]">
-                                    <Tag className="w-4 h-4" strokeWidth={1.6} />
-                                  </div>
-                                )}
+                                <img
+                                  src={resolveAnimalPhoto(animal.photoUrl, animal.breedComposition)}
+                                  alt={animal.name || animal.earTagCode}
+                                  className="w-full h-full object-cover"
+                                />
                               </div>
                               <div className="min-w-0">
                                 <div className="font-bold text-[#173B33] group-hover:text-[#C8602F] transition-colors truncate">
@@ -697,18 +686,11 @@ export const AnimalList: React.FC<AnimalListProps> = ({
                     className="bg-[#FAF6EF]/60 rounded-[16px] border border-[#E8E0D0] overflow-hidden hover:bg-[#F7F2E7] transition-all cursor-pointer group flex flex-col"
                   >
                     <div className="h-44 bg-[#F1EADB] relative overflow-hidden">
-                      {animal.photoUrl ? (
-                        <img
-                          src={animal.photoUrl}
-                          alt={animal.name || animal.earTagCode}
-                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                        />
-                      ) : (
-                        <div className="w-full h-full flex flex-col items-center justify-center text-[#6B7A74]">
-                          <Camera className="w-7 h-7 mb-1" strokeWidth={1.5} />
-                          <span className="text-xs font-medium">Sin fotografía</span>
-                        </div>
-                      )}
+                      <img
+                        src={resolveAnimalPhoto(animal.photoUrl, animal.breedComposition)}
+                        alt={animal.name || animal.earTagCode}
+                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                      />
                       <div className="absolute top-2.5 left-2.5 px-2.5 py-1 rounded-[8px] bg-[#0F3D36]/85 text-[#FFFDF9] font-mono font-semibold text-xs">
                         {animal.earTagCode}
                       </div>

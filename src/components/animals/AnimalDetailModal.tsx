@@ -24,6 +24,7 @@ import { db } from '../../db';
 import { saveEntityWithOutbox } from '../../db/mutations';
 import { ReproductionEngine } from '../../services/reproductionEngine';
 import { VisualSearchService } from '../../services/visualSearchService';
+import { resolveAnimalPhoto } from '../../services/samplePhotos';
 import { syncEngine } from '../../sync/engine';
 import { generateId } from '../../utils/id';
 
@@ -46,7 +47,9 @@ export const AnimalDetailModal: React.FC<AnimalDetailModalProps> = ({
 }) => {
   const [currentAnimal, setCurrentAnimal] = useState<Animal>(animal);
   const [activeTab, setActiveTab] = useState<'overview' | 'milk' | 'weights' | 'reproduction' | 'health'>('overview');
-  const [currentPhoto, setCurrentPhoto] = useState<string | undefined>(animal.photoUrl);
+  const [currentPhoto, setCurrentPhoto] = useState<string | undefined>(() =>
+    resolveAnimalPhoto(animal.photoUrl, animal.breedComposition)
+  );
   const [milkRecords, setMilkRecords] = useState<MilkingRecord[]>([]);
   const [weightRecords, setWeightRecords] = useState<WeightRecord[]>([]);
   const [reproEvents, setReproEvents] = useState<ReproductionEvent[]>([]);
@@ -79,7 +82,7 @@ export const AnimalDetailModal: React.FC<AnimalDetailModalProps> = ({
 
   useEffect(() => {
     setCurrentAnimal(animal);
-    setCurrentPhoto(animal.photoUrl);
+    setCurrentPhoto(resolveAnimalPhoto(animal.photoUrl, animal.breedComposition));
     setEditName(animal.name || '');
     setEditEarTag(animal.earTagCode);
     setEditRfid(animal.electronicId || '');

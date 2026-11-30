@@ -52,6 +52,21 @@ export function getDefaultBreedPhoto(breedName?: string): string {
   return BREED_PHOTO_URLS.holstein;
 }
 
+/**
+ * Resolves a valid, realistic photo URL for an animal.
+ * Replaces legacy cartoon SVG data URLs or missing photos with the breed's real portrait.
+ */
+export function resolveAnimalPhoto(
+  photoUrl?: string,
+  breedComposition?: Array<{ breedName: string }>
+): string {
+  if (photoUrl && !photoUrl.startsWith('data:image/svg+xml')) {
+    return photoUrl;
+  }
+  const primaryBreed = breedComposition?.[0]?.breedName;
+  return getDefaultBreedPhoto(primaryBreed);
+}
+
 export const samplePhotos = {
   holstein: (_tag: string) => BREED_PHOTO_URLS.holstein,
   girolando: (_tag: string) => BREED_PHOTO_URLS.girolando,
