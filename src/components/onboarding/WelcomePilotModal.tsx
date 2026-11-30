@@ -50,11 +50,13 @@ export const WelcomePilotModal: React.FC<WelcomePilotModalProps> = ({
           className="text-[#FFFDF9] p-6 text-center relative overflow-hidden"
           style={{ background: 'linear-gradient(180deg, #0F3D36 0%, #0B2F2A 100%)' }}
         >
-          <img
-            src="/brand/muumoria-icon-256.png"
-            alt="MUUMORIA"
-            className="w-20 h-20 mx-auto mb-3 object-contain"
-          />
+          <div className="w-20 h-20 mx-auto mb-3 rounded-2xl bg-[#EBE2D1] p-2.5 flex items-center justify-center shadow-md">
+            <img
+              src="/brand/logo/logo.svg"
+              alt="MUUMORIA"
+              className="w-full h-full object-contain"
+            />
+          </div>
           <span className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-full bg-[#F8F2DC]/15 text-[#F8F2DC] text-[11px] font-bold border border-[#F8F2DC]/30 uppercase tracking-wider mb-2">
             <Sparkles className="w-3.5 h-3.5 text-[#F8F2DC]" />
             <span>Edición Campo &amp; Nube</span>

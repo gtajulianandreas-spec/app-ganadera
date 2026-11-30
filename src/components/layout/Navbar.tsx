@@ -172,9 +172,9 @@ export const Navbar: React.FC<NavbarProps> = ({
 
           {/* Mobile compact logo */}
           <div className="flex md:hidden items-center space-x-2 shrink-0">
-            <div className="w-8 h-8 rounded-lg bg-[#0F3D36] p-1 flex items-center justify-center">
+            <div className="w-9 h-9 rounded-xl bg-[#EBE2D1] border border-[#E8E0D0] p-1 flex items-center justify-center shrink-0">
               <img
-                src="/brand/muumoria-icon-128.png"
+                src="/brand/logo/logo.svg"
                 alt="MUUMORIA"
                 className="w-full h-full object-contain"
               />

@@ -232,11 +232,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({ initialMode = 'login', onC
         {/* Header */}
         <div className="px-6 py-4 border-b border-[#214C3A] flex items-center justify-between bg-[#18392B] text-[#F8F2DC]">
           <div className="flex items-center space-x-3">
-            <img
-              src="/brand/muumoria-icon-128.png"
-              alt="MUUMORIA"
-              className="w-10 h-10 object-contain shrink-0"
-            />
+            <div className="w-10 h-10 rounded-xl bg-[#EBE2D1] p-1.5 flex items-center justify-center shrink-0">
+              <img
+                src="/brand/logo/logo.svg"
+                alt="MUUMORIA"
+                className="w-full h-full object-contain"
+              />
+            </div>
             <div className="border-l border-[#3f7257] pl-3">
               <div className="text-[10px] font-brand font-bold tracking-widest text-[#F8F2DC]/85 uppercase">
                 MUUMORIA

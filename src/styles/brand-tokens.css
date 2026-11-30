@@ -2,6 +2,12 @@
 :root {
   color-scheme: light;
 
+  /* Pack Brand Tokens */
+  --brand-forest: #193632;
+  --brand-terracotta: #BD6C3E;
+  --brand-sage: #9BAA86;
+  --brand-cream: #EBE2D1;
+
   /* Core Surfaces & Canvas */
   --mm-bg: #FAF6EF;
   --mm-neutral: #FAF6EF;

@@ -238,9 +238,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
       <div className="px-5 pt-5 pb-4 space-y-4 shrink-0">
         <div className="flex items-center justify-between">
           <div className="flex items-center space-x-3">
-            <div className="w-10 h-10 rounded-xl bg-[#F8F2DC] p-1 flex items-center justify-center shadow-xs shrink-0">
+            <div className="w-10 h-10 rounded-xl bg-[#EBE2D1] p-1.5 flex items-center justify-center shadow-xs shrink-0">
               <img
-                src="/brand/muumoria-icon-128.png"
+                src="/brand/logo/logo.svg"
                 alt="MUUMORIA"
                 className="w-full h-full object-contain"
               />

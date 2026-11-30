@@ -1,16 +1,15 @@
-const CACHE_NAME = 'muumoria-v6';
+const CACHE_NAME = 'muumoria-v7';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
-  '/manifest.webmanifest',
+  '/site.webmanifest',
+  '/favicon.svg',
   '/favicon.ico',
-  '/apple-touch-icon-180.png',
-  '/muumoria-icon-192.png',
-  '/muumoria-icon-512.png',
-  '/muumoria-maskable-192.png',
-  '/muumoria-maskable-512.png',
-  '/brand/muumoria-icon-128.png',
-  '/brand/muumoria-icon-256.png'
+  '/apple-touch-icon.png',
+  '/pwa-192.png',
+  '/pwa-512.png',
+  '/brand/logo/logo.svg',
+  '/brand/icons/app-icon-cream-256.png'
 ];
 
 // Install: Cache critical static shell
