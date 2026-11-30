@@ -144,24 +144,24 @@ export const HealthRecordsView: React.FC<HealthRecordsViewProps> = ({
   }, [healthRecords, filterType]);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-white p-5 rounded-2xl border border-gray-200 shadow-xs">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <h1 className="text-xl font-bold text-gray-900 tracking-tight flex items-center space-x-2">
-            <span>Sanidad, Vacunación y Períodos de Retiro</span>
+          <h1 className="font-display text-2xl sm:text-[30px] font-bold text-[#173B33] tracking-tight leading-tight">
+            Sanidad y mastitis
           </h1>
-          <p className="text-xs text-gray-500 mt-1">
-            Control de biológicos, dosis aplicadas, antibióticos y aseguramiento de inocuidad en leche y carne
+          <p className="text-[13px] sm:text-sm text-[#6B7A74] mt-1 font-medium">
+            {healthRecords.length} registros clínicos · Control de biológicos, antibióticos y tiempos de retiro
           </p>
         </div>
 
         <button
           onClick={() => setShowAddModal(true)}
-          className="inline-flex items-center justify-center px-4 py-2 text-xs font-bold rounded-xl bg-ranch-600 hover:bg-ranch-700 text-white shadow-xs transition-colors whitespace-nowrap shrink-0"
+          className="inline-flex items-center justify-center h-10 px-4 text-[13px] font-semibold rounded-[12px] bg-[#C8602F] hover:bg-[#B15226] text-[#FFFDF9] shadow-2xs transition-colors whitespace-nowrap shrink-0"
         >
-          <Plus className="w-4 h-4 mr-1.5" />
-          Registrar Tratamiento
+          <Plus className="w-4 h-4 mr-1.5" strokeWidth={2} />
+          Registrar tratamiento
         </button>
       </div>
 

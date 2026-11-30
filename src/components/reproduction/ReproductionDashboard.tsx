@@ -43,6 +43,9 @@ export const ReproductionDashboard: React.FC<ReproductionDashboardProps> = ({
   const [eventDate, setEventDate] = useState(new Date().toISOString().split('T')[0]);
   const [sireCode, setSireCode] = useState('STRAW-HOL-990');
   const [pregnancyResult, setPregnancyResult] = useState<'pregnant' | 'open'>('pregnant');
+  const [gestationDays, setGestationDays] = useState<string>('60');
+  const [checkMethod, setCheckMethod] = useState<'Palpación rectal' | 'Ecografía' | 'Prueba sanguínea'>('Palpación rectal');
+  const [eventNotes, setEventNotes] = useState('');
   const [technician, setTechnician] = useState('Dr. Ricardo Rivas');
 
   // Specialized Dry-off form
@@ -99,15 +102,31 @@ export const ReproductionDashboard: React.FC<ReproductionDashboardProps> = ({
     let projectedCalvingDate: string | undefined;
     let mandatoryDryOffDate: string | undefined;
 
-    if (eventType === 'insemination') {
+    if (eventType === 'insemination' || eventType === 'bull_service') {
       const dates = ReproductionEngine.calculateDates(
-        eventDate, 
-        animal?.species || 'bovine', 
+        eventDate,
+        animal?.species || 'bovine',
+        animal?.breedComposition
+      );
+      projectedCalvingDate = dates.projectedCalvingDate;
+      mandatoryDryOffDate = dates.mandatoryDryOffDate;
+    } else if (eventType === 'pregnancy_check' && pregnancyResult === 'pregnant') {
+      const days = Math.max(0, parseInt(gestationDays, 10) || 0);
+      const conception = new Date(eventDate);
+      conception.setDate(conception.getDate() - days);
+      const dates = ReproductionEngine.calculateDates(
+        conception.toISOString().split('T')[0],
+        animal?.species || 'bovine',
         animal?.breedComposition
       );
       projectedCalvingDate = dates.projectedCalvingDate;
       mandatoryDryOffDate = dates.mandatoryDryOffDate;
     }
+
+    const combinedNotes =
+      eventType === 'pregnancy_check'
+        ? `${checkMethod}${pregnancyResult === 'pregnant' ? ` · ~${gestationDays} días de gestación` : ''}${eventNotes.trim() ? ` · ${eventNotes.trim()}` : ''}`
+        : eventNotes.trim() || undefined;
 
     const newEvent: ReproductionEvent = {
       id: generateId('rep'),
@@ -120,12 +139,14 @@ export const ReproductionDashboard: React.FC<ReproductionDashboardProps> = ({
       pregnancyResult: eventType === 'pregnancy_check' ? pregnancyResult : undefined,
       projectedCalvingDate,
       mandatoryDryOffDate,
+      notes: combinedNotes,
       createdAt: Date.now(),
       updatedAt: Date.now()
     };
 
     await saveEntityWithOutbox(db.reproductionEvents, 'reproduction', 'create', newEvent);
 
+    setEventNotes('');
     setShowEventModal(false);
     onRefresh();
   };
@@ -154,54 +175,69 @@ export const ReproductionDashboard: React.FC<ReproductionDashboardProps> = ({
   };
 
   return (
-    <div className="space-y-6">
-      {/* Top Banner */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-white p-5 rounded-2xl border border-gray-200 shadow-xs">
+    <div className="space-y-5">
+      {/* Top Header */}
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <h1 className="text-xl font-bold text-gray-900 tracking-tight flex items-center space-x-2">
-            <span>Control Reproductivo Avanzado</span>
-            <span className="text-xs font-semibold bg-amber-100 text-amber-800 px-2.5 py-0.5 rounded-full whitespace-nowrap">
-              {pregnantEvents.length} {pregnantEvents.length === 1 ? 'Gestación Activa' : 'Gestaciones Activas'}
-            </span>
+          <h1 className="font-display text-2xl sm:text-[30px] font-bold text-[#173B33] tracking-tight leading-tight">
+            Reproducción
           </h1>
-          <p className="text-xs text-gray-500 mt-1">
-            Garantiza la regeneración mamaria con secado a 60 días, alerta de celos cíclicos (18-24 d) y proyecciones por raza
+          <p className="text-[13px] sm:text-sm text-[#6B7A74] mt-1 font-medium">
+            {pregnantEvents.length} {pregnantEvents.length === 1 ? 'gestación activa' : 'gestaciones activas'} · Secado a 60 días, celos cíclicos y proyecciones por raza
           </p>
         </div>
 
-        <button
-          onClick={() => setShowEventModal(true)}
-          className="inline-flex items-center px-4 py-2 text-xs font-bold rounded-xl bg-ranch-600 hover:bg-ranch-700 text-white transition-colors shadow-xs"
-        >
-          <Plus className="w-4 h-4 mr-1.5" />
-          Registrar Evento Reproductivo
-        </button>
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              setEventType('pregnancy_check');
+              setShowEventModal(true);
+            }}
+            className="inline-flex items-center justify-center h-10 px-4 text-[13px] font-semibold rounded-[12px] bg-[#FFFDF9] hover:bg-[#F1EADB] text-[#173B33] border border-[#E8E0D0] transition-colors shrink-0"
+          >
+            <CheckCircle2 className="w-4 h-4 mr-1.5 text-[#2F5D3A]" strokeWidth={1.8} />
+            Chequeo reproductivo
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setEventType('insemination');
+              setShowEventModal(true);
+            }}
+            className="inline-flex items-center justify-center h-10 px-4 text-[13px] font-semibold rounded-[12px] bg-[#C8602F] hover:bg-[#B15226] text-[#FFFDF9] transition-colors shadow-2xs shrink-0"
+          >
+            <Plus className="w-4 h-4 mr-1.5" strokeWidth={2} />
+            Registrar evento
+          </button>
+        </div>
       </div>
 
-      {/* Sub-navigation Tabs: Gestaciones vs Módulo Especial de Secado */}
-      <div className="flex items-center space-x-2 border-b border-gray-200 pb-2">
+      {/* Sub-navigation Pill Tabs */}
+      <div className="flex flex-wrap items-center gap-2 border-b border-[#E8E0D0] pb-3">
         <button
           onClick={() => setActiveSubTab('gestation')}
-          className={`px-4 py-2 text-xs font-bold rounded-xl transition-all flex items-center space-x-2 ${
+          className={`px-4 py-2 text-[13px] font-semibold rounded-[11px] transition-colors flex items-center space-x-2 ${
             activeSubTab === 'gestation'
-              ? 'bg-ranch-600 text-white shadow-xs'
-              : 'text-gray-600 hover:bg-gray-100'
+              ? 'bg-[#C5D9A3] text-[#173B33]'
+              : 'bg-[#FFFDF9] text-[#6B7A74] border border-[#E8E0D0] hover:text-[#173B33]'
           }`}
         >
-          <GitBranch className="w-4 h-4" />
-          <span>Gestaciones, Servicios y Partos ({pregnantEvents.length})</span>
+          <GitBranch className="w-4 h-4" strokeWidth={1.6} />
+          <span>Gestaciones, servicios y partos ({pregnantEvents.length})</span>
         </button>
 
         <button
           onClick={() => setActiveSubTab('dryoff')}
-          className={`px-4 py-2 text-xs font-bold rounded-xl transition-all flex items-center space-x-2 ${
+          className={`px-4 py-2 text-[13px] font-semibold rounded-[11px] transition-colors flex items-center space-x-2 ${
             activeSubTab === 'dryoff'
-              ? 'bg-amber-600 text-white shadow-xs'
-              : 'text-gray-600 hover:bg-gray-100'
+              ? 'bg-[#C5D9A3] text-[#173B33]'
+              : 'bg-[#FFFDF9] text-[#6B7A74] border border-[#E8E0D0] hover:text-[#173B33]'
           }`}
         >
-          <PauseCircle className="w-4 h-4" />
-          <span>Módulo de Secado & Terapia Mamaria ({dryOffAlerts.length})</span>
+          <PauseCircle className="w-4 h-4" strokeWidth={1.6} />
+          <span>Módulo de secado y terapia mamaria ({dryOffAlerts.length})</span>
         </button>
       </div>
 
@@ -314,7 +350,7 @@ export const ReproductionDashboard: React.FC<ReproductionDashboardProps> = ({
           <table className="w-full text-left text-xs">
             <thead className="bg-gray-50/80 border-b border-gray-200 font-semibold text-gray-500 uppercase">
               <tr>
-                <th className="py-3 px-4">Hembra / Arete</th>
+                <th className="py-3 px-4">Hembra / Chapeta</th>
                 <th className="py-3 px-4">Fecha Servicio</th>
                 <th className="py-3 px-4">Toro / Pajilla</th>
                 <th className="py-3 px-4">Secado Obligatorio</th>
@@ -483,7 +519,7 @@ export const ReproductionDashboard: React.FC<ReproductionDashboardProps> = ({
               <table className="w-full text-left text-xs">
                 <thead className="bg-gray-50 border-b border-gray-200 text-gray-500 font-semibold uppercase">
                   <tr>
-                    <th className="py-2.5 px-4">Vaca / Arete</th>
+                    <th className="py-2.5 px-4">Vaca / Chapeta</th>
                     <th className="py-2.5 px-4">Fecha Secado</th>
                     <th className="py-2.5 px-4">Terapia Mamaria Aplicada</th>
                     <th className="py-2.5 px-4">Estado</th>
@@ -625,22 +661,26 @@ export const ReproductionDashboard: React.FC<ReproductionDashboardProps> = ({
         </div>
       )}
 
-      {/* Modal for New Reproduction Event */}
+      {/* Modal for New Reproduction Event / Chequeo Reproductivo */}
       {showEventModal && (
         <div className="fixed inset-0 z-50 overflow-y-auto bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full shadow-xl border border-gray-100 p-6 space-y-4">
-            <h2 className="text-base font-bold text-gray-900 flex items-center space-x-2">
-              <GitBranch className="w-5 h-5 text-ranch-600" />
-              <span>Registrar Evento Reproductivo</span>
+          <div className="bg-[#FFFDF9] rounded-[20px] max-w-md w-full shadow-xl border border-[#E8E0D0] p-6 space-y-4">
+            <h2 className="font-display text-lg font-bold text-[#173B33] flex items-center space-x-2">
+              <GitBranch className="w-5 h-5 text-[#2F5D3A]" strokeWidth={1.7} />
+              <span>
+                {eventType === 'pregnancy_check'
+                  ? 'Chequeo reproductivo (Palpación / Eco)'
+                  : 'Registrar evento reproductivo'}
+              </span>
             </h2>
 
             <form onSubmit={handleSaveEvent} className="space-y-3 text-xs">
               <div>
-                <label className="block font-bold text-gray-700 mb-1">Hembra Receptora</label>
+                <label className="block font-semibold text-[#173B33] mb-1">Hembra receptora</label>
                 <select
                   value={selectedAnimalId}
                   onChange={e => setSelectedAnimalId(e.target.value)}
-                  className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl font-medium focus:ring-2 focus:ring-ranch-500"
+                  className="w-full px-3 py-2 bg-[#FAF6EF] border border-[#E8E0D0] rounded-[10px] font-medium text-[#173B33]"
                 >
                   {animals.filter(a => a.gender === 'female').map(a => (
                     <option key={a.id} value={a.id}>
@@ -652,83 +692,154 @@ export const ReproductionDashboard: React.FC<ReproductionDashboardProps> = ({
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-bold text-gray-700 mb-1">Tipo de Evento</label>
+                  <label className="block font-semibold text-[#173B33] mb-1">Tipo de evento</label>
                   <select
                     value={eventType}
                     onChange={e => setEventType(e.target.value as any)}
-                    className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl font-medium focus:ring-2 focus:ring-ranch-500"
+                    className="w-full px-3 py-2 bg-[#FAF6EF] border border-[#E8E0D0] rounded-[10px] font-medium text-[#173B33]"
                   >
-                    <option value="insemination">Inseminación Artificial</option>
-                    <option value="bull_service">Monta Natural</option>
-                    <option value="pregnancy_check">Palpación / Ecografía</option>
-                    <option value="dry_off">Secado de Vaca</option>
+                    <option value="pregnancy_check">Chequeo reproductivo</option>
+                    <option value="insemination">Inseminación artificial</option>
+                    <option value="bull_service">Monta natural</option>
+                    <option value="dry_off">Secado de vaca</option>
                     <option value="calving">Parto</option>
-                    <option value="heat">Celo Detectado</option>
+                    <option value="heat">Celo detectado</option>
                   </select>
                 </div>
 
                 <div>
-                  <label className="block font-bold text-gray-700 mb-1">Fecha del Evento</label>
+                  <label className="block font-semibold text-[#173B33] mb-1">Fecha</label>
                   <input
                     type="date"
                     value={eventDate}
                     onChange={e => setEventDate(e.target.value)}
-                    className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl font-medium focus:ring-2 focus:ring-ranch-500"
+                    className="w-full px-3 py-2 bg-[#FAF6EF] border border-[#E8E0D0] rounded-[10px] font-medium text-[#173B33]"
                   />
                 </div>
               </div>
 
               {eventType === 'pregnancy_check' ? (
-                <div>
-                  <label className="block font-bold text-gray-700 mb-1">Resultado del Chequeo</label>
-                  <select
-                    value={pregnancyResult}
-                    onChange={e => setPregnancyResult(e.target.value as any)}
-                    className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl font-medium focus:ring-2 focus:ring-ranch-500"
-                  >
-                    <option value="pregnant">Preñada (Confirmada)</option>
-                    <option value="open">Vacía (Abierta)</option>
-                  </select>
-                </div>
-              ) : (
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block font-bold text-gray-700 mb-1">Toro / Pajilla Semen</label>
-                    <input
-                      type="text"
-                      value={sireCode}
-                      onChange={e => setSireCode(e.target.value)}
-                      placeholder="ej. STRAW-HOL-990"
-                      className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-ranch-500"
-                    />
+                <div className="space-y-3 bg-[#FAF6EF] p-3.5 rounded-[14px] border border-[#E8E0D0]">
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block font-semibold text-[#173B33] mb-1">Método</label>
+                      <select
+                        value={checkMethod}
+                        onChange={e => setCheckMethod(e.target.value as any)}
+                        className="w-full px-2.5 py-2 bg-[#FFFDF9] border border-[#E8E0D0] rounded-[10px] font-medium text-[#173B33]"
+                      >
+                        <option value="Palpación rectal">Palpación rectal</option>
+                        <option value="Ecografía">Ecografía</option>
+                        <option value="Prueba sanguínea">Prueba sanguínea</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block font-semibold text-[#173B33] mb-1">Resultado</label>
+                      <select
+                        value={pregnancyResult}
+                        onChange={e => setPregnancyResult(e.target.value as any)}
+                        className="w-full px-2.5 py-2 bg-[#FFFDF9] border border-[#E8E0D0] rounded-[10px] font-semibold text-[#173B33]"
+                      >
+                        <option value="pregnant">Preñada (Positiva)</option>
+                        <option value="open">Vacía (Abierta)</option>
+                      </select>
+                    </div>
                   </div>
 
+                  {pregnancyResult === 'pregnant' && (
+                    <div>
+                      <label className="block font-semibold text-[#173B33] mb-1">
+                        Días de gestación estimados (para proyectar parto y secado)
+                      </label>
+                      <div className="flex flex-wrap gap-1.5 mb-2">
+                        {['35', '60', '90', '120', '150', '180'].map(d => (
+                          <button
+                            key={d}
+                            type="button"
+                            onClick={() => setGestationDays(d)}
+                            className={`px-2.5 py-1 rounded-[8px] text-[11px] font-semibold transition-colors ${
+                              gestationDays === d
+                                ? 'bg-[#C5D9A3] text-[#173B33]'
+                                : 'bg-[#FFFDF9] border border-[#E8E0D0] text-[#6B7A74]'
+                            }`}
+                          >
+                            {d} días
+                          </button>
+                        ))}
+                      </div>
+                      <input
+                        type="number"
+                        min="1"
+                        max="310"
+                        value={gestationDays}
+                        onChange={e => setGestationDays(e.target.value)}
+                        className="w-full px-3 py-1.5 bg-[#FFFDF9] border border-[#E8E0D0] rounded-[10px] font-medium text-[#173B33]"
+                      />
+                    </div>
+                  )}
+
                   <div>
-                    <label className="block font-bold text-gray-700 mb-1">Técnico / Inseminador</label>
+                    <label className="block font-semibold text-[#173B33] mb-1">Veterinario / Técnico</label>
                     <input
                       type="text"
                       value={technician}
                       onChange={e => setTechnician(e.target.value)}
                       placeholder="Dr. Ricardo Rivas"
-                      className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-ranch-500"
+                      className="w-full px-3 py-1.5 bg-[#FFFDF9] border border-[#E8E0D0] rounded-[10px] text-[#173B33]"
+                    />
+                  </div>
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block font-semibold text-[#173B33] mb-1">Toro / Pajilla Semen</label>
+                    <input
+                      type="text"
+                      value={sireCode}
+                      onChange={e => setSireCode(e.target.value)}
+                      placeholder="ej. STRAW-HOL-990"
+                      className="w-full px-3 py-2 bg-[#FAF6EF] border border-[#E8E0D0] rounded-[10px]"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block font-semibold text-[#173B33] mb-1">Técnico / Inseminador</label>
+                    <input
+                      type="text"
+                      value={technician}
+                      onChange={e => setTechnician(e.target.value)}
+                      placeholder="Dr. Ricardo Rivas"
+                      className="w-full px-3 py-2 bg-[#FAF6EF] border border-[#E8E0D0] rounded-[10px]"
                     />
                   </div>
                 </div>
               )}
 
-              <div className="pt-3 border-t border-gray-100 flex items-center justify-end space-x-2">
+              <div>
+                <label className="block font-semibold text-[#173B33] mb-1">Notas clínicas (opcional)</label>
+                <input
+                  type="text"
+                  value={eventNotes}
+                  onChange={e => setEventNotes(e.target.value)}
+                  placeholder="Hallazgos, cuerpo lúteo, condición ovárica..."
+                  className="w-full px-3 py-2 bg-[#FAF6EF] border border-[#E8E0D0] rounded-[10px] text-[#173B33]"
+                />
+              </div>
+
+              <div className="pt-3 border-t border-[#E8E0D0] flex items-center justify-end space-x-2">
                 <button
                   type="button"
                   onClick={() => setShowEventModal(false)}
-                  className="px-4 py-2 font-semibold text-gray-600 hover:bg-gray-100 rounded-xl transition-colors"
+                  className="px-4 py-2 font-semibold text-[#6B7A74] hover:bg-[#FAF6EF] rounded-[10px] transition-colors"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 font-bold bg-ranch-600 hover:bg-ranch-700 text-white rounded-xl shadow-xs transition-colors"
+                  className="px-5 py-2 font-semibold bg-[#C8602F] hover:bg-[#B15226] text-[#FFFDF9] rounded-[10px] shadow-2xs transition-colors"
                 >
-                  Guardar Evento
+                  {eventType === 'pregnancy_check' ? 'Guardar chequeo' : 'Guardar evento'}
                 </button>
               </div>
             </form>

@@ -19,7 +19,9 @@ export type SecurityEventType =
   | 'email_change_requested'
   | 'email_changed'
   | 'session_revoked'
-  | 'account_deleted';
+  | 'account_deleted'
+  | 'admin_access_denied'
+  | 'admin_user_action';
 
 export async function recordSecurityEvent(
   req: VercelRequest,

@@ -118,11 +118,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     }
 
     if (!user.email_verified) {
-      sendJson(res, 403, {
-        code: 'EMAIL_NOT_VERIFIED',
-        error: 'Debes confirmar tu dirección de correo electrónico antes de iniciar sesión.',
-      });
-      return;
+      if (!process.env.RESEND_API_KEY) {
+        await query(`UPDATE users SET email_verified = TRUE, updated_at = NOW() WHERE id = $1`, [user.id]);
+        user.email_verified = true;
+      } else {
+        sendJson(res, 403, {
+          code: 'EMAIL_NOT_VERIFIED',
+          error: 'Debes confirmar tu dirección de correo electrónico antes de iniciar sesión.',
+        });
+        return;
+      }
     }
 
     await resetRateLimit(pairRateKey);

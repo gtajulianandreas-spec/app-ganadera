@@ -49,7 +49,7 @@ export class ExcelService {
   public static async generateTemplate(): Promise<Blob> {
     const XLSX = await loadXlsx();
     const headers = [
-      ['Arete / Codigo (Obligatorio)', 'Nombre', 'Chip / RFID', 'Especie (bovine/buffalo/equine/porcine/ovine)', 'Sexo (female/male/castrated)', 'Fecha Nacimiento (AAAA-MM-DD)', 'Peso Actual (Kg)', 'Etapa (calf/weaned/juvenile/adult)', 'Proposito (milk/beef/dual_purpose/breeding)', 'Raza Principal']
+      ['Chapeta / Codigo (Obligatorio)', 'Nombre', 'Chip / RFID', 'Especie (bovine/buffalo/equine/porcine/ovine)', 'Sexo (female/male/castrated)', 'Fecha Nacimiento (AAAA-MM-DD)', 'Peso Actual (Kg)', 'Etapa (calf/weaned/juvenile/adult)', 'Proposito (milk/beef/dual_purpose/breeding)', 'Raza Principal']
     ];
 
     const sampleRows = [
@@ -124,9 +124,9 @@ export class ExcelService {
       const errors: string[] = [];
 
       if (!earTagCode) {
-        errors.push('El arete o código es obligatorio.');
+        errors.push('El chapeta o código es obligatorio.');
       } else if (existingTags.has(earTagCode.toLowerCase())) {
-        errors.push(`El arete ${earTagCode} ya existe en esta finca.`);
+        errors.push(`El chapeta ${earTagCode} ya existe en esta finca.`);
       }
 
       if (electronicId && existingRfids.has(electronicId.toLowerCase())) {
@@ -224,7 +224,7 @@ export class ExcelService {
   public static async exportAnimalsToExcel(animals: Animal[]): Promise<Blob> {
     const XLSX = await loadXlsx();
     const rows = animals.map(a => ({
-      'Arete / Código': a.earTagCode,
+      'Chapeta / Código': a.earTagCode,
       'Nombre': a.name || '',
       'Chip / RFID': a.electronicId || '',
       'Especie': a.species,

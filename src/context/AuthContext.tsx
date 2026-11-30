@@ -47,7 +47,7 @@ interface AuthContextValue {
   clearUrlAuthParams: () => void;
   refreshSession: () => Promise<void>;
   login: (email: string, password: string) => Promise<{ ok: boolean; error?: string; code?: string }>;
-  register: (payload: RegisterPayload) => Promise<{ ok: boolean; message?: string; error?: string }>;
+  register: (payload: RegisterPayload) => Promise<{ ok: boolean; autoVerified?: boolean; message?: string; error?: string }>;
   logout: () => Promise<void>;
   verifyEmail: (token: string) => Promise<{ ok: boolean; message?: string; error?: string }>;
   forgotPassword: (email: string) => Promise<{ ok: boolean; message?: string; error?: string }>;
@@ -257,7 +257,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (!res.ok) {
         return { ok: false, error: data.error || 'No se pudo completar el registro.' };
       }
-      return { ok: true, message: data.message };
+      return { ok: true, autoVerified: Boolean(data.autoVerified), message: data.message };
     } catch {
       return { ok: false, error: 'Sin conexión a internet. Conéctate para crear tu cuenta.' };
     }
@@ -280,7 +280,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const data = await res.json().catch(() => ({}));
       if (!res.ok) return { ok: false, error: data.error || 'Token de verificación inválido.' };
       await refreshSession();
-      return { ok: true, message: data.message };
+      return { ok: true, autoVerified: Boolean(data.autoVerified), message: data.message };
     } catch {
       return { ok: false, error: 'Sin conexión a internet para verificar el correo.' };
     }
@@ -294,7 +294,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) return { ok: false, error: data.error || 'Error al solicitar recuperación.' };
-      return { ok: true, message: data.message };
+      return { ok: true, autoVerified: Boolean(data.autoVerified), message: data.message };
     } catch {
       return { ok: false, error: 'Sin conexión a internet para enviar la recuperación.' };
     }
@@ -308,7 +308,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) return { ok: false, error: data.error || 'No se pudo restablecer la contraseña.' };
-      return { ok: true, message: data.message };
+      return { ok: true, autoVerified: Boolean(data.autoVerified), message: data.message };
     } catch {
       return { ok: false, error: 'Sin conexión a internet para restablecer la contraseña.' };
     }

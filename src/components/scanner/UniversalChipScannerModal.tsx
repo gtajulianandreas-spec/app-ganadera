@@ -18,7 +18,7 @@ export const UniversalChipScannerModal: React.FC<UniversalChipScannerModalProps>
   animals,
   onSelectAnimal,
   onScannedCode,
-  title = 'Lector Universal de Chips & Aretes'
+  title = 'Lector Universal de Chips & Chapetas'
 }) => {
   const [activeTab, setActiveTab] = useState<'nfc' | 'camera' | 'manual'>('nfc');
   const [nfcSupported, setNfcSupported] = useState<boolean>(false);
@@ -199,7 +199,7 @@ export const UniversalChipScannerModal: React.FC<UniversalChipScannerModalProps>
             </div>
             <div>
               <h3 className="font-black text-lg">{title}</h3>
-              <p className="text-xs text-gray-300">RFID ISO 11784/85 • NFC • Aretes con Código</p>
+              <p className="text-xs text-gray-300">RFID ISO 11784/85 • NFC • Chapetas con Código</p>
             </div>
           </div>
           <button
@@ -260,10 +260,10 @@ export const UniversalChipScannerModal: React.FC<UniversalChipScannerModalProps>
 
               <div>
                 <h4 className="font-bold text-gray-900 text-base">
-                  {nfcReading ? 'Buscando arete o transpondedor...' : 'Lector de Chip Activo'}
+                  {nfcReading ? 'Buscando chapeta o transpondedor...' : 'Lector de Chip Activo'}
                 </h4>
                 <p className="text-xs text-gray-500 mt-1 max-w-xs mx-auto">
-                  Acerque la parte trasera de su teléfono al arete electrónico o bolo ruminal del animal.
+                  Acerque la parte trasera de su teléfono al chapeta electrónico o bolo ruminal del animal.
                 </p>
               </div>
 
@@ -280,7 +280,7 @@ export const UniversalChipScannerModal: React.FC<UniversalChipScannerModalProps>
                   ) : (
                     <div className="inline-flex items-center space-x-2 bg-emerald-100 text-emerald-800 text-xs px-3 py-1.5 rounded-full font-semibold">
                       <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                      <span>Sensor listo: Toque el arete</span>
+                      <span>Sensor listo: Toque el chapeta</span>
                     </div>
                   )}
                 </div>
@@ -321,7 +321,7 @@ export const UniversalChipScannerModal: React.FC<UniversalChipScannerModalProps>
                     <div className="w-48 h-28 border-2 border-emerald-400/80 rounded-2xl bg-emerald-500/10 flex items-center justify-center relative">
                       <div className="w-full h-0.5 bg-red-500/80 absolute animate-pulse"></div>
                       <span className="text-[10px] text-white/90 bg-black/60 px-2 py-0.5 rounded font-mono mt-20">
-                        Alinee código de arete
+                        Alinee código de chapeta
                       </span>
                     </div>
                   </div>
@@ -335,7 +335,7 @@ export const UniversalChipScannerModal: React.FC<UniversalChipScannerModalProps>
                 )}
               </div>
               <p className="text-[11px] text-gray-500 text-center">
-                Permite leer aretes visuales con códigos 1D (Code 128, Code 39) y 2D (QR o DataMatrix).
+                Permite leer chapetas visuales con códigos 1D (Code 128, Code 39) y 2D (QR o DataMatrix).
               </p>
             </div>
           )}

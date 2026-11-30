@@ -152,7 +152,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({ initialMode = 'login', onC
         acceptedMarketing,
       });
       if (res.ok) {
-        setSuccessMsg(res.message || 'Revisa tu correo electrónico para confirmar tu cuenta.');
+        if (res.autoVerified) {
+          setMode('login');
+          setSuccessMsg(
+            res.message || '¡Cuenta creada y activada! Ya puedes iniciar sesión con tu correo y contraseña.'
+          );
+        } else {
+          setSuccessMsg(res.message || 'Revisa tu correo electrónico para confirmar tu cuenta.');
+        }
         setPassword('');
       } else {
         setErrorMsg(res.error || 'No se pudo completar el registro.');

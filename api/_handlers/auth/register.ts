@@ -77,9 +77,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     if (existing.rowCount && existing.rowCount > 0) {
       await sendTransactionalEmail({
         to: email,
-        subject: 'Intento de registro en APP GANADERA',
-        text: `Se intentó registrar una cuenta con este correo en APP GANADERA. Si fuiste tú, inicia sesión o recupera tu contraseña en ${getAppBaseUrl()}.`,
-        html: `<p>Se intentó registrar una cuenta con este correo en <strong>APP GANADERA</strong>.</p><p>Si ya tienes cuenta, puedes iniciar sesión o restablecer tu contraseña en <a href="${getAppBaseUrl()}">${getAppBaseUrl()}</a>.</p>`,
+        subject: 'Intento de registro en MUUMORIA',
+        text: `Se intentó registrar una cuenta con este correo en MUUMORIA. Si fuiste tú, inicia sesión o recupera tu contraseña en ${getAppBaseUrl()}.`,
+        html: `<p>Se intentó registrar una cuenta con este correo en <strong>MUUMORIA</strong>.</p><p>Si ya tienes cuenta, puedes iniciar sesión o restablecer tu contraseña en <a href="${getAppBaseUrl()}">${getAppBaseUrl()}</a>.</p>`,
       });
       sendJson(res, 200, { ok: true, message: genericMessage });
       return;
@@ -123,15 +123,38 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
 
     const verifyUrl = `${getAppBaseUrl()}/?verify_token=${encodeURIComponent(rawToken)}`;
     const safeName = escapeHtml(fullName);
-    await sendTransactionalEmail({
+    const emailResult = await sendTransactionalEmail({
       to: email,
-      subject: 'Confirma tu correo en APP GANADERA',
+      subject: 'Confirma tu correo en MUUMORIA',
       text: `Hola ${fullName}, confirma tu correo ingresando a: ${verifyUrl} (expira en 24 horas).`,
-      html: `<p>Hola <strong>${safeName}</strong>,</p><p>Confirma tu dirección de correo electrónico para activar tu cuenta en <strong>APP GANADERA</strong>:</p><p><a href="${verifyUrl}">Confirmar correo electrónico</a></p><p>Este enlace es de un solo uso y expira en 24 horas.</p>`,
+      html: `<p>Hola <strong>${safeName}</strong>,</p><p>Confirma tu dirección de correo electrónico para activar tu cuenta en <strong>MUUMORIA</strong>:</p><p><a href="${verifyUrl}">Confirmar correo electrónico</a></p><p>Este enlace es de un solo uso y expira en 24 horas.</p>`,
     });
 
-    await recordSecurityEvent(req, 'register_success', userId, { method: 'password', policyVersion });
-    sendJson(res, 200, { ok: true, message: genericMessage });
+    let autoVerified = false;
+    if (!emailResult.sent) {
+      // If transactional email delivery is unavailable, activate account immediately so user is never locked out.
+      await withTransaction(async (client) => {
+        await client.query(`UPDATE users SET email_verified = TRUE, updated_at = NOW() WHERE id = $1`, [userId]);
+        await client.query(
+          `UPDATE user_identities SET email_verified = TRUE WHERE user_id = $1 AND provider = 'password'`,
+          [userId]
+        );
+      });
+      autoVerified = true;
+    }
+
+    await recordSecurityEvent(req, 'register_success', userId, {
+      method: 'password',
+      policyVersion,
+      autoVerified,
+    });
+    sendJson(res, 200, {
+      ok: true,
+      autoVerified,
+      message: autoVerified
+        ? '¡Cuenta creada y activada! Ya puedes iniciar sesión con tu correo y contraseña.'
+        : genericMessage,
+    });
   } catch (err) {
     console.error('[REGISTER ERROR]', err);
     sendJson(res, 500, { error: 'Error interno al procesar el registro.' });

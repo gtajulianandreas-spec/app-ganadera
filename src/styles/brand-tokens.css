@@ -1,16 +1,53 @@
-/* MUUMORIA Brand Tokens — v1.0 */
+/* MUUMORIA Agro-Premium Design Tokens — v2.0 */
 :root {
   color-scheme: light;
-  --mm-forest: #18392B;
-  --mm-forest-hover: #214C3A;
-  --mm-sage: #486859;
+
+  /* Core Surfaces & Canvas */
+  --mm-bg: #FAF6EF;
+  --mm-neutral: #FAF6EF;
+  --mm-surface: #FFFDF9;
+  --mm-warm-white: #FFFDF9;
   --mm-cream: #F8F2DC;
-  --mm-warm-white: #FFFDF6;
-  --mm-neutral: #F4F3EF;
-  --mm-text: #18392B;
-  --mm-text-muted: #5C6B63;
-  --mm-border: #E2DFD5;
+  --mm-cream-banner: #EFE7D6;
+  --mm-table-head: #F1EADB;
+  --mm-row-hover: #F7F2E7;
+
+  /* Sidebar Forest Gradient */
+  --mm-sidebar-top: #0F3D36;
+  --mm-sidebar-bottom: #0B2F2A;
+  --mm-forest: #0F3D36;
+  --mm-forest-hover: #164C43;
+  --mm-sidebar-active-bg: #C5D9A3;
+  --mm-sidebar-active-text: #173B33;
+  --mm-sidebar-muted: #8EB0A3;
+  --mm-sidebar-divider: rgba(255, 255, 255, 0.1);
+
+  /* Brand & Accents */
+  --mm-terracotta: #C8602F;
+  --mm-terracotta-hover: #B15226;
+  --mm-sage: #486859;
+  --mm-sage-bg: #C9DDA8;
+  --mm-sage-text: #2F5D3A;
+  --mm-ai-input-bg: #EEF4E3;
+
+  /* Typography Colors */
+  --mm-text: #173B33;
+  --mm-text-muted: #6B7A74;
+
+  /* Borders & Dividers */
+  --mm-border: #E8E0D0;
+  --mm-border-strong: #D9CEB8;
+
+  /* Typography Families */
+  --mm-font-display: "Fraunces", Georgia, serif;
   --mm-font-brand: "Cinzel", Georgia, serif;
-  --mm-font-heading: "Manrope", Arial, sans-serif;
-  --mm-font-body: "Inter", Arial, sans-serif;
+  --mm-font-heading: "Fraunces", "DM Sans", Georgia, serif;
+  --mm-font-body: "Inter", "DM Sans", system-ui, -apple-system, sans-serif;
+
+  /* Shape & Elevation */
+  --mm-radius-control: 12px;
+  --mm-radius-card: 18px;
+  --mm-radius-pill: 9999px;
+  --mm-shadow-card: 0 2px 8px rgba(0, 0, 0, 0.05);
+  --mm-shadow-soft: 0 6px 20px rgba(15, 61, 54, 0.06);
 }

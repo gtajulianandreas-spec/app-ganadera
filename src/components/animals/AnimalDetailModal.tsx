@@ -13,18 +13,25 @@ import {
   AlertCircle,
   Camera,
   Upload,
-  Building2
+  Pencil,
+  Check,
+  CheckCircle2
 } from 'lucide-react';
-import type { Animal, Lot } from '../../types/animal';
+import type { Animal, Lot, Farm } from '../../types/animal';
 import type { MilkingRecord, WeightRecord, HealthRecord } from '../../types/production';
 import type { ReproductionEvent } from '../../types/reproduction';
 import { db } from '../../db';
+import { saveEntityWithOutbox } from '../../db/mutations';
+import { ReproductionEngine } from '../../services/reproductionEngine';
 import { VisualSearchService } from '../../services/visualSearchService';
 import { syncEngine } from '../../sync/engine';
+import { generateId } from '../../utils/id';
 
 interface AnimalDetailModalProps {
   animal: Animal;
   lot?: Lot;
+  lots?: Lot[];
+  farms?: Farm[];
   onClose: () => void;
   onRefresh?: () => void;
 }
@@ -32,9 +39,12 @@ interface AnimalDetailModalProps {
 export const AnimalDetailModal: React.FC<AnimalDetailModalProps> = ({
   animal,
   lot,
+  lots = [],
+  farms = [],
   onClose,
   onRefresh
 }) => {
+  const [currentAnimal, setCurrentAnimal] = useState<Animal>(animal);
   const [activeTab, setActiveTab] = useState<'overview' | 'milk' | 'weights' | 'reproduction' | 'health'>('overview');
   const [currentPhoto, setCurrentPhoto] = useState<string | undefined>(animal.photoUrl);
   const [milkRecords, setMilkRecords] = useState<MilkingRecord[]>([]);
@@ -42,6 +52,126 @@ export const AnimalDetailModal: React.FC<AnimalDetailModalProps> = ({
   const [reproEvents, setReproEvents] = useState<ReproductionEvent[]>([]);
   const [healthRecords, setHealthRecords] = useState<HealthRecord[]>([]);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // Edit Profile State
+  const [isEditingProfile, setIsEditingProfile] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
+  const [editName, setEditName] = useState(animal.name || '');
+  const [editEarTag, setEditEarTag] = useState(animal.earTagCode);
+  const [editRfid, setEditRfid] = useState(animal.electronicId || '');
+  const [editBreed, setEditBreed] = useState(animal.breedComposition[0]?.breedName || 'Mestizo');
+  const [editGender, setEditGender] = useState<Animal['gender']>(animal.gender);
+  const [editBirthDate, setEditBirthDate] = useState(animal.birthDate);
+  const [editStage, setEditStage] = useState<Animal['currentStage']>(animal.currentStage);
+  const [editPurpose, setEditPurpose] = useState<Animal['purpose']>(animal.purpose);
+  const [editLotId, setEditLotId] = useState(animal.lotId || '');
+  const [editFarmId, setEditFarmId] = useState(animal.farmId);
+  const [editStatus, setEditStatus] = useState<Animal['status']>(animal.status);
+  const [editNotes, setEditNotes] = useState(animal.notes || '');
+
+  // Quick Reproductive Check State
+  const [showReproCheckForm, setShowReproCheckForm] = useState(false);
+  const [checkDate, setCheckDate] = useState(new Date().toISOString().split('T')[0]);
+  const [checkMethod, setCheckMethod] = useState<'Palpación rectal' | 'Ecografía' | 'Prueba sanguínea'>('Palpación rectal');
+  const [checkResult, setCheckResult] = useState<'pregnant' | 'open'>('pregnant');
+  const [checkGestationDays, setCheckGestationDays] = useState('60');
+  const [checkNotes, setCheckNotes] = useState('');
+
+  useEffect(() => {
+    setCurrentAnimal(animal);
+    setCurrentPhoto(animal.photoUrl);
+    setEditName(animal.name || '');
+    setEditEarTag(animal.earTagCode);
+    setEditRfid(animal.electronicId || '');
+    setEditBreed(animal.breedComposition[0]?.breedName || 'Mestizo');
+    setEditGender(animal.gender);
+    setEditBirthDate(animal.birthDate);
+    setEditStage(animal.currentStage);
+    setEditPurpose(animal.purpose);
+    setEditLotId(animal.lotId || '');
+    setEditFarmId(animal.farmId);
+    setEditStatus(animal.status);
+    setEditNotes(animal.notes || '');
+  }, [animal]);
+
+  const handleSaveProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editEarTag.trim()) {
+      setEditError('La chapeta oficial es obligatoria.');
+      return;
+    }
+
+    const updatedAnimal: Animal = {
+      ...currentAnimal,
+      earTagCode: editEarTag.trim().toUpperCase(),
+      name: editName.trim() || undefined,
+      electronicId: editRfid.trim() || undefined,
+      breedComposition: [
+        {
+          breedId: currentAnimal.breedComposition[0]?.breedId || 'custom',
+          breedName: editBreed.trim() || 'Mestizo',
+          percentage: currentAnimal.breedComposition[0]?.percentage || 100
+        },
+        ...currentAnimal.breedComposition.slice(1),
+      ],
+      gender: editGender,
+      birthDate: editBirthDate,
+      currentStage: editStage,
+      purpose: editPurpose,
+      lotId: editLotId || undefined,
+      farmId: editFarmId,
+      status: editStatus,
+      notes: editNotes.trim() || undefined,
+      updatedAt: Date.now(),
+      version: (currentAnimal.version || 1) + 1,
+    };
+
+    await saveEntityWithOutbox(db.animals, 'animal', 'update', updatedAnimal);
+    setCurrentAnimal(updatedAnimal);
+    setEditError(null);
+    setIsEditingProfile(false);
+    if (onRefresh) onRefresh();
+  };
+
+  const handleSaveQuickReproCheck = async (e: React.FormEvent) => {
+    e.preventDefault();
+    let projectedCalvingDate: string | undefined;
+    let mandatoryDryOffDate: string | undefined;
+
+    if (checkResult === 'pregnant') {
+      const days = Math.max(0, parseInt(checkGestationDays, 10) || 0);
+      const conception = new Date(checkDate);
+      conception.setDate(conception.getDate() - days);
+      const dates = ReproductionEngine.calculateDates(
+        conception.toISOString().split('T')[0],
+        currentAnimal.species || 'bovine',
+        currentAnimal.breedComposition
+      );
+      projectedCalvingDate = dates.projectedCalvingDate;
+      mandatoryDryOffDate = dates.mandatoryDryOffDate;
+    }
+
+    const newEvent: ReproductionEvent = {
+      id: generateId('rep'),
+      farmId: currentAnimal.farmId,
+      animalId: currentAnimal.id,
+      eventType: 'pregnancy_check',
+      date: checkDate,
+      pregnancyResult: checkResult,
+      projectedCalvingDate,
+      mandatoryDryOffDate,
+      notes: `${checkMethod}${checkResult === 'pregnant' ? ` · ~${checkGestationDays} días` : ''}${checkNotes.trim() ? ` · ${checkNotes.trim()}` : ''}`,
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+    };
+
+    await saveEntityWithOutbox(db.reproductionEvents, 'reproduction', 'create', newEvent);
+    const updatedRepro = await db.reproductionEvents.where('animalId').equals(currentAnimal.id).reverse().toArray();
+    setReproEvents(updatedRepro);
+    setCheckNotes('');
+    setShowReproCheckForm(false);
+    if (onRefresh) onRefresh();
+  };
 
   const handleUpdatePhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -104,14 +234,14 @@ export const AnimalDetailModal: React.FC<AnimalDetailModalProps> = ({
         role="dialog"
         aria-modal="true"
         aria-label={`Ficha de ${animal.name || animal.earTagCode}`}
-        className="bg-[#FFFDF6] rounded-3xl max-w-3xl w-full shadow-2xl border border-[#E2DFD5] overflow-hidden flex flex-col max-h-[90vh]"
+        className="bg-[#FFFDF9] rounded-[20px] max-w-3xl w-full shadow-2xl border border-[#E8E0D0] overflow-hidden flex flex-col max-h-[90vh]"
       >
         
         {/* Header Bar */}
-        <div className="px-6 py-4 bg-[#18392B] text-[#FFFDF6] flex items-center justify-between">
+        <div className="px-6 py-4 bg-[#0F3D36] text-[#FFFDF9] flex items-center justify-between">
           <div className="flex items-center space-x-3">
             <div className="relative group">
-              <div className="w-14 h-14 rounded-2xl bg-[#F8F2DC]/15 flex items-center justify-center text-xl font-bold border border-[#F8F2DC]/25 overflow-hidden shrink-0 shadow-sm">
+              <div className="w-14 h-14 rounded-full bg-[#F8F2DC]/15 flex items-center justify-center text-xl font-bold border border-[#F8F2DC]/25 overflow-hidden shrink-0 shadow-sm">
                 {currentPhoto ? (
                   <img src={currentPhoto} alt={animal.earTagCode} className="w-full h-full object-cover" />
                 ) : (
@@ -121,7 +251,7 @@ export const AnimalDetailModal: React.FC<AnimalDetailModalProps> = ({
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="absolute -bottom-1 -right-1 p-1 bg-white text-ranch-800 rounded-full shadow-md hover:bg-gray-100 transition-transform scale-90 hover:scale-100"
+                className="absolute -bottom-1 -right-1 p-1 bg-[#FFFDF9] text-[#173B33] rounded-full shadow-md hover:bg-[#FAF6EF] transition-transform scale-90 hover:scale-100"
                 title="Actualizar fotografía"
               >
                 <Camera className="w-3.5 h-3.5" />
@@ -129,49 +259,64 @@ export const AnimalDetailModal: React.FC<AnimalDetailModalProps> = ({
             </div>
             <div>
               <div className="flex items-center space-x-2">
-                <h2 className="text-xl font-extrabold tracking-tight">
-                  {animal.name || `Animal ${animal.earTagCode}`}
+                <h2 className="font-display text-xl font-bold tracking-tight">
+                  {currentAnimal.name || `Animal ${currentAnimal.earTagCode}`}
                 </h2>
-                <span className="px-2 py-0.5 rounded-full text-xs font-mono font-bold bg-white/20 text-white">
-                  {animal.earTagCode}
+                <span className="px-2.5 py-0.5 rounded-full text-xs font-mono font-semibold bg-[#C5D9A3]/25 text-[#F8F2DC]">
+                  {currentAnimal.earTagCode}
                 </span>
               </div>
-              <p className="text-xs text-ranch-200 mt-0.5">
-                {animal.breedComposition.map(b => `${b.percentage}% ${b.breedName}`).join(' × ') || 'Mestizo'} • {animal.species.toUpperCase()}
+              <p className="text-xs text-[#B8CEC4] mt-0.5">
+                {currentAnimal.breedComposition.map(b => `${b.percentage}% ${b.breedName}`).join(' × ') || 'Mestizo'} • {currentAnimal.species.toUpperCase()}
               </p>
             </div>
           </div>
 
-          <button 
-            onClick={onClose}
-            className="p-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white transition-colors"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          <div className="flex items-center space-x-2">
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('overview');
+                setIsEditingProfile(prev => !prev);
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#F8F2DC]/15 hover:bg-[#F8F2DC]/25 text-[#F8F2DC] text-xs font-semibold transition-colors"
+            >
+              <Pencil className="w-3.5 h-3.5" />
+              <span>{isEditingProfile ? 'Cancelar' : 'Editar perfil'}</span>
+            </button>
+
+            <button 
+              onClick={onClose}
+              aria-label="Cerrar ficha"
+              className="p-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white transition-colors"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
         </div>
 
         {/* Quick Stat Pill Bar */}
-        <div className="grid grid-cols-4 border-b border-gray-100 bg-gray-50/70 p-3 text-center text-xs">
+        <div className="grid grid-cols-2 sm:grid-cols-4 border-b border-[#E8E0D0] bg-[#FAF6EF] p-3.5 text-center text-xs gap-2">
           <div>
-            <span className="text-gray-400 block text-[10px] uppercase font-bold">Peso Actual</span>
-            <span className="font-extrabold text-gray-800 text-sm">{latestWeight} kg</span>
+            <span className="text-[#6B7A74] block text-[10px] uppercase tracking-wider font-semibold">Peso Actual</span>
+            <span className="font-bold text-[#173B33] text-sm tabular-nums">{latestWeight} kg</span>
           </div>
           <div>
-            <span className="text-gray-400 block text-[10px] uppercase font-bold">Promedio Leche</span>
-            <span className="font-extrabold text-blue-600 text-sm">{avgMilk} L/ordeño</span>
+            <span className="text-[#6B7A74] block text-[10px] uppercase tracking-wider font-semibold">Promedio Leche</span>
+            <span className="font-bold text-[#2F5D3A] text-sm tabular-nums">{avgMilk} L/ordeño</span>
           </div>
           <div>
-            <span className="text-gray-400 block text-[10px] uppercase font-bold">Ganancia GDP</span>
-            <span className="font-extrabold text-emerald-600 text-sm">{latestAdg} kg/día</span>
+            <span className="text-[#6B7A74] block text-[10px] uppercase tracking-wider font-semibold">Ganancia GDP</span>
+            <span className="font-bold text-[#C8602F] text-sm tabular-nums">{latestAdg} kg/día</span>
           </div>
           <div>
-            <span className="text-gray-400 block text-[10px] uppercase font-bold">Lote Asignado</span>
-            <span className="font-semibold text-gray-700 text-xs truncate block">{lot?.name || 'Sin lote'}</span>
+            <span className="text-[#6B7A74] block text-[10px] uppercase tracking-wider font-semibold">Lote Asignado</span>
+            <span className="font-semibold text-[#173B33] text-xs truncate block">{lot?.name || 'Sin lote'}</span>
           </div>
         </div>
 
         {/* Tabs */}
-        <div className="flex border-b border-gray-200 px-6 space-x-6 text-xs font-bold uppercase tracking-wider text-gray-500 overflow-x-auto">
+        <div className="flex border-b border-[#E8E0D0] px-6 space-x-6 text-xs font-semibold uppercase tracking-wider text-[#6B7A74] overflow-x-auto bg-[#FFFDF9]">
           {[
             { id: 'overview', label: 'Ficha General', icon: Tag },
             { id: 'milk', label: `Lechería (${milkRecords.length})`, icon: Milk },
@@ -185,10 +330,10 @@ export const AnimalDetailModal: React.FC<AnimalDetailModalProps> = ({
               <button
                 key={t.id}
                 onClick={() => setActiveTab(t.id as any)}
-                className={`py-3.5 flex items-center space-x-1.5 border-b-2 transition-all ${
+                className={`py-3.5 flex items-center space-x-1.5 border-b-2 transition-all whitespace-nowrap ${
                   isActive
-                    ? 'border-ranch-600 text-ranch-700 font-extrabold'
-                    : 'border-transparent hover:text-gray-800'
+                    ? 'border-[#C8602F] text-[#173B33] font-bold'
+                    : 'border-transparent hover:text-[#173B33]'
                 }`}
               >
                 <Icon className="w-3.5 h-3.5" />
@@ -240,44 +385,222 @@ export const AnimalDetailModal: React.FC<AnimalDetailModalProps> = ({
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
-                <div className="bg-gray-50 p-3.5 rounded-2xl border border-gray-100">
-                  <span className="text-gray-400 text-xs block font-medium">Arete Oficial</span>
-                  <span className="text-sm font-bold text-gray-900">{animal.earTagCode}</span>
-                </div>
-                <div className="bg-gray-50 p-3.5 rounded-2xl border border-gray-100">
-                  <span className="text-gray-400 text-xs block font-medium">Chip RFID / NFC</span>
-                  <span className="text-sm font-mono font-medium text-gray-800 truncate block">
-                    {animal.electronicId || 'No asignado'}
-                  </span>
-                </div>
-                <div className="bg-gray-50 p-3.5 rounded-2xl border border-gray-100">
-                  <span className="text-gray-400 text-xs block font-medium">Fecha Nacimiento</span>
-                  <span className="text-sm font-semibold text-gray-900">{animal.birthDate}</span>
-                </div>
-                <div className="bg-gray-50 p-3.5 rounded-2xl border border-gray-100">
-                  <span className="text-gray-400 text-xs block font-medium">Sexo y Etapa</span>
-                  <span className="text-sm font-semibold text-gray-900 capitalize">
-                    {animal.gender === 'female' ? 'Hembra' : 'Macho'} • {animal.currentStage}
-                  </span>
-                </div>
-                <div className="bg-gray-50 p-3.5 rounded-2xl border border-gray-100">
-                  <span className="text-gray-400 text-xs block font-medium">Propósito Zootécnico</span>
-                  <span className="text-sm font-semibold text-gray-900 capitalize">{animal.purpose}</span>
-                </div>
-                <div className="bg-gray-50 p-3.5 rounded-2xl border border-gray-100">
-                  <span className="text-gray-400 text-xs block font-medium">Estado del Animal</span>
-                  <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800">
-                    {animal.status.toUpperCase()}
-                  </span>
-                </div>
-              </div>
+              {isEditingProfile ? (
+                <form onSubmit={handleSaveProfile} className="bg-[#FAF6EF] p-4 rounded-2xl border border-[#E8E0D0] space-y-3 text-xs">
+                  <div className="flex items-center justify-between border-b border-[#E8E0D0] pb-2">
+                    <span className="font-bold text-[#173B33] text-sm">Editar perfil del animal</span>
+                  </div>
 
-              {animal.notes && (
-                <div className="p-4 bg-amber-50/60 rounded-2xl border border-amber-200/60 text-xs text-amber-900">
-                  <span className="font-bold block mb-1">Notas de Campo:</span>
-                  {animal.notes}
-                </div>
+                  {editError && (
+                    <div className="p-2.5 rounded-xl bg-[#FBE4DF] text-[#9B3321] font-semibold">
+                      {editError}
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                      <label className="block font-semibold text-[#173B33] mb-1">Chapeta oficial *</label>
+                      <input
+                        type="text"
+                        value={editEarTag}
+                        onChange={e => setEditEarTag(e.target.value)}
+                        className="w-full px-3 py-2 bg-[#FFFDF9] border border-[#E8E0D0] rounded-[10px] font-mono font-semibold text-[#173B33]"
+                        required
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-semibold text-[#173B33] mb-1">Nombre</label>
+                      <input
+                        type="text"
+                        value={editName}
+                        onChange={e => setEditName(e.target.value)}
+                        className="w-full px-3 py-2 bg-[#FFFDF9] border border-[#E8E0D0] rounded-[10px] text-[#173B33]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-semibold text-[#173B33] mb-1">Chip RFID / NFC</label>
+                      <input
+                        type="text"
+                        value={editRfid}
+                        onChange={e => setEditRfid(e.target.value)}
+                        className="w-full px-3 py-2 bg-[#FFFDF9] border border-[#E8E0D0] rounded-[10px] font-mono text-[#173B33]"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    <div>
+                      <label className="block font-semibold text-[#173B33] mb-1">Raza principal</label>
+                      <input
+                        type="text"
+                        value={editBreed}
+                        onChange={e => setEditBreed(e.target.value)}
+                        className="w-full px-3 py-2 bg-[#FFFDF9] border border-[#E8E0D0] rounded-[10px] text-[#173B33]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-semibold text-[#173B33] mb-1">Sexo</label>
+                      <select
+                        value={editGender}
+                        onChange={e => setEditGender(e.target.value as any)}
+                        className="w-full px-2.5 py-2 bg-[#FFFDF9] border border-[#E8E0D0] rounded-[10px] text-[#173B33]"
+                      >
+                        <option value="female">Hembra</option>
+                        <option value="male">Macho</option>
+                        <option value="castrated">Castrado</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block font-semibold text-[#173B33] mb-1">Etapa</label>
+                      <select
+                        value={editStage}
+                        onChange={e => setEditStage(e.target.value as any)}
+                        className="w-full px-2.5 py-2 bg-[#FFFDF9] border border-[#E8E0D0] rounded-[10px] text-[#173B33]"
+                      >
+                        <option value="calf">Ternero / Cría</option>
+                        <option value="weaned">Destete</option>
+                        <option value="juvenile">Levante / Novillo</option>
+                        <option value="adult">Adulto</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block font-semibold text-[#173B33] mb-1">Propósito</label>
+                      <select
+                        value={editPurpose}
+                        onChange={e => setEditPurpose(e.target.value as any)}
+                        className="w-full px-2.5 py-2 bg-[#FFFDF9] border border-[#E8E0D0] rounded-[10px] text-[#173B33]"
+                      >
+                        <option value="milk">Leche</option>
+                        <option value="beef">Carne</option>
+                        <option value="dual_purpose">Doble propósito</option>
+                        <option value="breeding">Cría / Reproductor</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                      <label className="block font-semibold text-[#173B33] mb-1">Fecha nacimiento</label>
+                      <input
+                        type="date"
+                        value={editBirthDate}
+                        onChange={e => setEditBirthDate(e.target.value)}
+                        className="w-full px-3 py-2 bg-[#FFFDF9] border border-[#E8E0D0] rounded-[10px] text-[#173B33]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-semibold text-[#173B33] mb-1">Lote asignado</label>
+                      <select
+                        value={editLotId}
+                        onChange={e => setEditLotId(e.target.value)}
+                        className="w-full px-2.5 py-2 bg-[#FFFDF9] border border-[#E8E0D0] rounded-[10px] text-[#173B33]"
+                      >
+                        <option value="">Sin lote</option>
+                        {lots.map(l => (
+                          <option key={l.id} value={l.id}>{l.name}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block font-semibold text-[#173B33] mb-1">Estado</label>
+                      <select
+                        value={editStatus}
+                        onChange={e => setEditStatus(e.target.value as any)}
+                        className="w-full px-2.5 py-2 bg-[#FFFDF9] border border-[#E8E0D0] rounded-[10px] text-[#173B33]"
+                      >
+                        <option value="active">Activo</option>
+                        <option value="dry">Seca</option>
+                        <option value="quarantine">Cuarentena</option>
+                        <option value="sold">Vendido</option>
+                        <option value="deceased">Fallecido</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  {farms.length > 0 && (
+                    <div>
+                      <label className="block font-semibold text-[#173B33] mb-1">Hacienda</label>
+                      <select
+                        value={editFarmId}
+                        onChange={e => setEditFarmId(e.target.value)}
+                        className="w-full px-2.5 py-2 bg-[#FFFDF9] border border-[#E8E0D0] rounded-[10px] text-[#173B33]"
+                      >
+                        {farms.map(f => (
+                          <option key={f.id} value={f.id}>{f.name}</option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+
+                  <div>
+                    <label className="block font-semibold text-[#173B33] mb-1">Notas de campo</label>
+                    <textarea
+                      rows={2}
+                      value={editNotes}
+                      onChange={e => setEditNotes(e.target.value)}
+                      className="w-full px-3 py-2 bg-[#FFFDF9] border border-[#E8E0D0] rounded-[10px] text-[#173B33]"
+                    />
+                  </div>
+
+                  <div className="flex justify-end gap-2 pt-2">
+                    <button
+                      type="button"
+                      onClick={() => setIsEditingProfile(false)}
+                      className="px-3.5 py-2 rounded-[10px] border border-[#E8E0D0] text-[#6B7A74] font-semibold hover:bg-[#FFFDF9]"
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      type="submit"
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-[10px] bg-[#C8602F] hover:bg-[#B15226] text-[#FFFDF9] font-semibold"
+                    >
+                      <Check className="w-4 h-4" />
+                      Guardar perfil
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+                    <div className="bg-[#FAF6EF] p-3.5 rounded-2xl border border-[#E8E0D0]">
+                      <span className="text-[#6B7A74] text-xs block font-medium">Chapeta Oficial</span>
+                      <span className="text-sm font-bold text-[#173B33]">{currentAnimal.earTagCode}</span>
+                    </div>
+                    <div className="bg-[#FAF6EF] p-3.5 rounded-2xl border border-[#E8E0D0]">
+                      <span className="text-[#6B7A74] text-xs block font-medium">Chip RFID / NFC</span>
+                      <span className="text-sm font-mono font-medium text-[#173B33] truncate block">
+                        {currentAnimal.electronicId || 'No asignado'}
+                      </span>
+                    </div>
+                    <div className="bg-[#FAF6EF] p-3.5 rounded-2xl border border-[#E8E0D0]">
+                      <span className="text-[#6B7A74] text-xs block font-medium">Fecha Nacimiento</span>
+                      <span className="text-sm font-semibold text-[#173B33]">{currentAnimal.birthDate}</span>
+                    </div>
+                    <div className="bg-[#FAF6EF] p-3.5 rounded-2xl border border-[#E8E0D0]">
+                      <span className="text-[#6B7A74] text-xs block font-medium">Sexo y Etapa</span>
+                      <span className="text-sm font-semibold text-[#173B33] capitalize">
+                        {currentAnimal.gender === 'female' ? 'Hembra' : 'Macho'} • {currentAnimal.currentStage}
+                      </span>
+                    </div>
+                    <div className="bg-[#FAF6EF] p-3.5 rounded-2xl border border-[#E8E0D0]">
+                      <span className="text-[#6B7A74] text-xs block font-medium">Propósito Zootécnico</span>
+                      <span className="text-sm font-semibold text-[#173B33] capitalize">{currentAnimal.purpose}</span>
+                    </div>
+                    <div className="bg-[#FAF6EF] p-3.5 rounded-2xl border border-[#E8E0D0]">
+                      <span className="text-[#6B7A74] text-xs block font-medium">Estado del Animal</span>
+                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-[#DDEBC8] text-[#2F5D3A]">
+                        {currentAnimal.status.toUpperCase()}
+                      </span>
+                    </div>
+                  </div>
+
+                  {currentAnimal.notes && (
+                    <div className="p-4 bg-[#FAF6EF] rounded-2xl border border-[#E8E0D0] text-xs text-[#173B33]">
+                      <span className="font-bold block mb-1">Notas de Campo:</span>
+                      {currentAnimal.notes}
+                    </div>
+                  )}
+                </>
               )}
             </div>
           )}
@@ -355,6 +678,92 @@ export const AnimalDetailModal: React.FC<AnimalDetailModalProps> = ({
           {/* 4. REPRODUCTION */}
           {activeTab === 'reproduction' && (
             <div className="space-y-3">
+              {currentAnimal.gender === 'female' && (
+                <div className="flex items-center justify-between bg-[#FAF6EF] p-3 rounded-2xl border border-[#E8E0D0]">
+                  <span className="text-xs font-semibold text-[#173B33]">
+                    Chequeo reproductivo individual
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowReproCheckForm(prev => !prev)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[10px] bg-[#C8602F] hover:bg-[#B15226] text-[#FFFDF9] text-xs font-semibold transition-colors"
+                  >
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    <span>{showReproCheckForm ? 'Cerrar' : 'Registrar chequeo'}</span>
+                  </button>
+                </div>
+              )}
+
+              {showReproCheckForm && (
+                <form onSubmit={handleSaveQuickReproCheck} className="bg-[#FAF6EF] p-4 rounded-2xl border border-[#E8E0D0] space-y-3 text-xs">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                      <label className="block font-semibold text-[#173B33] mb-1">Fecha</label>
+                      <input
+                        type="date"
+                        value={checkDate}
+                        onChange={e => setCheckDate(e.target.value)}
+                        className="w-full px-2.5 py-1.5 bg-[#FFFDF9] border border-[#E8E0D0] rounded-[10px]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-semibold text-[#173B33] mb-1">Método</label>
+                      <select
+                        value={checkMethod}
+                        onChange={e => setCheckMethod(e.target.value as any)}
+                        className="w-full px-2.5 py-1.5 bg-[#FFFDF9] border border-[#E8E0D0] rounded-[10px]"
+                      >
+                        <option value="Palpación rectal">Palpación rectal</option>
+                        <option value="Ecografía">Ecografía</option>
+                        <option value="Prueba sanguínea">Prueba sanguínea</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block font-semibold text-[#173B33] mb-1">Resultado</label>
+                      <select
+                        value={checkResult}
+                        onChange={e => setCheckResult(e.target.value as any)}
+                        className="w-full px-2.5 py-1.5 bg-[#FFFDF9] border border-[#E8E0D0] rounded-[10px] font-semibold"
+                      >
+                        <option value="pregnant">Preñada</option>
+                        <option value="open">Vacía (Abierta)</option>
+                      </select>
+                    </div>
+                  </div>
+                  {checkResult === 'pregnant' && (
+                    <div>
+                      <label className="block font-semibold text-[#173B33] mb-1">Días de gestación estimados</label>
+                      <input
+                        type="number"
+                        min="1"
+                        max="310"
+                        value={checkGestationDays}
+                        onChange={e => setCheckGestationDays(e.target.value)}
+                        className="w-full px-2.5 py-1.5 bg-[#FFFDF9] border border-[#E8E0D0] rounded-[10px]"
+                      />
+                    </div>
+                  )}
+                  <div>
+                    <label className="block font-semibold text-[#173B33] mb-1">Notas clínicas</label>
+                    <input
+                      type="text"
+                      value={checkNotes}
+                      onChange={e => setCheckNotes(e.target.value)}
+                      placeholder="Observaciones..."
+                      className="w-full px-2.5 py-1.5 bg-[#FFFDF9] border border-[#E8E0D0] rounded-[10px]"
+                    />
+                  </div>
+                  <div className="flex justify-end">
+                    <button
+                      type="submit"
+                      className="px-4 py-1.5 rounded-[10px] bg-[#0F3D36] text-[#FFFDF9] font-semibold"
+                    >
+                      Guardar chequeo
+                    </button>
+                  </div>
+                </form>
+              )}
+
               {reproEvents.length === 0 ? (
                 <p className="text-center py-8 text-gray-400 text-xs font-medium">
                   No hay eventos reproductivos registrados.

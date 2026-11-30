@@ -105,19 +105,19 @@ export const ZootechnicianDashboard: React.FC<ZootechnicianDashboardProps> = ({
   }, [animals, milkings]);
 
   return (
-    <div className="space-y-6 animate-fade-in">
+    <div className="space-y-5 animate-fade-in">
       {/* Top Header Card */}
-      <div className="bg-gradient-to-r from-emerald-900 via-emerald-800 to-teal-900 rounded-3xl p-6 text-white shadow-xl relative overflow-hidden">
-        <div className="absolute right-0 top-0 -mt-8 -mr-8 w-64 h-64 bg-emerald-500/10 rounded-full blur-2xl pointer-events-none"></div>
-
+      <div className="bg-[#EFE7D6] rounded-[20px] p-6 text-[#173B33] border border-[#E8E0D0] shadow-[0_2px_8px_rgba(0,0,0,0.04)] relative overflow-hidden">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 relative z-10">
           <div>
-            <div className="inline-flex items-center space-x-2 bg-emerald-500/20 px-3 py-1 rounded-full text-emerald-300 text-xs font-bold uppercase tracking-wider mb-2 border border-emerald-400/30">
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>Panel de Zootecnia & Manejo Productivo</span>
+            <div className="inline-flex items-center space-x-2 bg-[#C9DDA8] px-3 py-1 rounded-full text-[#173B33] text-[11px] font-semibold uppercase tracking-[0.07em] mb-2">
+              <Sparkles className="w-3.5 h-3.5 text-[#2F5D3A]" strokeWidth={1.6} />
+              <span>Zootecnia y curvas productivas</span>
             </div>
-            <h2 className="text-2xl font-black">Eficiencia Biológica y Curvas de Ganancia</h2>
-            <p className="text-xs text-emerald-100/80 mt-1 max-w-xl">
+            <h1 className="font-display text-2xl sm:text-[30px] font-bold tracking-tight text-[#173B33]">
+              Eficiencia biológica y curvas de ganancia
+            </h1>
+            <p className="text-[13px] text-[#6B7A74] mt-1 max-w-xl font-medium">
               Monitoreo científico de Ganancia Diaria de Peso (GDP), persistencia de curva de lactancia y balance nutricional por potrero.
             </p>
           </div>
@@ -267,7 +267,7 @@ export const ZootechnicianDashboard: React.FC<ZootechnicianDashboardProps> = ({
                     <div>
                       <h4 className="font-bold text-gray-900 text-sm">{animal.name || animal.earTagCode}</h4>
                       <div className="text-[11px] text-gray-500">
-                        {animal.breedComposition?.[0]?.breedName || 'Bovino'} • Arete: <span className="font-mono">{animal.earTagCode}</span>
+                        {animal.breedComposition?.[0]?.breedName || 'Bovino'} • Chapeta: <span className="font-mono">{animal.earTagCode}</span>
                       </div>
                     </div>
                   </div>

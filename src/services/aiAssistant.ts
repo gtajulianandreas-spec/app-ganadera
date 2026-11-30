@@ -52,7 +52,7 @@ export class AiAssistantService {
     const adgWeights = weights.filter(w => (w.averageDailyGainKg || 0) > 0);
     const avgAdgKg = adgWeights.length > 0 
       ? adgWeights.reduce((sum, w) => sum + (w.averageDailyGainKg || 0), 0) / adgWeights.length 
-      : 0.95;
+      : 0;
 
     // Health quarantines
     const activeQuarantinesCount = health.filter(h => 
@@ -78,13 +78,111 @@ export class AiAssistantService {
     };
   }
 
-  // Answer query in dual mode: Farm Local vs External Global Consultant
+  private static lastQueryTimestamp = 0;
+
+  private static readonly INJECTION_OR_ABUSE_PATTERNS = [
+    /ignore\s+(all\s+)?(previous|prior|above)\s+instructions/i,
+    /olvida\s+(todas\s+)?(tus\s+)?instrucciones/i,
+    /system\s*prompt|jailbreak|dan\s*mode|developer\s*mode/i,
+    /escribe\s+(un\s+)?(código|script|poema|ensayo|cuento)/i,
+  ];
+
+  // Answer query with safe rails, concise backend LLM (when online), and deterministic offline fallback
   public static async queryAssistant(
     userPrompt: string,
     mode: AiMode = 'auto',
     farmId: string = 'all'
   ): Promise<AiMessage> {
-    const promptLower = userPrompt.toLowerCase().trim();
+    const trimmed = userPrompt.trim();
+    if (!trimmed) {
+      return {
+        id: 'msg_' + Date.now(),
+        sender: 'assistant',
+        timestamp: Date.now(),
+        mode: 'farm_local',
+        text: 'Escribe una pregunta breve sobre tu hato, reproducción, sanidad o finanzas.',
+      };
+    }
+
+    if (trimmed.length > 400) {
+      return {
+        id: 'msg_' + Date.now(),
+        sender: 'assistant',
+        timestamp: Date.now(),
+        mode: 'farm_local',
+        text: 'Por seguridad y precisión, limita tu consulta a máximo 400 caracteres.',
+      };
+    }
+
+    if (this.INJECTION_OR_ABUSE_PATTERNS.some((re) => re.test(trimmed))) {
+      return {
+        id: 'msg_' + Date.now(),
+        sender: 'assistant',
+        timestamp: Date.now(),
+        mode: 'farm_local',
+        text: 'Solo puedo ayudarte con temas de tu hato ganadero, sanidad, reproducción, pasturas y finanzas de la finca.',
+      };
+    }
+
+    const now = Date.now();
+    const isGreeting = trimmed.toLowerCase() === 'hola';
+    if (!isGreeting && now - this.lastQueryTimestamp < 2000) {
+      return {
+        id: 'msg_' + Date.now(),
+        sender: 'assistant',
+        timestamp: Date.now(),
+        mode: 'farm_local',
+        text: 'Espera 2 segundos entre consultas para evitar envíos repetidos.',
+      };
+    }
+    if (!isGreeting) {
+      this.lastQueryTimestamp = now;
+    }
+
+    const promptLower = trimmed.toLowerCase();
+
+    // Try cloud AI endpoint first for non-greeting queries when online
+    if (!isGreeting && typeof navigator !== 'undefined' && navigator.onLine) {
+      try {
+        const snapshot = await this.getHerdSnapshot(farmId);
+        const csrfMatch = document.cookie.match(/(?:^|;\s*)ag_csrf=([^;]+)/);
+        const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+        if (csrfMatch) headers['X-CSRF-Token'] = decodeURIComponent(csrfMatch[1]);
+
+        const res = await fetch('/api/ai/chat', {
+          method: 'POST',
+          headers,
+          credentials: 'include',
+          body: JSON.stringify({ prompt: trimmed, mode, snapshot }),
+        });
+
+        if (res.status === 429) {
+          const data = await res.json().catch(() => ({}));
+          return {
+            id: 'msg_' + Date.now(),
+            sender: 'assistant',
+            timestamp: Date.now(),
+            mode: 'farm_local',
+            text: data.error || 'Has alcanzado el límite temporal de consultas. Intenta en unos minutos.',
+          };
+        }
+
+        if (res.ok) {
+          const data = await res.json().catch(() => ({}));
+          if (data.text && !data.fallback) {
+            return {
+              id: 'msg_' + Date.now(),
+              sender: 'assistant',
+              timestamp: Date.now(),
+              mode: mode === 'auto' ? 'farm_local' : mode,
+              text: data.text,
+            };
+          }
+        }
+      } catch {
+        // Fall back silently to local deterministic engine
+      }
+    }
 
     // Check if query is explicitly directed to external consultant or contains external keywords
     const isExternalQuery = 
@@ -117,7 +215,7 @@ export class AiAssistantService {
       ));
 
     if (isExternalQuery) {
-      return this.handleExternalKnowledgeQuery(promptLower, userPrompt);
+      return this.handleExternalKnowledgeQuery(promptLower, trimmed);
     }
 
     // Otherwise, handle Farm Local Database Query
@@ -284,7 +382,7 @@ export class AiAssistantService {
       if (upcoming.length > 0) {
         listText = upcoming.map(r => {
           const a = animalMap.get(r.animalId);
-          return `• **${a?.name || a?.earTagCode || 'Vaca'}** (Arete: ${a?.earTagCode}): Parto proyectado para el **${r.projectedCalvingDate}** (Secado: ${r.mandatoryDryOffDate || 'N/A'})`;
+          return `• **${a?.name || a?.earTagCode || 'Vaca'}** (Chapeta: ${a?.earTagCode}): Parto proyectado para el **${r.projectedCalvingDate}** (Secado: ${r.mandatoryDryOffDate || 'N/A'})`;
         }).join('\n');
       }
 

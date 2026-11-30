@@ -21,6 +21,7 @@ export const WeightRecordsView: React.FC<WeightRecordsViewProps> = ({
   const [selectedAnimalId, setSelectedAnimalId] = useState<string>(animals[0]?.id || '');
   const [weightKg, setWeightKg] = useState<string>('420');
   const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
+  const [weightSource, setWeightSource] = useState<'manual' | 'bluetooth_scale'>('manual');
   const [isBluetoothReading, setIsBluetoothReading] = useState(false);
 
   const animalMap = useMemo(() => new Map(animals.map(a => [a.id, a])), [animals]);
@@ -31,6 +32,7 @@ export const WeightRecordsView: React.FC<WeightRecordsViewProps> = ({
       // Simulate stable weight read from Tru-Test / Allflex scale
       const randomWeight = Math.round(410 + Math.random() * 40);
       setWeightKg(String(randomWeight));
+      setWeightSource('bluetooth_scale');
       setIsBluetoothReading(false);
     }, 1200);
   };
@@ -65,7 +67,7 @@ export const WeightRecordsView: React.FC<WeightRecordsViewProps> = ({
       date,
       weightKg: Number(weightKg),
       averageDailyGainKg,
-      source: 'bluetooth_scale',
+      source: weightSource,
       createdAt: Date.now()
     };
 
@@ -73,50 +75,48 @@ export const WeightRecordsView: React.FC<WeightRecordsViewProps> = ({
     // Update animal's current weight
     await db.animals.update(selectedAnimalId, { currentWeightKg: Number(weightKg) });
 
+    setWeightSource('manual');
     setShowAddModal(false);
     onRefresh();
   };
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-white p-5 rounded-2xl border border-gray-200 shadow-xs">
+    <div className="space-y-5">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <h1 className="text-xl font-bold text-gray-900 tracking-tight flex items-center space-x-2">
-            <span>Pesaje y Control de Ceba</span>
-            <span className="text-xs font-semibold bg-amber-100 text-amber-800 px-2.5 py-0.5 rounded-full">
-              Ganancia Diaria (GDP)
-            </span>
+          <h1 className="font-display text-2xl sm:text-[30px] font-bold text-[#173B33] tracking-tight leading-tight">
+            Pesaje y ceba
           </h1>
-          <p className="text-xs text-gray-500 mt-1">
-            Conexión con básculas ganaderas Bluetooth para captura instantánea de peso y cálculo de ganancia diaria
+          <p className="text-[13px] sm:text-sm text-[#6B7A74] mt-1 font-medium">
+            {weights.length} pesajes registrados · Conexión con básculas y cálculo de ganancia diaria (GDP)
           </p>
         </div>
 
         <button
           onClick={() => setShowAddModal(true)}
-          className="inline-flex items-center px-4 py-2 text-xs font-bold rounded-xl bg-ranch-600 hover:bg-ranch-700 text-white transition-colors shadow-xs"
+          className="inline-flex items-center justify-center h-10 px-4 text-[13px] font-semibold rounded-[12px] bg-[#C8602F] hover:bg-[#B15226] text-[#FFFDF9] transition-colors shadow-2xs shrink-0"
         >
-          <Plus className="w-4 h-4 mr-1.5" />
-          Registrar Pesaje
+          <Plus className="w-4 h-4 mr-1.5" strokeWidth={2} />
+          Registrar pesaje
         </button>
       </div>
 
       {/* Table */}
-      <div className="bg-white rounded-2xl border border-gray-200 shadow-xs overflow-hidden">
-        <div className="p-4 border-b border-gray-100 bg-gray-50 flex items-center justify-between">
-          <h2 className="text-sm font-bold text-gray-900">Historial de Pesajes y Ganancia Diaria (ADG)</h2>
-          <span className="text-xs text-gray-500 font-medium">{weights.length} pesajes registrados</span>
+      <div className="bg-[#FFFDF9] rounded-[18px] border border-[#E8E0D0] shadow-[0_2px_8px_rgba(0,0,0,0.05)] overflow-hidden">
+        <div className="px-5 py-3.5 border-b border-[#E8E0D0] flex items-center justify-between">
+          <h2 className="text-sm font-bold text-[#173B33]">Historial de pesajes y ganancia diaria (GDP)</h2>
+          <span className="text-xs text-[#6B7A74] font-medium">{weights.length} registros</span>
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="bg-gray-50/80 border-b border-gray-200 font-semibold text-gray-500 uppercase">
+          <table className="w-full text-left text-[13px]">
+            <thead className="bg-[#F1EADB] border-b border-[#E8E0D0] text-[11px] font-semibold text-[#6B7A74] uppercase tracking-[0.07em]">
               <tr>
-                <th className="py-2.5 px-4">Fecha</th>
-                <th className="py-2.5 px-4">Animal / Arete</th>
-                <th className="py-2.5 px-4 text-right">Peso Registrado</th>
-                <th className="py-2.5 px-4 text-right">Ganancia Diaria (GDP)</th>
-                <th className="py-2.5 px-4">Fuente / Báscula</th>
+                <th className="py-3 px-5">Fecha</th>
+                <th className="py-3 px-4">Animal / Chapeta</th>
+                <th className="py-3 px-4 text-right">Peso registrado</th>
+                <th className="py-3 px-4 text-right">Ganancia diaria (GDP)</th>
+                <th className="py-3 px-5">Fuente / Báscula</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
@@ -182,32 +182,59 @@ export const WeightRecordsView: React.FC<WeightRecordsViewProps> = ({
                 </select>
               </div>
 
-              {/* Bluetooth Scale Capture Bar */}
-              <div className="p-3 bg-blue-50/70 border border-blue-200 rounded-xl flex items-center justify-between">
-                <div className="flex items-center space-x-2">
-                  <Bluetooth className="w-4 h-4 text-blue-600" />
-                  <span className="font-semibold text-blue-900 text-xs">Báscula Digital Bluetooth</span>
+              {/* Mode Selector: Manual (default) vs Bluetooth */}
+              <div className="flex items-center justify-between gap-2 p-2.5 bg-[#FAF6EF] border border-[#E8E0D0] rounded-xl">
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setWeightSource('manual')}
+                    className={`px-2.5 py-1 rounded-lg font-semibold text-[11px] transition-colors ${
+                      weightSource === 'manual'
+                        ? 'bg-[#C5D9A3] text-[#173B33]'
+                        : 'text-[#6B7A74] hover:text-[#173B33]'
+                    }`}
+                  >
+                    Registro manual
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setWeightSource('bluetooth_scale')}
+                    className={`px-2.5 py-1 rounded-lg font-semibold text-[11px] inline-flex items-center gap-1 transition-colors ${
+                      weightSource === 'bluetooth_scale'
+                        ? 'bg-[#C5D9A3] text-[#173B33]'
+                        : 'text-[#6B7A74] hover:text-[#173B33]'
+                    }`}
+                  >
+                    <Bluetooth className="w-3 h-3" />
+                    Báscula Bluetooth
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={handleSimulateBluetoothScale}
-                  disabled={isBluetoothReading}
-                  className="px-3 py-1.5 rounded-lg font-bold text-[11px] bg-blue-600 hover:bg-blue-700 text-white shadow-2xs"
-                >
-                  {isBluetoothReading ? 'Leyendo...' : 'Capturar Peso'}
-                </button>
+
+                {weightSource === 'bluetooth_scale' && (
+                  <button
+                    type="button"
+                    onClick={handleSimulateBluetoothScale}
+                    disabled={isBluetoothReading}
+                    className="px-2.5 py-1 rounded-lg font-semibold text-[11px] bg-[#0F3D36] hover:bg-[#164C43] text-[#FFFDF9]"
+                  >
+                    {isBluetoothReading ? 'Leyendo...' : 'Capturar'}
+                  </button>
+                )}
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-bold text-gray-700 mb-1">Peso (Kg)</label>
+                  <label className="block font-bold text-[#173B33] mb-1">Peso (Kg)</label>
                   <input
                     type="number"
                     step="0.5"
                     required
                     value={weightKg}
-                    onChange={e => setWeightKg(e.target.value)}
-                    className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl font-black text-lg text-gray-900 focus:ring-2 focus:ring-ranch-500"
+                    onChange={e => {
+                      setWeightKg(e.target.value);
+                      setWeightSource('manual');
+                    }}
+                    className="w-full px-3 py-2 bg-[#FAF6EF] border border-[#E8E0D0] rounded-xl font-bold text-lg text-[#173B33]"
                   />
                 </div>
 

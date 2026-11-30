@@ -19,12 +19,14 @@ import { AiAssistantService } from '../../services/aiAssistant';
 
 interface CattleAiChatModalProps {
   farmId?: string;
+  initialPrompt?: string;
   onClose: () => void;
   onNavigateToTab?: (tab: string) => void;
 }
 
 export const CattleAiChatModal: React.FC<CattleAiChatModalProps> = ({
   farmId = 'all',
+  initialPrompt,
   onClose,
   onNavigateToTab
 }) => {
@@ -34,16 +36,17 @@ export const CattleAiChatModal: React.FC<CattleAiChatModalProps> = ({
   const [aiMode, setAiMode] = useState<AiMode>('auto');
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
-  // Initial welcome message from AI
+  // Initial welcome message from AI (or direct prompt from bottom bar)
   useEffect(() => {
     async function loadWelcome() {
       setIsTyping(true);
-      const initial = await AiAssistantService.queryAssistant('hola', 'auto', farmId);
+      const query = initialPrompt?.trim() || 'hola';
+      const initial = await AiAssistantService.queryAssistant(query, 'auto', farmId);
       setMessages([initial]);
       setIsTyping(false);
     }
     loadWelcome();
-  }, [farmId]);
+  }, [farmId, initialPrompt]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -306,29 +309,36 @@ export const CattleAiChatModal: React.FC<CattleAiChatModalProps> = ({
         </div>
 
         {/* Input Bar */}
-        <div className="p-4 bg-white border-t border-gray-200 flex items-center space-x-3">
-          <input
-            type="text"
-            value={inputPrompt}
-            onChange={e => setInputPrompt(e.target.value)}
-            onKeyDown={e => e.key === 'Enter' && handleSend()}
-            placeholder={
-              aiMode === 'external_consultant'
-                ? "Pregunta sobre fármacos, protocolos IATF, pasturas o nutrición..."
-                : aiMode === 'farm_local'
-                ? "Pregunta sobre tus vacas, partos, secados o finanzas de la finca..."
-                : "Haz cualquier pregunta sobre tu finca o zootecnia general..."
-            }
-            className="flex-1 px-4 py-2.5 text-xs bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-ranch-500 focus:bg-white transition-all"
-          />
+        <div className="p-4 bg-[#FFFDF9] border-t border-[#E8E0D0] space-y-1.5">
+          <div className="flex items-center space-x-3">
+            <input
+              type="text"
+              maxLength={400}
+              value={inputPrompt}
+              onChange={e => setInputPrompt(e.target.value)}
+              onKeyDown={e => e.key === 'Enter' && handleSend()}
+              placeholder={
+                aiMode === 'external_consultant'
+                  ? "Pregunta sobre fármacos, protocolos IATF, pasturas o nutrición..."
+                  : aiMode === 'farm_local'
+                  ? "Pregunta sobre tus vacas, partos, secados o finanzas de la finca..."
+                  : "Haz cualquier pregunta sobre tu finca o zootecnia general..."
+              }
+              className="flex-1 px-4 py-2.5 text-xs bg-[#FAF6EF] border border-[#E8E0D0] rounded-xl focus:outline-none focus:border-[#0F3D36] focus:bg-[#FFFDF9] transition-all text-[#173B33]"
+            />
 
-          <button
-            onClick={() => handleSend()}
-            disabled={!inputPrompt.trim() || isTyping}
-            className="p-2.5 bg-ranch-600 hover:bg-ranch-700 disabled:opacity-40 text-white rounded-xl shadow-xs transition-colors"
-          >
-            <Send className="w-4 h-4" />
-          </button>
+            <button
+              onClick={() => handleSend()}
+              disabled={!inputPrompt.trim() || isTyping}
+              className="p-2.5 bg-[#C8602F] hover:bg-[#B15226] disabled:opacity-40 text-white rounded-xl shadow-xs transition-colors"
+            >
+              <Send className="w-4 h-4" />
+            </button>
+          </div>
+          <div className="flex items-center justify-between text-[10px] text-[#6B7A74] px-1">
+            <span>Respuestas técnicas ganaderas · Máx. 400 caracteres</span>
+            <span className="tabular-nums">{inputPrompt.length}/400</span>
+          </div>
         </div>
 
       </div>

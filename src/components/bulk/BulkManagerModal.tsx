@@ -109,7 +109,7 @@ export const BulkManagerModal: React.FC<BulkManagerModalProps> = ({
               </div>
               <h3 className="text-lg font-bold text-gray-900">¡Importación Exitosa!</h3>
               <p className="text-sm text-gray-600 max-w-md mx-auto">
-                Se han añadido <span className="font-bold text-emerald-700">{importedSuccessCount} animales</span> al inventario de la finca con sus aretes y razas registrados.
+                Se han añadido <span className="font-bold text-emerald-700">{importedSuccessCount} animales</span> al inventario de la finca con sus chapetas y razas registrados.
               </p>
               <button
                 onClick={onClose}
@@ -208,7 +208,7 @@ export const BulkManagerModal: React.FC<BulkManagerModalProps> = ({
                       <thead className="bg-gray-50 border-b border-gray-200 font-semibold text-gray-500 uppercase sticky top-0">
                         <tr>
                           <th className="py-2.5 px-3">Estado</th>
-                          <th className="py-2.5 px-3">Arete</th>
+                          <th className="py-2.5 px-3">Chapeta</th>
                           <th className="py-2.5 px-3">Nombre</th>
                           <th className="py-2.5 px-3">Sexo</th>
                           <th className="py-2.5 px-3">Raza</th>

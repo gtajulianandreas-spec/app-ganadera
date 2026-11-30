@@ -261,7 +261,7 @@ export const MobileTesterDrawer: React.FC<MobileTesterDrawerProps> = ({
                   </span>
                 </div>
                 <p className="text-[11px] text-gray-500">
-                  Simula la aproximación de un bastón de lectura RFID (Allflex / Gallagher) al arete de una vaca en la manga.
+                  Simula la aproximación de un bastón de lectura RFID (Allflex / Gallagher) al chapeta de una vaca en la manga.
                 </p>
 
                 <button
@@ -269,7 +269,7 @@ export const MobileTesterDrawer: React.FC<MobileTesterDrawerProps> = ({
                   className="w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold flex items-center justify-center space-x-2 shadow-xs transition-colors"
                 >
                   <Volume2 className="w-4 h-4" />
-                  <span>Simular Pitido y Lectura de Arete</span>
+                  <span>Simular Pitido y Lectura de Chapeta</span>
                 </button>
 
                 {recentRfids.length > 0 && (

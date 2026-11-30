@@ -7,6 +7,65 @@ import { samplePhotos } from '../services/samplePhotos';
 
 const CURRENT_SEED_VERSION = 'v3_minimal';
 
+export async function clearAllDatabaseForFreshStart(): Promise<void> {
+  await db.transaction('rw', [
+    db.farms, db.pastures, db.lots, db.animals,
+    db.reproductionEvents, db.milkingRecords, db.weightRecords,
+    db.healthRecords, db.financialRecords, db.settings
+  ], async () => {
+    await db.farms.clear();
+    await db.pastures.clear();
+    await db.lots.clear();
+    await db.animals.clear();
+    await db.reproductionEvents.clear();
+    await db.milkingRecords.clear();
+    await db.weightRecords.clear();
+    await db.healthRecords.clear();
+    await db.financialRecords.clear();
+    await db.settings.clear();
+  });
+}
+
+/**
+ * Ensures at least one clean empty farm exists for new users starting from zero
+ * without injecting demo animals, milkings, weights, or financial records.
+ */
+export async function ensureCleanDefaultFarm(clearAll = false): Promise<void> {
+  if (clearAll) {
+    await clearAllDatabaseForFreshStart();
+  }
+
+  const farmCount = await db.farms.count();
+  if (farmCount > 0) return;
+
+  const now = Date.now();
+  await db.farms.put({
+    id: 'farm-1',
+    name: 'Mi Hacienda',
+    ownerName: 'Propietario',
+    location: 'Colombia',
+    country: 'Colombia',
+    currency: 'COP',
+    areaHectares: 50,
+    cattleBreedDefault: 'Doble propósito',
+    purpose: 'dual_purpose',
+    createdAt: now,
+    updatedAt: now,
+  });
+
+  await db.settings.put({
+    id: 'default_farm',
+    farmName: 'Mi Hacienda',
+    ownerName: 'Propietario',
+    country: 'Colombia',
+    currency: 'COP',
+    areaHectares: 50,
+    cattleBreedDefault: 'Doble propósito',
+    autoBackupIntervalHours: 24,
+    lanSyncEnabled: true,
+  });
+}
+
 export async function seedDemoDataIfEmpty(forceReset = false) {
   const currentSavedVersion = localStorage.getItem('app_seed_version');
 

@@ -23,9 +23,10 @@ import { ShareAndFeedbackModal } from './components/share/ShareAndFeedbackModal'
 import { WelcomePilotModal } from './components/onboarding/WelcomePilotModal';
 import { UniversalChipScannerModal } from './components/scanner/UniversalChipScannerModal';
 import { ZootechnicianDashboard } from './components/zootechnician/ZootechnicianDashboard';
+import { AdminPanelView } from './components/admin/AdminPanelView';
 
 import { db } from './db';
-import { seedDemoDataIfEmpty } from './db/seed';
+import { clearAllDatabaseForFreshStart, ensureCleanDefaultFarm, seedDemoDataIfEmpty } from './db/seed';
 import { syncEngine } from './sync/engine';
 import { StageTransitionEngine } from './services/stageTransitionEngine';
 import { computeSmartAlerts } from './services/alertsEngine';
@@ -38,6 +39,7 @@ import type { UserRole } from './types/userRole';
 import { FarmProvider, type FarmContextValue } from './context/FarmContext';
 import { useOptionalAuth } from './context/AuthContext';
 import { DeviceSimulatorFrame } from './components/testing/DeviceSimulatorFrame';
+import { AiAssistantBar } from './components/ui';
 
 // Lazy loaded heavy modules for rapid initial FCP/LCP
 const BulkManagerModal = React.lazy(() =>
@@ -59,6 +61,11 @@ const AccountSecurityModal = React.lazy(() =>
 export const App: React.FC = () => {
   const [currentTab, setCurrentTab] = useState<AppTab>('animals');
   const [isLoading, setIsLoading] = useState(true);
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [globalSearch, setGlobalSearch] = useState('');
+  const [aiInitialPrompt, setAiInitialPrompt] = useState<string | undefined>(undefined);
+  const [farmToEdit, setFarmToEdit] = useState<Farm | null>(null);
+  const [isOnboardingFarmStep, setIsOnboardingFarmStep] = useState(false);
 
   // User Profile / Role (Zootecnista, Inversionista, Admin, etc.)
   const [currentRole, setCurrentRole] = useState<UserRole>('admin');
@@ -156,7 +163,7 @@ export const App: React.FC = () => {
 
     async function init() {
       try {
-        await seedDemoDataIfEmpty();
+        await ensureCleanDefaultFarm();
       } catch (err) {
         console.warn('[INIT SEED WARNING]', err);
       } finally {
@@ -243,11 +250,15 @@ export const App: React.FC = () => {
   };
 
   const handleStartClean = async () => {
-    setIsCreateAnimalOpen(true);
+    await clearAllDatabaseForFreshStart();
+    await loadDatabaseState();
+    setFarmToEdit(null);
+    setIsOnboardingFarmStep(true);
+    setIsCreateFarmOpen(true);
   };
 
   const handleStartDemo = async () => {
-    await seedDemoDataIfEmpty();
+    await seedDemoDataIfEmpty(true);
     await loadDatabaseState();
   };
 
@@ -270,7 +281,10 @@ export const App: React.FC = () => {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-[#18392B] flex flex-col items-center justify-center p-6 text-center">
+      <div
+        className="min-h-screen flex flex-col items-center justify-center p-6 text-center"
+        style={{ background: 'linear-gradient(180deg, #0F3D36 0%, #0B2F2A 100%)' }}
+      >
         <div className="w-24 h-24 rounded-3xl bg-[#F8F2DC]/10 border border-[#F8F2DC]/20 p-3 flex items-center justify-center mb-4 animate-pulse">
           <img
             src="/brand/muumoria-icon-256.png"
@@ -289,47 +303,73 @@ export const App: React.FC = () => {
   // Core App UI Content
   const appContent = (
     <FarmProvider value={farmContextValue}>
-      <div className="min-h-screen bg-[#F4F3EF] flex flex-col antialiased pb-24 md:pb-8">
-        {/* Top Application Bar with Multi-Farm and Role Selector */}
-        <Navbar
-          onOpenCreateFarm={() => setIsCreateFarmOpen(true)}
+      <div className="min-h-screen bg-[#FAF6EF] flex antialiased">
+        {/* Left Sidebar (Desktop sticky + Mobile drawer) */}
+        <Sidebar
           currentTab={currentTab}
-          onOpenAlerts={() => setIsAlertsOpen(true)}
-          onOpenShare={() => setIsShareOpen(true)}
-          onOpenScanner={() => setIsChipScannerOpen(true)}
-          alertCount={smartAlerts.length}
-          onOpenStageConfig={() => setIsStageConfigOpen(true)}
-          onOpenAi={() => setIsAiOpen(true)}
-          onOpenBackup={() => setIsBackupOpen(true)}
-          onOpenBulk={() => setIsBulkOpen(true)}
-          onOpenMobileTester={() => setIsMobileTesterOpen(true)}
-          onOpenAuth={() => setIsAuthModalOpen(true)}
-          onOpenAccount={() => setIsAccountModalOpen(true)}
-          isSimulatedMobile={activeDevice !== 'none'}
+          onSelectTab={handleSelectTab}
+          onOpenCreateFarm={() => {
+            setFarmToEdit(null);
+            setIsCreateFarmOpen(true);
+          }}
+          onEditFarm={(farm) => {
+            setFarmToEdit(farm);
+            setIsCreateFarmOpen(true);
+          }}
+          isMobileOpen={isMobileMenuOpen}
+          onCloseMobile={() => setIsMobileMenuOpen(false)}
+          counts={{
+            animals: displayedAnimals.length,
+            pregnant: pregnantCount,
+            milking: milkingCount
+          }}
         />
 
-      <div className="flex-1 flex flex-col md:flex-row max-w-7xl w-full mx-auto p-3 sm:p-6 lg:p-8 gap-4 sm:gap-6">
-        {/* Navigation Sidebar (Desktop only) */}
-        <div className="hidden md:block">
-          <Sidebar
+        {/* Right Column: Topbar + Main Content */}
+        <div className="flex-1 flex flex-col min-w-0 pb-24 md:pb-8">
+          <Navbar
+            onOpenCreateFarm={() => setIsCreateFarmOpen(true)}
             currentTab={currentTab}
-            onSelectTab={handleSelectTab}
-            counts={{
-              animals: displayedAnimals.length,
-              pregnant: pregnantCount,
-              milking: milkingCount
+            onOpenAlerts={() => setIsAlertsOpen(true)}
+            onOpenShare={() => setIsShareOpen(true)}
+            onOpenScanner={() => setIsChipScannerOpen(true)}
+            alertCount={smartAlerts.length}
+            onOpenStageConfig={() => setIsStageConfigOpen(true)}
+            onOpenAi={() => setIsAiOpen(true)}
+            onOpenBackup={() => setIsBackupOpen(true)}
+            onOpenBulk={() => setIsBulkOpen(true)}
+            onOpenMobileTester={() => setIsMobileTesterOpen(true)}
+            onOpenAuth={() => setIsAuthModalOpen(true)}
+            onOpenAccount={() => setIsAccountModalOpen(true)}
+            isSimulatedMobile={activeDevice !== 'none'}
+            onOpenMobileMenu={() => setIsMobileMenuOpen(true)}
+            globalSearch={globalSearch}
+            onGlobalSearchChange={(val) => {
+              setGlobalSearch(val);
+              if (val.trim() && currentTab !== 'animals') {
+                setCurrentTab('animals');
+              }
+            }}
+            onGlobalSearchSubmit={() => {
+              if (currentTab !== 'animals') setCurrentTab('animals');
             }}
           />
-        </div>
 
-        {/* Main Content Pane */}
-        <main className="flex-1 min-w-0">
+          <main className="flex-1 max-w-[1280px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-6 space-y-5 min-w-0">
           
           {/* Role Tailored Interactive Banner (Zootecnista, Inversionista, Veterinario, Mayordomo) */}
           <RoleDashboardBanner
             currentRole={currentRole}
             onOpenStageConfig={() => setIsStageConfigOpen(true)}
             onSelectTab={handleSelectTab}
+            onOpenCreateFarm={() => {
+              setFarmToEdit(null);
+              setIsCreateFarmOpen(true);
+            }}
+            onEditFarm={(farm) => {
+              setFarmToEdit(farm);
+              setIsCreateFarmOpen(true);
+            }}
             withdrawalCount={activeWithdrawalCount}
             transitionCount={stageCandidates.length}
           />
@@ -352,6 +392,7 @@ export const App: React.FC = () => {
                   lots={displayedLots}
                   farms={farms}
                   currentFarmId={selectedFarmId}
+                  externalSearch={globalSearch}
                   onSelectAnimal={animal => setSelectedAnimalForDetail(animal)}
                   onOpenCreate={() => setIsCreateAnimalOpen(true)}
                   onOpenBulk={() => setIsBulkOpen(true)}
@@ -411,11 +452,24 @@ export const App: React.FC = () => {
                   onSelectAnimal={animal => setSelectedAnimalForDetail(animal)}
                 />
               )}
+
+              {currentTab === 'admin' &&
+                authState?.user?.email?.toLowerCase() === 'julian.carreno.galvis@gmail.com' && (
+                  <AdminPanelView />
+                )}
             </>
           )}
 
+          {/* Bottom AI Assistant Bar */}
+          <AiAssistantBar
+            onSubmitPrompt={(prompt) => {
+              setAiInitialPrompt(prompt || undefined);
+              setIsAiOpen(true);
+            }}
+          />
+
         </main>
-      </div>
+        </div>
 
       {/* Mobile Bottom Tab Bar (Visible on mobile screens) */}
       <MobileTabBar
@@ -443,6 +497,8 @@ export const App: React.FC = () => {
         <AnimalDetailModal
           animal={selectedAnimalForDetail}
           lot={displayedLots.find(l => l.id === selectedAnimalForDetail.lotId)}
+          lots={displayedLots}
+          farms={farms}
           onClose={() => setSelectedAnimalForDetail(null)}
           onRefresh={loadDatabaseState}
         />
@@ -467,10 +523,23 @@ export const App: React.FC = () => {
 
       {isCreateFarmOpen && (
         <CreateFarmModal
-          onClose={() => setIsCreateFarmOpen(false)}
-          onCreated={newFarm => {
+          farmToEdit={farmToEdit}
+          isOnboardingStep={isOnboardingFarmStep}
+          onClose={async () => {
             setIsCreateFarmOpen(false);
-            setSelectedFarmId(newFarm.id);
+            setFarmToEdit(null);
+            if (isOnboardingFarmStep) {
+              setIsOnboardingFarmStep(false);
+              await ensureCleanDefaultFarm();
+              await loadDatabaseState();
+            }
+          }}
+          onCreated={savedFarm => {
+            setIsCreateFarmOpen(false);
+            setFarmToEdit(null);
+            setIsOnboardingFarmStep(false);
+            setSelectedFarmId(savedFarm.id);
+            setCurrentTab('animals');
             loadDatabaseState();
           }}
         />
@@ -505,9 +574,14 @@ export const App: React.FC = () => {
         <React.Suspense fallback={null}>
           <CattleAiChatModal
             farmId={selectedFarmId}
-            onClose={() => setIsAiOpen(false)}
+            initialPrompt={aiInitialPrompt}
+            onClose={() => {
+              setIsAiOpen(false);
+              setAiInitialPrompt(undefined);
+            }}
             onNavigateToTab={(tab: string) => {
               setIsAiOpen(false);
+              setAiInitialPrompt(undefined);
               if (['animals', 'reproduction', 'milking', 'weights', 'finance', 'health'].includes(tab)) {
                 setCurrentTab(tab as AppTab);
               }

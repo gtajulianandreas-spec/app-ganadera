@@ -48,7 +48,7 @@ export function getGoogleOAuthConfig(): { clientId: string; clientSecret: string
 export function getResendConfig(): { apiKey: string | undefined; from: string } {
   return {
     apiKey: process.env.RESEND_API_KEY,
-    from: process.env.EMAIL_FROM || 'APP GANADERA <no-reply@appganadera.local>',
+    from: process.env.EMAIL_FROM || 'MUUMORIA <no-reply@muumoria.vercel.app>',
   };
 }
 

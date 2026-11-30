@@ -4,7 +4,7 @@ import type { Animal, Lot, Species, Gender, LifeStage, AnimalPurpose, Farm } fro
 import { db } from '../../db';
 import { saveEntityWithOutbox } from '../../db/mutations';
 import { VisualSearchService } from '../../services/visualSearchService';
-import { samplePhotos } from '../../services/samplePhotos';
+import { getDefaultBreedPhoto, COMMON_CATTLE_BREEDS, samplePhotos } from '../../services/samplePhotos';
 import { GpsService, type GpsCoordinateResult } from '../../services/gpsService';
 import { StageTransitionEngine } from '../../services/stageTransitionEngine';
 import { generateId } from '../../utils/id';
@@ -96,7 +96,7 @@ export const CreateAnimalModal: React.FC<CreateAnimalModalProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!earTagCode.trim()) {
-      setError('El arete o código visual es obligatorio.');
+      setError('El chapeta o código visual es obligatorio.');
       return;
     }
 
@@ -108,7 +108,7 @@ export const CreateAnimalModal: React.FC<CreateAnimalModalProps> = ({
       .first();
 
     if (existingTag) {
-      setError(`Ya existe un animal registrado con el arete ${earTagCode} en esta finca.`);
+      setError(`Ya existe un animal registrado con la chapeta ${earTagCode} en esta finca.`);
       return;
     }
 
@@ -124,8 +124,9 @@ export const CreateAnimalModal: React.FC<CreateAnimalModalProps> = ({
       }
     }
 
-    const photoFeatures = photoUrl
-      ? await VisualSearchService.extractFeatures(photoUrl)
+    const resolvedPhotoUrl = photoUrl || getDefaultBreedPhoto(breedName);
+    const photoFeatures = resolvedPhotoUrl
+      ? await VisualSearchService.extractFeatures(resolvedPhotoUrl)
       : undefined;
 
     const newAnimal: Animal = {
@@ -142,7 +143,7 @@ export const CreateAnimalModal: React.FC<CreateAnimalModalProps> = ({
       breedComposition: [{ breedId: 'primary', breedName: breedName.trim(), percentage: 100 }],
       farmId: selectedFarmId,
       lotId: lotId || undefined,
-      photoUrl,
+      photoUrl: resolvedPhotoUrl,
       status: 'active',
       gpsCoordinates: gpsLocation ? {
         latitude: gpsLocation.latitude,
@@ -290,7 +291,7 @@ export const CreateAnimalModal: React.FC<CreateAnimalModalProps> = ({
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-bold text-gray-700 mb-1">
-                Arete / Código Visual <span className="text-red-500">*</span>
+                Chapeta / Código Visual <span className="text-red-500">*</span>
               </label>
               <input
                 type="text"
@@ -341,16 +342,22 @@ export const CreateAnimalModal: React.FC<CreateAnimalModalProps> = ({
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-gray-700 mb-1">
+              <label className="block text-xs font-bold text-[#173B33] mb-1">
                 Raza Predominante
               </label>
               <input
                 type="text"
+                list="muumoria-cattle-breeds"
                 value={breedName}
                 onChange={e => setBreedName(e.target.value)}
-                placeholder="ej. Holstein, Girolando, Brahman..."
-                className="w-full px-3 py-2 text-sm bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-ranch-500 focus:bg-white"
+                placeholder="ej. Holstein, Girolando, Gyr, Simmental..."
+                className="w-full px-3 py-2 text-sm bg-[#FAF6EF] border border-[#E8E0D0] rounded-xl focus:outline-none focus:border-[#0F3D36] focus:bg-[#FFFDF9]"
               />
+              <datalist id="muumoria-cattle-breeds">
+                {COMMON_CATTLE_BREEDS.map((b) => (
+                  <option key={b} value={b} />
+                ))}
+              </datalist>
             </div>
           </div>
 

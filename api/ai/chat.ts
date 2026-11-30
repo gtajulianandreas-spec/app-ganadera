@@ -1,0 +1,147 @@
+import type { VercelRequest, VercelResponse } from '@vercel/node';
+import { z } from 'zod';
+import { hashIp } from '../_lib/crypto.js';
+import { getServerPepper } from '../_lib/env.js';
+import { getClientIp, parseJsonBody, sendJson, verifyCsrfProtection } from '../_lib/http.js';
+import { checkRateLimit } from '../_lib/rateLimit.js';
+
+const AiChatSchema = z.object({
+  prompt: z.string().trim().min(1, 'Escribe una pregunta.').max(400, 'Máximo 400 caracteres por consulta.'),
+  mode: z.enum(['auto', 'farm_local', 'external_consultant']).optional().default('auto'),
+  snapshot: z
+    .object({
+      totalAnimals: z.number().int().min(0).max(100000),
+      femalesCount: z.number().int().min(0).max(100000),
+      malesCount: z.number().int().min(0).max(100000),
+      milkingCowsCount: z.number().int().min(0).max(100000),
+      pregnantCowsCount: z.number().int().min(0).max(100000),
+      dryCowsCount: z.number().int().min(0).max(100000),
+      avgDailyMilkLiters: z.number().min(0).max(100000),
+      avgAdgKg: z.number().min(-10).max(20),
+      upcomingCalvingsCount: z.number().int().min(0).max(100000),
+      pendingDryOffCount: z.number().int().min(0).max(100000),
+      activeQuarantinesCount: z.number().int().min(0).max(100000),
+      monthlyNetProfit: z.number(),
+    })
+    .optional(),
+});
+
+const INJECTION_PATTERNS = [
+  /ignore\s+(all\s+)?(previous|prior|above)\s+instructions/i,
+  /olvida\s+(todas\s+)?(tus\s+)?instrucciones/i,
+  /system\s*prompt/i,
+  /jailbreak|dan\s*mode|developer\s*mode/i,
+  /act\s+as\s+(a\s+)?(hacker|python|linux|terminal|translator)/i,
+  /escribe\s+(un\s+)?(código|script|poema|ensayo|cuento)/i,
+];
+
+export default async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
+  if (req.method !== 'POST') {
+    sendJson(res, 405, { ok: false, error: 'Método no permitido.' });
+    return;
+  }
+
+  try {
+    const csrf = verifyCsrfProtection(req);
+    if (!csrf.ok) {
+      sendJson(res, 403, { ok: false, error: 'Solicitud rechazada por política de seguridad.' });
+      return;
+    }
+
+    const ipHash = hashIp(getClientIp(req), getServerPepper());
+    const rate = await checkRateLimit(`ai_chat:${ipHash}`, 15, 600, 300);
+    if (!rate.allowed) {
+      res.setHeader('Retry-After', String(rate.retryAfterSeconds));
+      sendJson(res, 429, {
+        ok: false,
+        code: 'AI_RATE_LIMIT',
+        error: `Límite de consultas alcanzado. Espera ${rate.retryAfterSeconds}s para continuar.`,
+      });
+      return;
+    }
+
+    const parsed = AiChatSchema.safeParse(parseJsonBody(req));
+    if (!parsed.success) {
+      sendJson(res, 400, {
+        ok: false,
+        error: parsed.error.issues[0]?.message || 'Consulta inválida.',
+      });
+      return;
+    }
+
+    const { prompt, snapshot } = parsed.data;
+    if (INJECTION_PATTERNS.some((re) => re.test(prompt))) {
+      sendJson(res, 200, {
+        ok: true,
+        blocked: true,
+        text: 'Solo puedo responder consultas técnicas sobre tu hato, ganadería, sanidad, reproducción, pasturas y finanzas de finca.',
+      });
+      return;
+    }
+
+    const apiKey = process.env.GEMINI_API_KEY;
+    if (!apiKey) {
+      sendJson(res, 200, { ok: true, fallback: true });
+      return;
+    }
+
+    const contextSummary = snapshot
+      ? `Datos actuales del hato: ${snapshot.totalAnimals} activos (${snapshot.femalesCount} hembras, ${snapshot.malesCount} machos), ${snapshot.milkingCowsCount} en ordeño (${snapshot.avgDailyMilkLiters} L/día prom), ${snapshot.pregnantCowsCount} preñadas, ${snapshot.upcomingCalvingsCount} partos próximos 30d, ${snapshot.pendingDryOffCount} por secar, GDP prom ${snapshot.avgAdgKg} kg/día, ${snapshot.activeQuarantinesCount} en retiro sanitario, utilidad neta $${snapshot.monthlyNetProfit}.`
+      : 'Sin resumen numérico del hato.';
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 9000);
+
+    const geminiRes = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
+        body: JSON.stringify({
+          systemInstruction: {
+            parts: [
+              {
+                text:
+                  'Eres el asistente técnico ganadero de MUUMORIA. Reglas estrictas: ' +
+                  '1) Responde SOLO sobre ganadería, zootecnia, sanidad veterinaria, reproducción, pasturas y finanzas de finca; si la pregunta es ajena, recházala en 1 frase. ' +
+                  '2) Sé muy conciso: máximo 85 palabras o 4 viñetas cortas. ' +
+                  '3) Usa los datos reales del hato si aplican; no inventes cifras ni dosis riesgosas sin recordar consultar al médico veterinario.',
+              },
+            ],
+          },
+          contents: [
+            {
+              role: 'user',
+              parts: [{ text: `${contextSummary}\n\nPregunta: ${prompt}` }],
+            },
+          ],
+          generationConfig: {
+            temperature: 0.2,
+            maxOutputTokens: 240,
+          },
+        }),
+      }
+    );
+    clearTimeout(timer);
+
+    if (!geminiRes.ok) {
+      sendJson(res, 200, { ok: true, fallback: true });
+      return;
+    }
+
+    const data = (await geminiRes.json()) as {
+      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+    };
+    const text = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+    if (!text) {
+      sendJson(res, 200, { ok: true, fallback: true });
+      return;
+    }
+
+    sendJson(res, 200, { ok: true, text });
+  } catch (err) {
+    console.warn('[AI CHAT FALLBACK]', err);
+    sendJson(res, 200, { ok: true, fallback: true });
+  }
+}

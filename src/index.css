@@ -7,15 +7,21 @@
 @layer base {
   body {
     @apply antialiased font-sans;
-    background-color: var(--mm-neutral);
+    background-color: var(--mm-bg);
     color: var(--mm-text);
     font-family: var(--mm-font-body);
+    font-size: 14px;
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
     -webkit-tap-highlight-color: transparent;
   }
 
-  h1, h2, h3, h4 {
-    font-family: var(--mm-font-heading);
+  h1, h2 {
+    font-family: var(--mm-font-display);
+    letter-spacing: -0.02em;
+  }
+
+  h3, h4 {
+    font-family: var(--mm-font-body);
   }
 
   button:focus-visible,
@@ -24,8 +30,23 @@
   select:focus-visible,
   textarea:focus-visible {
     @apply outline-none ring-2 ring-offset-1;
-    --tw-ring-color: rgba(24, 57, 43, 0.35);
+    --tw-ring-color: rgba(200, 96, 47, 0.45);
   }
+}
+
+.agro-section-label {
+  font-size: 11px;
+  line-height: 1.2;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.agro-card {
+  background-color: var(--mm-surface);
+  border: 1px solid var(--mm-border);
+  border-radius: var(--mm-radius-card);
+  box-shadow: var(--mm-shadow-card);
 }
 
 .tabular-nums {

@@ -52,7 +52,7 @@ export const USER_ROLES: Record<UserRole, UserRoleInfo> = {
     title: 'Mayordomo / Operario de Finca',
     shortLabel: 'Mayordomo',
     badgeColor: 'bg-amber-100 text-amber-800 border-amber-300',
-    description: 'Entrada rápida de datos en potrero, lectura de chips/aretes, registro de pesaje y ordeño diario.',
+    description: 'Entrada rápida de datos en potrero, lectura de chips/chapetas, registro de pesaje y ordeño diario.',
     primaryFocus: 'Operación Diaria y Campo'
   }
 };

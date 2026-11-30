@@ -83,41 +83,40 @@ export const MilkRecordsView: React.FC<MilkRecordsViewProps> = ({
   };
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-white p-5 rounded-2xl border border-gray-200 shadow-xs">
+    <div className="space-y-5">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <h1 className="text-xl font-bold text-gray-900 tracking-tight flex items-center space-x-2">
-            <span>Producción y Control Lechero</span>
-            <span className="text-xs font-semibold bg-blue-100 text-blue-800 px-2.5 py-0.5 rounded-full">
-              {totalLiters.toFixed(0)} L Totales Registrados
-            </span>
+          <h1 className="font-display text-2xl sm:text-[30px] font-bold text-[#173B33] tracking-tight leading-tight">
+            Producción de leche
           </h1>
-          <p className="text-xs text-gray-500 mt-1">
-            Registro por turnos (AM/PM), curvas de lactancia y reserva de leche para consumo del ternero
+          <p className="text-[13px] sm:text-sm text-[#6B7A74] mt-1 font-medium">
+            {totalLiters.toFixed(0)} L totales registrados · Turnos AM/PM, curvas de lactancia y reserva para terneros
           </p>
         </div>
 
         <button
           onClick={() => setShowAddModal(true)}
-          className="inline-flex items-center px-4 py-2 text-xs font-bold rounded-xl bg-ranch-600 hover:bg-ranch-700 text-white transition-colors shadow-xs"
+          className="inline-flex items-center justify-center h-10 px-4 text-[13px] font-semibold rounded-[12px] bg-[#C8602F] hover:bg-[#B15226] text-[#FFFDF9] transition-colors shadow-2xs shrink-0"
         >
-          <Plus className="w-4 h-4 mr-1.5" />
-          Registrar Ordeño
+          <Plus className="w-4 h-4 mr-1.5" strokeWidth={2} />
+          Registrar ordeño
         </button>
       </div>
 
       {/* Chart */}
-      <div className="bg-white p-5 rounded-2xl border border-gray-200 shadow-xs">
-        <h2 className="text-sm font-bold text-gray-900 mb-4 flex items-center justify-between">
-          <span>Curva de Producción Diaria (Últimas 2 Semanas)</span>
-          <span className="text-xs text-blue-600 font-bold">Promedio: {avgPerShift} L/ordeño</span>
+      <div className="bg-[#FFFDF9] p-5 rounded-[18px] border border-[#E8E0D0] shadow-[0_2px_8px_rgba(0,0,0,0.05)]">
+        <h2 className="text-sm font-bold text-[#173B33] mb-4 flex items-center justify-between">
+          <span>Curva de producción diaria (últimas 2 semanas)</span>
+          <span className="text-xs text-[#2F5D3A] font-semibold bg-[#DDEBC8] px-2.5 py-1 rounded-[10px]">
+            Promedio: {avgPerShift} L/ordeño
+          </span>
         </h2>
         <div className="h-60 w-full">
           <ResponsiveContainer width="100%" height="100%">
             <AreaChart data={chartData} margin={{ top: 10, right: 30, left: 0, bottom: 0 }}>
               <defs>
                 <linearGradient id="milkColor" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#3b82f6" stopOpacity={0.4}/>
+                  <stop offset="5%" stopColor="#0F3D36" stopOpacity={0.35}/>
                   <stop offset="95%" stopColor="#3b82f6" stopOpacity={0.0}/>
                 </linearGradient>
               </defs>
@@ -135,30 +134,30 @@ export const MilkRecordsView: React.FC<MilkRecordsViewProps> = ({
       </div>
 
       {/* Table */}
-      <div className="bg-white rounded-2xl border border-gray-200 shadow-xs overflow-hidden">
-        <div className="p-4 border-b border-gray-100 bg-gray-50 flex items-center justify-between">
-          <h2 className="text-sm font-bold text-gray-900">Historial Reciente de Ordeños</h2>
-          <span className="text-xs text-gray-500 font-medium">{milkings.length} pesajes de leche</span>
+      <div className="bg-[#FFFDF9] rounded-[18px] border border-[#E8E0D0] shadow-[0_2px_8px_rgba(0,0,0,0.05)] overflow-hidden">
+        <div className="px-5 py-3.5 border-b border-[#E8E0D0] flex items-center justify-between">
+          <h2 className="text-sm font-bold text-[#173B33]">Historial reciente de ordeños</h2>
+          <span className="text-xs text-[#6B7A74] font-medium">{milkings.length} registros de leche</span>
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="bg-gray-50/80 border-b border-gray-200 font-semibold text-gray-500 uppercase">
+          <table className="w-full text-left text-[13px]">
+            <thead className="bg-[#F1EADB] border-b border-[#E8E0D0] text-[11px] font-semibold text-[#6B7A74] uppercase tracking-[0.07em]">
               <tr>
-                <th className="py-2.5 px-4">Fecha</th>
-                <th className="py-2.5 px-4">Animal</th>
-                <th className="py-2.5 px-4">Turno</th>
-                <th className="py-2.5 px-4 text-right">Litros</th>
-                <th className="py-2.5 px-4 text-right">Grasa %</th>
-                <th className="py-2.5 px-4 text-right">Consumo Ternero</th>
-                <th className="py-2.5 px-4">Operador</th>
+                <th className="py-3 px-5">Fecha</th>
+                <th className="py-3 px-4">Animal</th>
+                <th className="py-3 px-4">Turno</th>
+                <th className="py-3 px-4 text-right">Litros</th>
+                <th className="py-3 px-4 text-right">Grasa %</th>
+                <th className="py-3 px-4 text-right">Consumo ternero</th>
+                <th className="py-3 px-5">Operador</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-gray-100">
+            <tbody className="divide-y divide-[#E8E0D0]/70">
               {sortedMilkings.slice(0, 15).map(m => {
                 const a = animalMap.get(m.animalId);
                 return (
-                  <tr key={m.id} className="hover:bg-gray-50">
+                  <tr key={m.id} className="hover:bg-[#F7F2E7] transition-colors">
                     <td className="py-2.5 px-4 font-medium text-gray-700 whitespace-nowrap tabular-nums">{m.date}</td>
                     <td className="py-2.5 px-4 font-bold text-gray-900 whitespace-nowrap">
                       <span className="font-mono">{a?.earTagCode}</span>{' '}

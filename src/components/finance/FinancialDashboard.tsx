@@ -83,27 +83,24 @@ export const FinancialDashboard: React.FC<FinancialDashboardProps> = ({
   };
 
   return (
-    <div className="space-y-6">
-      {/* Top Banner */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-white p-5 rounded-2xl border border-gray-200 shadow-xs">
+    <div className="space-y-5">
+      {/* Top Header */}
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <h1 className="text-xl font-bold text-gray-900 tracking-tight flex items-center space-x-2">
-            <span>Rentabilidad Real de la Finca</span>
-            <span className="text-xs font-semibold bg-emerald-100 text-emerald-800 px-2.5 py-0.5 rounded-full">
-              Economía Unitaria Ganadera
-            </span>
+          <h1 className="font-display text-2xl sm:text-[30px] font-bold text-[#173B33] tracking-tight leading-tight">
+            Finanzas y rentabilidad
           </h1>
-          <p className="text-xs text-gray-500 mt-1">
-            Cálculo automatizado del costo real por litro de leche, costo por kilo de carne y punto de equilibrio
+          <p className="text-[13px] sm:text-sm text-[#6B7A74] mt-1 font-medium">
+            Economía unitaria · Costo real por litro de leche, costo por kilo de carne y punto de equilibrio
           </p>
         </div>
 
         <button
           onClick={() => setShowAddModal(true)}
-          className="inline-flex items-center justify-center px-4 py-2 text-xs font-bold rounded-xl bg-ranch-600 hover:bg-ranch-700 text-white transition-colors shadow-xs whitespace-nowrap shrink-0"
+          className="inline-flex items-center justify-center h-10 px-4 text-[13px] font-semibold rounded-[12px] bg-[#C8602F] hover:bg-[#B15226] text-[#FFFDF9] transition-colors shadow-2xs whitespace-nowrap shrink-0"
         >
-          <Plus className="w-4 h-4 mr-1.5" />
-          Registrar Movimiento
+          <Plus className="w-4 h-4 mr-1.5" strokeWidth={2} />
+          Registrar movimiento
         </button>
       </div>
 
@@ -111,13 +108,13 @@ export const FinancialDashboard: React.FC<FinancialDashboardProps> = ({
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         
         {/* Cost per Liter */}
-        <div className="bg-white rounded-2xl border border-gray-200 p-4 shadow-xs">
-          <div className="flex items-center justify-between text-gray-500 mb-1.5">
-            <span className="text-xs font-semibold uppercase tracking-wider">Costo por Litro</span>
-            <Milk className="w-4 h-4 text-blue-600" />
+        <div className="bg-[#FFFDF9] rounded-[18px] border border-[#E8E0D0] p-4 shadow-[0_2px_8px_rgba(0,0,0,0.05)]">
+          <div className="flex items-center justify-between text-[#6B7A74] mb-1.5">
+            <span className="text-[11px] font-semibold uppercase tracking-[0.07em]">Costo por litro</span>
+            <Milk className="w-4 h-4 text-[#486859]" strokeWidth={1.6} />
           </div>
-          <div className="text-2xl font-extrabold text-gray-900 tracking-tight tabular-nums">
-            ${economics.costPerLiterMilk.toFixed(2)} <span className="text-xs font-semibold text-gray-500">USD/L</span>
+          <div className="text-2xl font-bold text-[#173B33] tracking-tight tabular-nums">
+            ${economics.costPerLiterMilk.toFixed(2)} <span className="text-xs font-semibold text-[#6B7A74]">USD/L</span>
           </div>
           <div className="mt-2.5 text-xs flex items-center justify-between text-gray-600 pt-2.5 border-t border-gray-100 tabular-nums">
             <span>Precio venta: $0.58/L</span>
