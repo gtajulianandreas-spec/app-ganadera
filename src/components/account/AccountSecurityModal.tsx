@@ -465,18 +465,39 @@ export const AccountSecurityModal: React.FC<AccountSecurityModalProps> = ({ onCl
 
           {activeTab === 'privacy' && (
             <div className="space-y-5">
-              <div className="p-4 rounded-xl border border-gray-200 bg-gray-50 space-y-2">
+              <div className="p-4 rounded-xl border border-gray-200 bg-gray-50 space-y-2.5">
                 <h3 className="font-bold text-gray-900">Privacidad y Habeas Data (Ley 1581 de 2012)</h3>
                 <p className="text-gray-600">
-                  Versión aceptada: <strong>{latestConsent?.policyVersion || '2026-11-v1'}</strong>
+                  Versión aceptada: <strong>{latestConsent?.policyVersion || '2026-11-v2'}</strong>
                 </p>
-                <button
-                  type="button"
-                  onClick={() => setIsPrivacyOpen(true)}
-                  className="text-ranch-700 font-bold underline"
-                >
-                  Consultar Política de Privacidad completa
-                </button>
+                <div className="flex flex-wrap items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setIsPrivacyOpen(true)}
+                    className="text-ranch-700 font-bold underline"
+                  >
+                    Política de Privacidad y Términos
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isOffline}
+                    onClick={async () => {
+                      const res = await apiFetch('/api/account/profile');
+                      if (!res.ok) return;
+                      const data = await res.json();
+                      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+                      const url = URL.createObjectURL(blob);
+                      const a = document.createElement('a');
+                      a.href = url;
+                      a.download = `muumoria-datos-cuenta-${new Date().toISOString().slice(0, 10)}.json`;
+                      a.click();
+                      URL.revokeObjectURL(url);
+                    }}
+                    className="px-3 py-1.5 rounded-lg border border-gray-300 bg-white hover:bg-gray-100 text-[11px] font-bold text-gray-800 disabled:opacity-50"
+                  >
+                    Exportar mis datos (JSON)
+                  </button>
+                </div>
               </div>
 
               <div className="p-4 rounded-xl border border-rose-200 bg-rose-50/70 space-y-3">

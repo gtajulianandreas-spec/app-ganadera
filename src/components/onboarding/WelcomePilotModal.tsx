@@ -198,6 +198,16 @@ export const WelcomePilotModal: React.FC<WelcomePilotModalProps> = ({
             </button>
           </div>
 
+          <div className="flex items-center justify-center gap-3 text-[11px] text-[#6B7A74] pt-1">
+            <a href="/privacidad" className="hover:text-[#173B33] underline">
+              Política de Privacidad
+            </a>
+            <span>·</span>
+            <a href="/terminos" className="hover:text-[#173B33] underline">
+              Términos de Servicio
+            </a>
+          </div>
+
         </div>
 
       </div>

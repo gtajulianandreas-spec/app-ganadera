@@ -30,6 +30,59 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       return;
     }
 
+    if (req.method === 'GET') {
+      const [userRes, identitiesRes, consentsRes, farmsRes] = await Promise.all([
+        query<{
+          id: string;
+          email: string;
+          email_verified: boolean;
+          full_name: string;
+          role: string;
+          created_at: string;
+          last_login_at: string | null;
+        }>(
+          `SELECT id, email, email_verified, full_name, role, created_at, last_login_at
+           FROM users
+           WHERE id = $1 AND deleted_at IS NULL`,
+          [session.userId]
+        ),
+        query<{ provider: string; email: string; email_verified: boolean; created_at: string }>(
+          `SELECT provider, email, email_verified, created_at
+           FROM user_identities
+           WHERE user_id = $1`,
+          [session.userId]
+        ),
+        query<{
+          policy_version: string;
+          accepted_privacy_policy: boolean;
+          accepted_data_processing: boolean;
+          accepted_marketing: boolean;
+          consented_at: string;
+        }>(
+          `SELECT policy_version, accepted_privacy_policy, accepted_data_processing, accepted_marketing, consented_at
+           FROM privacy_consents
+           WHERE user_id = $1
+           ORDER BY consented_at DESC`,
+          [session.userId]
+        ),
+        query<{ farm_id: string; role: string; created_at: string }>(
+          `SELECT farm_id, role, created_at FROM farm_memberships WHERE user_id = $1`,
+          [session.userId]
+        ),
+      ]);
+
+      await recordSecurityEvent(req, 'account_data_exported', session.userId);
+      sendJson(res, 200, {
+        ok: true,
+        exportedAt: new Date().toISOString(),
+        account: userRes.rows[0] || null,
+        identities: identitiesRes.rows,
+        consents: consentsRes.rows,
+        farmMemberships: farmsRes.rows,
+      });
+      return;
+    }
+
     if (req.method === 'PATCH') {
       const parsed = UpdateProfileSchema.safeParse(parseJsonBody(req));
       if (!parsed.success) {
@@ -128,8 +181,20 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     }
 
     if (req.method === 'DELETE') {
-      const anonymizedEmail = `deleted_${session.userId}@anon.appganadera.local`;
+      const anonymizedEmail = `deleted_${session.userId}@anon.muumoria.local`;
       await withTransaction(async (client) => {
+        await client.query(`SELECT set_config('app.current_user_id', $1, true)`, [session.userId]);
+        await client.query(`DELETE FROM sync_applied_events WHERE user_id = $1`, [session.userId]);
+        await client.query(
+          `DELETE FROM farm_entities fe
+           WHERE fe.owner_user_id = $1
+             AND NOT EXISTS (
+               SELECT 1 FROM farm_memberships fm
+               WHERE fm.farm_id = fe.farm_id AND fm.user_id <> $1
+             )`,
+          [session.userId]
+        );
+        await client.query(`DELETE FROM farm_memberships WHERE user_id = $1`, [session.userId]);
         await client.query(`UPDATE user_sessions SET revoked_at = NOW() WHERE user_id = $1 AND revoked_at IS NULL`, [
           session.userId,
         ]);

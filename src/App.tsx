@@ -59,8 +59,46 @@ const AuthModal = React.lazy(() =>
 const AccountSecurityModal = React.lazy(() =>
   import('./components/account/AccountSecurityModal').then(m => ({ default: m.AccountSecurityModal }))
 );
+const LegalPageView = React.lazy(() =>
+  import('./components/legal/LegalPageView').then(m => ({ default: m.LegalPageView }))
+);
+
+function resolveLegalRoute(pathname: string): 'privacy' | 'terms' | null {
+  const clean = pathname.toLowerCase().replace(/\/+$/, '');
+  if (clean === '/privacidad' || clean === '/privacy') return 'privacy';
+  if (clean === '/terminos' || clean === '/terms') return 'terms';
+  return null;
+}
 
 export const App: React.FC = () => {
+  const [legalRoute, setLegalRoute] = useState<'privacy' | 'terms' | null>(() =>
+    resolveLegalRoute(window.location.pathname)
+  );
+
+  useEffect(() => {
+    const onPopState = () => setLegalRoute(resolveLegalRoute(window.location.pathname));
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  if (legalRoute) {
+    return (
+      <React.Suspense fallback={<div className="min-h-screen bg-[#FAF6EF]" />}>
+        <LegalPageView
+          initialTab={legalRoute}
+          onBackToApp={() => {
+            window.history.pushState({}, '', '/');
+            setLegalRoute(null);
+          }}
+        />
+      </React.Suspense>
+    );
+  }
+
+  return <MainApp />;
+};
+
+const MainApp: React.FC = () => {
   const [currentTab, setCurrentTab] = useState<AppTab>('animals');
   const [isLoading, setIsLoading] = useState(true);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);

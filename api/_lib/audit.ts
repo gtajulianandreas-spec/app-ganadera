@@ -20,6 +20,7 @@ export type SecurityEventType =
   | 'email_changed'
   | 'session_revoked'
   | 'account_deleted'
+  | 'account_data_exported'
   | 'admin_access_denied'
   | 'admin_user_action';
 

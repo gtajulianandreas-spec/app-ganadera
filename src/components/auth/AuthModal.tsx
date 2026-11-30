@@ -62,7 +62,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ initialMode = 'login', onC
   const [acceptedPrivacyPolicy, setAcceptedPrivacyPolicy] = useState(false);
   const [acceptedDataProcessing, setAcceptedDataProcessing] = useState(false);
   const [acceptedMarketing, setAcceptedMarketing] = useState(false);
-  const [isPrivacyOpen, setIsPrivacyOpen] = useState(false);
+  const [legalModalDoc, setLegalModalDoc] = useState<'privacy' | 'terms' | null>(null);
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -495,10 +495,18 @@ export const AuthModal: React.FC<AuthModalProps> = ({ initialMode = 'login', onC
                     He leído y acepto la{' '}
                     <button
                       type="button"
-                      onClick={() => setIsPrivacyOpen(true)}
+                      onClick={() => setLegalModalDoc('privacy')}
                       className="font-bold text-ranch-700 underline"
                     >
                       Política de Privacidad
+                    </button>{' '}
+                    y los{' '}
+                    <button
+                      type="button"
+                      onClick={() => setLegalModalDoc('terms')}
+                      className="font-bold text-ranch-700 underline"
+                    >
+                      Términos de Servicio
                     </button>
                     . <span className="text-rose-600">*</span>
                   </span>
@@ -662,7 +670,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({ initialMode = 'login', onC
         </div>
       </div>
 
-      {isPrivacyOpen && <PrivacyPolicyModal onClose={() => setIsPrivacyOpen(false)} />}
+      {legalModalDoc && (
+        <PrivacyPolicyModal initialDoc={legalModalDoc} onClose={() => setLegalModalDoc(null)} />
+      )}
     </div>
   );
 };

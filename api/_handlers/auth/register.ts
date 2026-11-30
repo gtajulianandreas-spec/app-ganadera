@@ -132,11 +132,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
 
     let autoVerified = false;
     if (!emailResult.sent) {
-      // If transactional email delivery is unavailable, activate account immediately so user is never locked out.
+      // If transactional email delivery is unavailable, activate account immediately and invalidate unused token.
       await withTransaction(async (client) => {
         await client.query(`UPDATE users SET email_verified = TRUE, updated_at = NOW() WHERE id = $1`, [userId]);
         await client.query(
           `UPDATE user_identities SET email_verified = TRUE WHERE user_id = $1 AND provider = 'password'`,
+          [userId]
+        );
+        await client.query(
+          `UPDATE auth_tokens SET used_at = NOW() WHERE user_id = $1 AND type = 'email_verification' AND used_at IS NULL`,
           [userId]
         );
       });

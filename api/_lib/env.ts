@@ -53,5 +53,5 @@ export function getResendConfig(): { apiKey: string | undefined; from: string } 
 }
 
 export function getPrivacyPolicyVersion(): string {
-  return process.env.PRIVACY_POLICY_VERSION || '2026-11-v1';
+  return process.env.PRIVACY_POLICY_VERSION || '2026-11-v2';
 }
