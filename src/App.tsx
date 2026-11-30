@@ -41,6 +41,7 @@ import { FarmProvider, type FarmContextValue } from './context/FarmContext';
 import { useOptionalAuth } from './context/AuthContext';
 import { DeviceSimulatorFrame } from './components/testing/DeviceSimulatorFrame';
 import { AiAssistantBar } from './components/ui';
+import { Cloud, LogIn, X } from 'lucide-react';
 
 // Lazy loaded heavy modules for rapid initial FCP/LCP
 const BulkManagerModal = React.lazy(() =>
@@ -67,6 +68,13 @@ export const App: React.FC = () => {
   const [aiInitialPrompt, setAiInitialPrompt] = useState<string | undefined>(undefined);
   const [farmToEdit, setFarmToEdit] = useState<Farm | null>(null);
   const [isOnboardingFarmStep, setIsOnboardingFarmStep] = useState(false);
+  const [isAuthBannerDismissed, setIsAuthBannerDismissed] = useState<boolean>(() => {
+    try {
+      return sessionStorage.getItem('mm_auth_banner_dismissed') === '1';
+    } catch {
+      return false;
+    }
+  });
 
   // User Profile / Role (Zootecnista, Inversionista, Admin, etc.)
   const [currentRole, setCurrentRole] = useState<UserRole>('admin');
@@ -371,6 +379,50 @@ export const App: React.FC = () => {
           />
 
           <main className="flex-1 max-w-[1280px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-6 space-y-5 min-w-0">
+
+          {/* Friendly Cloud Backup Prompt for Unauthenticated Users */}
+          {!authState?.isAuthenticated && !isAuthBannerDismissed && (
+            <div className="bg-[#FFFDF9] border border-[#E8E0D0] rounded-[16px] px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-[0_2px_8px_rgba(0,0,0,0.03)]">
+              <div className="flex items-center space-x-3 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-[#F9E6DD] text-[#C8602F] flex items-center justify-center shrink-0">
+                  <Cloud className="w-4 h-4" strokeWidth={1.8} />
+                </div>
+                <div className="min-w-0 text-xs">
+                  <p className="font-semibold text-[#173B33]">
+                    Protege tu hato en la nube
+                  </p>
+                  <p className="text-[#6B7A74] truncate sm:whitespace-normal">
+                    Tus cambios están guardados solo en este dispositivo. Inicia sesión gratis para respaldarlos y acceder desde cualquier lugar.
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setIsAuthModalOpen(true)}
+                  className="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-[10px] bg-[#C8602F] hover:bg-[#B15226] text-[#FFFDF9] text-xs font-semibold transition-colors"
+                >
+                  <LogIn className="w-3.5 h-3.5" />
+                  <span>Iniciar sesión</span>
+                </button>
+                <button
+                  type="button"
+                  aria-label="Cerrar aviso"
+                  onClick={() => {
+                    setIsAuthBannerDismissed(true);
+                    try {
+                      sessionStorage.setItem('mm_auth_banner_dismissed', '1');
+                    } catch {
+                      // ignore
+                    }
+                  }}
+                  className="p-1.5 rounded-lg text-[#6B7A74] hover:text-[#173B33] hover:bg-[#FAF6EF]"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          )}
           
           {/* Role Tailored Interactive Banner (Zootecnista, Inversionista, Veterinario, Mayordomo) */}
           <RoleDashboardBanner
@@ -675,9 +727,11 @@ export const App: React.FC = () => {
       {/* Pilot Welcome Onboarding (Roadmap Fase 2) */}
       {isWelcomeOpen && (
         <WelcomePilotModal
+          isAuthenticated={authState?.isAuthenticated}
           onClose={() => setIsWelcomeOpen(false)}
           onStartDemo={handleStartDemo}
           onStartClean={handleStartClean}
+          onOpenAuth={() => setIsAuthModalOpen(true)}
         />
       )}
 

@@ -8,20 +8,26 @@ import {
   Play, 
   Layers, 
   X,
-  Download
+  Download,
+  Cloud,
+  LogIn
 } from 'lucide-react';
 import { pwaManager } from '../../pwa';
 
 interface WelcomePilotModalProps {
+  isAuthenticated?: boolean;
   onClose: () => void;
   onStartDemo: () => void;
   onStartClean: () => void;
+  onOpenAuth?: () => void;
 }
 
 export const WelcomePilotModal: React.FC<WelcomePilotModalProps> = ({
+  isAuthenticated = false,
   onClose,
   onStartDemo,
-  onStartClean
+  onStartClean,
+  onOpenAuth
 }) => {
   const [dontShowAgain, setDontShowAgain] = useState(true);
 
@@ -93,6 +99,36 @@ export const WelcomePilotModal: React.FC<WelcomePilotModalProps> = ({
                 </p>
               </div>
             </div>
+
+            {!isAuthenticated && onOpenAuth && (
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 bg-[#FDF1D6]/70 border border-[#E8D2A6] p-3 rounded-2xl">
+                <div className="flex items-start space-x-2.5">
+                  <Cloud className="w-5 h-5 text-[#C8602F] shrink-0 mt-0.5" />
+                  <div>
+                    <span className="font-bold text-[#173B33] block text-xs">
+                      Protege tus datos en la nube (Recomendado)
+                    </span>
+                    <p className="text-[11px] text-[#6B7A74] mt-0.5">
+                      Inicia sesión o crea tu cuenta gratis para respaldar tu hato y no perder tus cambios si cambias de dispositivo.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (dontShowAgain) {
+                      localStorage.setItem('has_seen_pilot_welcome', 'true');
+                    }
+                    onClose();
+                    onOpenAuth();
+                  }}
+                  className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-[10px] bg-[#C8602F] hover:bg-[#B15226] text-[#FFFDF9] text-[11px] font-semibold shrink-0 transition-colors"
+                >
+                  <LogIn className="w-3.5 h-3.5" />
+                  <span>Iniciar sesión</span>
+                </button>
+              </div>
+            )}
           </div>
 
           {/* Decision: How to start */}

@@ -119,35 +119,45 @@ export const WeightRecordsView: React.FC<WeightRecordsViewProps> = ({
                 <th className="py-3 px-5">Fuente / Báscula</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-gray-100">
-              {weights.map(w => {
+            <tbody className="divide-y divide-[#E8E0D0]/70">
+              {[...weights]
+                .sort((a, b) => b.date.localeCompare(a.date) || (b.createdAt || 0) - (a.createdAt || 0))
+                .map(w => {
                 const a = animalMap.get(w.animalId);
+                const isBluetooth = w.source === 'bluetooth_scale';
                 return (
-                  <tr key={w.id} className="hover:bg-gray-50">
-                    <td className="py-2.5 px-4 font-medium text-gray-700">{w.date}</td>
-                    <td className="py-2.5 px-4 font-bold text-gray-900">
-                      {a?.earTagCode} <span className="font-normal text-gray-500 text-[11px]">({a?.name || 'Animal'})</span>
+                  <tr key={w.id} className="hover:bg-[#F7F2E7] transition-colors">
+                    <td className="py-3 px-5 font-medium text-[#173B33] tabular-nums">{w.date}</td>
+                    <td className="py-3 px-4 font-bold text-[#173B33]">
+                      {a?.earTagCode} <span className="font-normal text-[#6B7A74] text-xs">({a?.name || 'Animal'})</span>
                     </td>
-                    <td className="py-2.5 px-4 text-right font-extrabold text-gray-900 text-sm">
+                    <td className="py-3 px-4 text-right font-bold text-[#173B33] text-sm tabular-nums">
                       {w.weightKg} kg
                     </td>
-                    <td className="py-2.5 px-4 text-right">
+                    <td className="py-3 px-4 text-right">
                       {w.averageDailyGainKg !== undefined ? (
-                        <span className={`inline-flex items-center font-bold px-2 py-0.5 rounded text-xs ${
-                          w.averageDailyGainKg >= 1.0 ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
+                        <span className={`inline-flex items-center font-semibold px-2.5 py-0.5 rounded-[8px] text-xs tabular-nums ${
+                          w.averageDailyGainKg >= 1.0 ? 'bg-[#DDEBC8] text-[#2F5D3A]' : 'bg-[#FDF1D6] text-[#7A5210]'
                         }`}>
                           <TrendingUp className="w-3 h-3 mr-1" />
                           +{w.averageDailyGainKg} kg/día
                         </span>
                       ) : (
-                        <span className="text-gray-400">Primer pesaje</span>
+                        <span className="text-[#6B7A74] text-xs">Primer pesaje</span>
                       )}
                     </td>
-                    <td className="py-2.5 px-4 text-gray-500">
-                      <span className="inline-flex items-center text-xs">
-                        <Bluetooth className="w-3.5 h-3.5 mr-1 text-blue-500" />
-                        Báscula Bluetooth
-                      </span>
+                    <td className="py-3 px-5">
+                      {isBluetooth ? (
+                        <span className="inline-flex items-center text-xs font-medium text-[#173B33] bg-[#FAF6EF] border border-[#E8E0D0] px-2.5 py-1 rounded-[8px]">
+                          <Bluetooth className="w-3.5 h-3.5 mr-1.5 text-blue-600" />
+                          Báscula Bluetooth
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center text-xs font-medium text-[#2F5D3A] bg-[#EEF4E3] border border-[#C9DDA8] px-2.5 py-1 rounded-[8px]">
+                          <Scale className="w-3.5 h-3.5 mr-1.5 text-[#2F5D3A]" />
+                          Registro manual
+                        </span>
+                      )}
                     </td>
                   </tr>
                 );

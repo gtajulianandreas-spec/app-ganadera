@@ -54,7 +54,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
             (SELECT COUNT(*) FROM users WHERE deleted_at IS NULL AND email_verified = TRUE)::text AS verified_users,
             (SELECT COUNT(DISTINCT user_id) FROM user_identities WHERE provider = 'google')::text AS google_users,
             (SELECT COUNT(*) FROM users WHERE deleted_at IS NULL AND created_at >= NOW() - interval '24 hours')::text AS recent_signups_24h,
-            (SELECT COUNT(*) FROM sessions WHERE revoked_at IS NULL AND expires_at > NOW())::text AS active_sessions,
+            (SELECT COUNT(*) FROM user_sessions WHERE revoked_at IS NULL AND expires_at > NOW())::text AS active_sessions,
             (SELECT COUNT(DISTINCT farm_id) FROM farm_memberships)::text AS total_farms,
             (SELECT COUNT(*) FROM farm_entities WHERE deleted_at IS NULL)::text AS total_entities
         `),
@@ -80,7 +80,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
             ARRAY_REMOVE(ARRAY_AGG(DISTINCT ui.provider), NULL) AS providers,
             (
               SELECT COUNT(*)::text
-              FROM sessions s
+              FROM user_sessions s
               WHERE s.user_id = u.id AND s.revoked_at IS NULL AND s.expires_at > NOW()
             ) AS active_sessions
           FROM users u
@@ -160,10 +160,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       }
 
       if (operation === 'revoke_sessions') {
-        await query(`UPDATE sessions SET revoked_at = NOW() WHERE user_id = $1 AND revoked_at IS NULL`, [userId]);
+        await query(`UPDATE user_sessions SET revoked_at = NOW() WHERE user_id = $1 AND revoked_at IS NULL`, [userId]);
       } else if (operation === 'suspend') {
-        await query(`UPDATE users SET status = 'suspended', updated_at = NOW() WHERE id = $1`, [userId]);
-        await query(`UPDATE sessions SET revoked_at = NOW() WHERE user_id = $1 AND revoked_at IS NULL`, [userId]);
+        await query(`UPDATE users SET status = 'locked', updated_at = NOW() WHERE id = $1`, [userId]);
+        await query(`UPDATE user_sessions SET revoked_at = NOW() WHERE user_id = $1 AND revoked_at IS NULL`, [userId]);
       } else if (operation === 'activate') {
         await query(`UPDATE users SET status = 'active', failed_login_attempts = 0, locked_until = NULL, updated_at = NOW() WHERE id = $1`, [userId]);
       } else if (operation === 'verify_email') {
