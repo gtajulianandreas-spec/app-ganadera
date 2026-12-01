@@ -49,8 +49,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
 
     if (action === 'catalog' && req.method === 'GET') {
       const catalog = await getBillingCatalog();
+      const rawCountry = req.headers['x-vercel-ip-country'] || req.headers['cf-ipcountry'];
+      const countryCode =
+        typeof rawCountry === 'string' && rawCountry.trim().length === 2
+          ? rawCountry.trim().toUpperCase()
+          : null;
+      const recommendedCurrency = countryCode === 'CO' ? 'COP' : countryCode ? 'USD' : null;
       sendJson(res, 200, {
         ok: true,
+        countryCode,
+        recommendedCurrency,
         gateway: {
           primaryWebProvider: 'wompi',
           supportedCurrencies: ['COP', 'USD'],

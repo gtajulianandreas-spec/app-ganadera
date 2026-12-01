@@ -27,6 +27,8 @@ export interface BillingConfigDTO {
 
 export interface BillingCatalogResponse {
   ok: boolean;
+  countryCode?: string | null;
+  recommendedCurrency?: CurrencyCode | null;
   gateway?: {
     primaryWebProvider: string;
     supportedCurrencies: CurrencyCode[];
@@ -94,8 +96,8 @@ export const FALLBACK_CATALOG: BillingCatalogResponse = {
       billingCycle: 'monthly',
       name: 'Plan Mensual Ganadero',
       description: 'Control completo de tu hato en la nube y offline, ideal para iniciar sin compromisos largos.',
-      priceCop: 19900,
-      priceUsdCents: 599,
+      priceCop: 15000,
+      priceUsdCents: 350,
       aiMonthlyLimit: 60,
       maxFarms: 3,
       maxInvitedMembers: 5,
@@ -115,9 +117,9 @@ export const FALLBACK_CATALOG: BillingCatalogResponse = {
       planId: 'pro_annual',
       billingCycle: 'annual',
       name: 'Plan Anual Hacienda',
-      description: 'Ahorra ~30% frente al pago mensual con mayor capacidad para tu equipo técnico.',
-      priceCop: 169000,
-      priceUsdCents: 4999,
+      description: 'Ahorra ~29% frente al pago mensual con mayor capacidad para tu equipo técnico.',
+      priceCop: 129000,
+      priceUsdCents: 3000,
       aiMonthlyLimit: 90,
       maxFarms: 10,
       maxInvitedMembers: 15,
@@ -138,8 +140,8 @@ export const FALLBACK_CATALOG: BillingCatalogResponse = {
       billingCycle: 'lifetime',
       name: 'Plan Fundador Lifetime',
       description: 'Pago único para asegurar acceso permanente a las funciones actuales de MUUMORIA.',
-      priceCop: 449000,
-      priceUsdCents: 12999,
+      priceCop: 389000,
+      priceUsdCents: 9000,
       aiMonthlyLimit: 60,
       maxFarms: 10,
       maxInvitedMembers: 20,
@@ -165,6 +167,18 @@ export function isNativeMobileShell(): boolean {
   if (typeof window === 'undefined') return false;
   const cap = (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor;
   return Boolean(cap?.isNativePlatform?.());
+}
+
+export function detectLocalDefaultCurrency(): CurrencyCode {
+  try {
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+    if (tz.toLowerCase() === 'america/bogota') return 'COP';
+    const lang = typeof navigator !== 'undefined' ? navigator.language.toLowerCase() : '';
+    if (lang.includes('-co')) return 'COP';
+  } catch {
+    // ignore Intl/navigator issues
+  }
+  return 'USD';
 }
 
 export function formatPlanPrice(plan: BillingPlanDTO, currency: CurrencyCode): string {

@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { useOptionalAuth } from './AuthContext';
 import {
+  detectLocalDefaultCurrency,
   evaluateLicenseState,
   FALLBACK_CATALOG,
   saveSignedEntitlementSnapshot,
@@ -35,7 +36,7 @@ interface EntitlementContextValue {
 }
 
 const EntitlementContext = createContext<EntitlementContextValue | null>(null);
-const CURRENCY_STORAGE_KEY = 'mm_preferred_currency';
+const CURRENCY_STORAGE_KEY = 'mm_preferred_currency_manual';
 
 export const EntitlementProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const auth = useOptionalAuth();
@@ -44,21 +45,29 @@ export const EntitlementProvider: React.FC<{ children: React.ReactNode }> = ({ c
 
   const [catalog, setCatalog] = useState<BillingCatalogResponse>(FALLBACK_CATALOG);
   const [liveEntitlement, setLiveEntitlement] = useState<EffectiveEntitlementDTO | null>(null);
+  const [hasManualCurrency, setHasManualCurrency] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem(CURRENCY_STORAGE_KEY);
+      return saved === 'COP' || saved === 'USD';
+    } catch {
+      return false;
+    }
+  });
   const [preferredCurrency, setPreferredCurrencyState] = useState<CurrencyCode>(() => {
     try {
       const saved = localStorage.getItem(CURRENCY_STORAGE_KEY);
       if (saved === 'COP' || saved === 'USD') return saved;
-      const lang = typeof navigator !== 'undefined' ? navigator.language.toLowerCase() : '';
-      return lang.includes('co') || lang.startsWith('es') ? 'COP' : 'USD';
     } catch {
-      return 'COP';
+      // ignore storage errors
     }
+    return detectLocalDefaultCurrency();
   });
 
   const [isPricingOpen, setIsPricingOpen] = useState(false);
   const [isReminderOpen, setIsReminderOpen] = useState(false);
 
   const setPreferredCurrency = useCallback((c: CurrencyCode) => {
+    setHasManualCurrency(true);
     setPreferredCurrencyState(c);
     try {
       localStorage.setItem(CURRENCY_STORAGE_KEY, c);
@@ -85,6 +94,9 @@ export const EntitlementProvider: React.FC<{ children: React.ReactNode }> = ({ c
           const catData = (await catRes.json()) as BillingCatalogResponse;
           if (catData.ok && Array.isArray(catData.plans)) {
             setCatalog(catData);
+            if (!hasManualCurrency && catData.recommendedCurrency) {
+              setPreferredCurrencyState(catData.recommendedCurrency);
+            }
           }
         }
       } catch {
@@ -110,7 +122,7 @@ export const EntitlementProvider: React.FC<{ children: React.ReactNode }> = ({ c
         }
       }
     },
-    [isOffline, userId, auth, applyServerEntitlement]
+    [isOffline, userId, auth, applyServerEntitlement, hasManualCurrency]
   );
 
   useEffect(() => {

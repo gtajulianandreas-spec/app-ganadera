@@ -207,7 +207,9 @@ export const PricingPlansModal: React.FC<PricingPlansModalProps> = ({
                 <>
                   <CreditCard className="w-4 h-4 text-[#173B33]" />
                   <span>
-                    Pasarela Web Colombia & Global: <strong>Wompi</strong> (PSE, Nequi, Bancolombia y tarjetas)
+                    {preferredCurrency === 'COP'
+                      ? 'Ubicación Colombia (COP) · Pasarela Wompi (PSE, Nequi, Bancolombia y tarjetas)'
+                      : 'Tarifa Internacional (USD) · Tarjetas globales vía Wompi'}
                   </span>
                 </>
               )}
