@@ -1,25 +1,25 @@
 # Core Domain Type Definitions
 
 ## Overview
-Provides canonical TypeScript interfaces, type aliases, and constants that model the entire livestock management domain, database entities, synchronization protocol, and role permissions.
+Provides canonical TypeScript interfaces, type aliases, and role metadata constants that model the livestock management domain, database entities, synchronization protocol, AI advisory payloads, and role permissions.
 
 ## Interface
-- `Animal`, `Farm`, `Lot`, `Pasture`, `StageTransitionConfig`: Core entity models for herds, paddocks, and property bounds (`src/types/animal.ts`).
-- `Species`, `Gender`, `LifeStage`, `AnimalPurpose`, `AnimalStatus`: Domain enumeration unions for livestock biological classification (`src/types/animal.ts`).
-- `MilkingRecord`, `WeightRecord`, `HealthRecord`: Production and veterinary treatment records (`src/types/production.ts`).
-- `ReproductionEvent`, `ReproductionEventType`, `InseminationMethod`: Breeding, pregnancy, and dry-off tracking models (`src/types/reproduction.ts`).
-- `FinancialRecord`, `FinancialSummary`, `FinancialCategory`: Economic income and operational expense schemas (`src/types/finance.ts`).
-- `SyncStatus`, `SyncOutboxAction`: Local-first outbox queues and peer synchronization structures (`src/types/sync.ts`).
-- `UserRole`, `UserRoleInfo`, `USER_ROLES`: Role-based access and persona configurations (`src/types/userRole.ts`).
-- `AiMessage`, `AiChatSession`: Structure for cattle advisory agent interactions (`src/types/ai.ts`).
+- `Animal`, `Farm`, `Lot`, `Pasture`, `StageTransitionConfig`, `GpsLocation`, `BreedComposition`: Core entity models for herds, paddocks, and property bounds (`[animal.ts:Animal]`, `[animal.ts:Farm]`, `[animal.ts:Lot]`, `[animal.ts:Pasture]`, `[animal.ts:StageTransitionConfig]`, `[animal.ts:GpsLocation]`, `[animal.ts:BreedComposition]`).
+- `Species`, `Gender`, `LifeStage`, `AnimalPurpose`, `AnimalStatus`: Domain enumeration unions for livestock biological classification (`[animal.ts:Species]`, `[animal.ts:Gender]`, `[animal.ts:LifeStage]`, `[animal.ts:AnimalPurpose]`, `[animal.ts:AnimalStatus]`).
+- `MilkingRecord`, `WeightRecord`, `HealthRecord`, `DoseUnit`: Production, weighing, and veterinary treatment records (`[production.ts:MilkingRecord]`, `[production.ts:WeightRecord]`, `[production.ts:HealthRecord]`, `[production.ts:DoseUnit]`).
+- `ReproductionEvent`, `ReproductionEventType`, `PregnancyResult`: Breeding, pregnancy, calving, and dry-off tracking models (`[reproduction.ts:ReproductionEvent]`, `[reproduction.ts:ReproductionEventType]`, `[reproduction.ts:PregnancyResult]`).
+- `FinancialRecord`, `UnitEconomicsSummary`, `TransactionCategory`: Economic income, operational expense, and unit-economics summary schemas (`[finance.ts:FinancialRecord]`, `[finance.ts:UnitEconomicsSummary]`, `[finance.ts:TransactionCategory]`).
+- `SyncStatus`, `SyncOutboxAction`, `SyncPeer`, `BackupMetadata`: Local-first outbox queues, peer sync, and backup metadata structures (`[sync.ts:SyncStatus]`, `[sync.ts:SyncOutboxAction]`, `[sync.ts:SyncPeer]`, `[sync.ts:BackupMetadata]`).
+- `UserRole`, `UserRoleInfo`, `USER_ROLES`: Role-based access and persona configurations (`[userRole.ts:UserRole]`, `[userRole.ts:UserRoleInfo]`, `[userRole.ts:USER_ROLES]`).
+- `AiMode`, `AiMessage`, `HerdAnalysisSnapshot`: Structures for cattle advisory agent interactions and herd snapshots (`[ai.ts:AiMode]`, `[ai.ts:AiMessage]`, `[ai.ts:HerdAnalysisSnapshot]`).
 
 ## Invariants
-- Animal identifiers (`Animal.id`) must conform to UUIDv7 format for monotonic chronological sorting.
-- Ear tags (`Animal.earTagCode`) must be non-empty within a specific farm boundary.
-- Biological life stages (`currentStage`) must strictly reflect chronological age and configured `StageTransitionConfig` thresholds.
+- `[animal.ts:Animal]` `id` is documented as UUIDv7 format, `birthDate` as `YYYY-MM-DD`, and `earTagCode` identifies the animal within a farm boundary.
+- `[animal.ts:StageTransitionConfig]` defines chronological age-in-months thresholds (`calfMaxMonths`, `weanedMaxMonths`, `juvenileMaxMonths`) governing `[animal.ts:LifeStage]` transitions.
+- `[userRole.ts:USER_ROLES]` provides complete `Record<UserRole, UserRoleInfo>` metadata for all 5 `[userRole.ts:UserRole]` variants.
 
 ## Side Effects
-- None (pure type declarations and static constant lookup tables).
+- None (pure TypeScript declarations and static `[userRole.ts:USER_ROLES]` lookup table).
 
 ## Verification
-- Run: `npm run build`
+- Run: `npm run check`

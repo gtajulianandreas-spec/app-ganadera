@@ -104,19 +104,28 @@ export class AppGanaderaDatabase extends Dexie {
 let activeDb = new AppGanaderaDatabase('AppGanaderaDB');
 let switchLock: Promise<void> = Promise.resolve();
 
+async function withBrowserLock<T>(name: string, fn: () => Promise<T>): Promise<T> {
+  if (typeof navigator !== 'undefined' && navigator.locks?.request) {
+    return navigator.locks.request(name, fn);
+  }
+  return fn();
+}
+
 /**
  * Switches the active IndexedDB database to a user-scoped namespace
  * (`AppGanaderaDB_<userId>`) to guarantee multi-tenant isolation on shared devices.
  */
 export async function switchDatabaseTenant(userId: string | null): Promise<void> {
-  const run = switchLock.then(async () => {
-    const targetName = userId ? `AppGanaderaDB_${userId}` : 'AppGanaderaDB';
-    if (activeDb.name === targetName) return;
+  const run = switchLock.then(() =>
+    withBrowserLock('muumoria_tenant_lock', async () => {
+      const targetName = userId ? `AppGanaderaDB_${userId}` : 'AppGanaderaDB';
+      if (activeDb.name === targetName) return;
 
-    activeDb.close();
-    activeDb = new AppGanaderaDatabase(targetName);
-    await activeDb.open();
-  });
+      activeDb.close();
+      activeDb = new AppGanaderaDatabase(targetName);
+      await activeDb.open();
+    })
+  );
 
   switchLock = run.catch(() => {});
   return run;

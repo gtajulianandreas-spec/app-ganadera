@@ -9,6 +9,7 @@ export interface AuthUser {
   fullName: string;
   avatarUrl: string | null;
   role: string;
+  isAdmin?: boolean;
 }
 
 export interface AuthIdentityInfo {
@@ -39,6 +40,8 @@ interface AuthContextValue {
   latestConsent: PrivacyConsentSummary | null;
   isAuthenticated: boolean;
   isLoadingAuth: boolean;
+  isTenantReady: boolean;
+  tenantVersion: number;
   isOffline: boolean;
   backendConfigured: boolean;
   urlVerifyToken: string | null;
@@ -90,6 +93,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [identities, setIdentities] = useState<AuthIdentityInfo[]>([]);
   const [latestConsent, setLatestConsent] = useState<PrivacyConsentSummary | null>(null);
   const [isLoadingAuth, setIsLoadingAuth] = useState(true);
+  const [isTenantReady, setIsTenantReady] = useState(false);
+  const [tenantVersion, setTenantVersion] = useState(0);
   const [isOffline, setIsOffline] = useState(
     typeof navigator !== 'undefined' ? !navigator.onLine : false
   );
@@ -118,24 +123,37 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     });
   }, []);
 
-  // Partition local IndexedDB per authenticated user and wire cloud sync
+  // Partition local IndexedDB per authenticated user and own cloud sync lifecycle
   useEffect(() => {
     let cancelled = false;
     const userId = user?.id ?? null;
 
-    syncEngine.configureCloudSync({ userId, apiFetch });
+    setIsTenantReady(false);
+    syncEngine.stopPeriodicSync();
+
     switchDatabaseTenant(userId)
       .then(() => {
-        if (!cancelled && userId && navigator.onLine) {
-          void syncEngine.triggerSync();
+        if (cancelled) return;
+        syncEngine.configureCloudSync({ userId, apiFetch });
+        setTenantVersion((v) => v + 1);
+        setIsTenantReady(true);
+        if (userId) {
+          syncEngine.startPeriodicSync();
+          if (navigator.onLine) {
+            void syncEngine.triggerSync();
+          }
         }
       })
       .catch((err) => {
         console.error('[DB TENANT SWITCH ERROR]', err);
+        if (!cancelled) {
+          setIsTenantReady(true);
+        }
       });
 
     return () => {
       cancelled = true;
+      syncEngine.stopPeriodicSync();
     };
   }, [user?.id, apiFetch]);
 
@@ -322,6 +340,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         latestConsent,
         isAuthenticated: !!user,
         isLoadingAuth,
+        isTenantReady,
+        tenantVersion,
         isOffline,
         backendConfigured,
         urlVerifyToken,

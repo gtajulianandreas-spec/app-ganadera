@@ -1,17 +1,18 @@
 # Role-Based User Persona Banners
 
 ## Overview
-Renders contextual, tailored action banners depending on the active user profile (Admin, Zootechnician, Investor, Veterinarian, Worker).
+Renders contextual, tailored action banners depending on the active user profile (`admin`, `zootechnician`, `investor`, `veterinarian`, `worker`), including a farm selector hero for `admin`.
 
 ## Interface
-- `RoleDashboardBanner`: Contextual header banner presenting specialized role shortcuts, withdrawal counters, and transition reminders (`RoleDashboardBanner.tsx`).
+- `[RoleDashboardBanner.tsx:RoleDashboardBanner]`: Contextual header banner presenting farm switching/editing for `admin` and specialized role shortcuts, withdrawal counters, and transition reminders for other roles.
 
 ## Invariants
-- Admin role renders no extra banner (standard full-access view).
-- Displays actionable badges for active withdrawals (Veterinarian) and stage transition candidates (Zootechnician).
+- `admin` role renders the farm summary hero banner with farm picker and edit/create farm controls rather than a specialized persona alert strip (`[RoleDashboardBanner.tsx:RoleDashboardBanner]`).
+- Displays actionable badges for active withdrawals (`veterinarian`) and stage transition candidates (`zootechnician`) (`[RoleDashboardBanner.tsx:RoleDashboardBanner]`).
 
 ## Side Effects
-- Invokes parent navigation callbacks (`onSelectTab`, `onOpenStageConfig`).
+- Invokes parent navigation and configuration callbacks (`onSelectTab`, `onOpenStageConfig`, `onOpenCreateFarm`, `onEditFarm`) and updates selected farm via `useFarmContext` (`[RoleDashboardBanner.tsx:RoleDashboardBanner]`).
+- Attaches and cleans up a `mousedown` listener on `document` to close the farm picker dropdown (`[RoleDashboardBanner.tsx:RoleDashboardBanner]`).
 
 ## Verification
-- Run: `npm run build`
+Run: `npm run check`

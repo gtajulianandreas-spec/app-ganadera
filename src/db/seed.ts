@@ -1,4 +1,5 @@
 import { db } from './index';
+import { syncEngine } from '../sync/engine';
 import type { Animal, Lot, Pasture, Farm } from '../types/animal';
 import type { ReproductionEvent } from '../types/reproduction';
 import type { MilkingRecord, WeightRecord, HealthRecord } from '../types/production';
@@ -11,7 +12,7 @@ export async function clearAllDatabaseForFreshStart(): Promise<void> {
   await db.transaction('rw', [
     db.farms, db.pastures, db.lots, db.animals,
     db.reproductionEvents, db.milkingRecords, db.weightRecords,
-    db.healthRecords, db.financialRecords, db.settings
+    db.healthRecords, db.financialRecords, db.settings, db.syncOutbox
   ], async () => {
     await db.farms.clear();
     await db.pastures.clear();
@@ -23,7 +24,9 @@ export async function clearAllDatabaseForFreshStart(): Promise<void> {
     await db.healthRecords.clear();
     await db.financialRecords.clear();
     await db.settings.clear();
+    await db.syncOutbox.clear();
   });
+  syncEngine.resetSyncCursor();
 }
 
 /**

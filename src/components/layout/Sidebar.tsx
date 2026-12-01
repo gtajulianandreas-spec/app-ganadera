@@ -85,8 +85,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const isGlobalView = selectedFarmId === 'all';
   const currentFarm = farms.find((f) => f.id === selectedFarmId);
   const authState = useOptionalAuth();
-  const isSuperAdmin =
-    authState?.user?.email?.toLowerCase() === 'julian.carreno.galvis@gmail.com';
+  const isSuperAdmin = Boolean(authState?.user?.isAdmin);
 
   useEffect(() => {
     const unsub = syncEngine.subscribeStatus((status, count) => {

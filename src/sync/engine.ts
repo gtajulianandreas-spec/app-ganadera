@@ -10,6 +10,7 @@ export class SyncEngine {
   private isSyncing: boolean = false;
   private cloudUserId: string | null = null;
   private cloudApiFetch: ((url: string, init?: RequestInit) => Promise<Response>) | null = null;
+  private broadcastChannel: BroadcastChannel | null = null;
 
   public configureCloudSync(options: {
     userId: string | null;
@@ -19,9 +20,29 @@ export class SyncEngine {
     this.cloudApiFetch = options.apiFetch;
   }
 
+  public resetSyncCursor(): void {
+    if (this.cloudUserId) {
+      try {
+        localStorage.removeItem(`ag_sync_seq_${this.cloudUserId}`);
+      } catch {
+        // ignore storage errors
+      }
+    }
+    this.broadcastChannel?.postMessage({ type: 'cursor_reset', userId: this.cloudUserId });
+    void this.notifyStatus();
+  }
+
   private constructor() {
-    window.addEventListener('online', () => this.handleNetworkChange(true));
-    window.addEventListener('offline', () => this.handleNetworkChange(false));
+    if (typeof window !== 'undefined') {
+      window.addEventListener('online', () => this.handleNetworkChange(true));
+      window.addEventListener('offline', () => this.handleNetworkChange(false));
+    }
+    if (typeof BroadcastChannel !== 'undefined') {
+      this.broadcastChannel = new BroadcastChannel('muumoria_sync_channel');
+      this.broadcastChannel.onmessage = () => {
+        void this.notifyStatus();
+      };
+    }
   }
 
   public static getInstance(): SyncEngine {
@@ -175,8 +196,15 @@ export class SyncEngine {
     return staleIds.length;
   }
 
-  // Trigger sync process
+  // Trigger sync process (serialized across tabs via navigator.locks when supported)
   public async triggerSync(): Promise<{ success: boolean; syncedCount: number; message: string }> {
+    if (typeof navigator !== 'undefined' && navigator.locks?.request) {
+      return navigator.locks.request('muumoria_sync_lock', () => this.executeSync());
+    }
+    return this.executeSync();
+  }
+
+  private async executeSync(): Promise<{ success: boolean; syncedCount: number; message: string }> {
     if (this.isSyncing) {
       return { success: true, syncedCount: 0, message: 'Sincronización en curso' };
     }
@@ -308,6 +336,7 @@ export class SyncEngine {
 
       this.currentStatus = 'success';
       this.notifyStatus();
+      this.broadcastChannel?.postMessage({ type: 'sync_completed', userId: this.cloudUserId });
 
       return {
         success: true,

@@ -1,11 +1,10 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { z } from 'zod';
 import { query } from '../_lib/db.js';
+import { isSuperAdminEmail } from '../_lib/env.js';
 import { getAuthenticatedSession } from '../_lib/session.js';
 import { parseJsonBody, sendJson, verifyCsrfProtection } from '../_lib/http.js';
 import { recordSecurityEvent } from '../_lib/audit.js';
-
-const SUPER_ADMIN_EMAIL = 'julian.carreno.galvis@gmail.com';
 
 const AdminActionSchema = z.object({
   userId: z.string().uuid(),
@@ -28,7 +27,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       return;
     }
 
-    if (auth.email.toLowerCase() !== SUPER_ADMIN_EMAIL) {
+    if (!isSuperAdminEmail(auth.email)) {
       await recordSecurityEvent(req, 'admin_access_denied', auth.userId, {
         attemptedAction: resolveAction(req),
       });

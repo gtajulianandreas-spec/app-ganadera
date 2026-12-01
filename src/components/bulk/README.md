@@ -1,18 +1,18 @@
 # Bulk Excel & Livestock Spreadsheet Import
 
 ## Overview
-Parses external spreadsheets (`.xlsx`), validates row schemas, maps columns to internal entities, provides live previews, and performs bulk transactions to import entire herds.
+Parses external spreadsheets (`.xlsx`, `.xls`, `.csv`), validates row schemas, displays a live preview of valid and invalid rows, optionally assigns a destination lot, and performs batch transactions to import entire herds.
 
 ## Interface
-- `BulkManagerModal`: Modal dialog for downloading templates, dragging/dropping Excel files, inspecting parsed rows, and confirming batch imports (`BulkManagerModal.tsx`).
+- `BulkManagerModal` (`[BulkManagerModal.tsx:BulkManagerModal]`): Modal dialog accepting `BulkManagerModalProps` (`[BulkManagerModal.tsx:BulkManagerModalProps]`) for downloading templates, uploading spreadsheets, inspecting parsed rows, and confirming batch imports.
 
 ## Invariants
-- Each imported row must contain a valid `earTagCode` and valid `species` classification.
-- Duplicate ear tags within the destination farm are flagged as validation errors prior to saving.
+- Commit action is disabled unless at least one parsed row is valid (`validCount > 0`) and no import is currently processing (`[BulkManagerModal.tsx:BulkManagerModal]`).
+- When `currentFarmId` is `'all'` or omitted, imports target `'farm-1'` by default (`[BulkManagerModal.tsx:BulkManagerModal]`).
 
 ## Side Effects
-- Reads uploaded file bytes via `FileReader`.
-- Executes bulk insertions into `db.animals` and enqueues sync actions in `db.syncOutbox`.
+- Generates and downloads `Plantilla_Importacion_Ganado.xlsx` via `ExcelService.generateTemplate` and a temporary anchor element (`[BulkManagerModal.tsx:handleDownloadTemplate]`).
+- Parses uploaded files via `ExcelService.parseSpreadsheet` (`[BulkManagerModal.tsx:handleFileChange]`) and commits valid rows via `ExcelService.commitImport`, then notifies `onImportCompleted` (`[BulkManagerModal.tsx:handleCommit]`).
 
 ## Verification
-- Run: `npm run build`
+- Run: `npm run check`

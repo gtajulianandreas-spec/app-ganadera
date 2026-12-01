@@ -26,6 +26,7 @@ import { ZootechnicianDashboard } from './components/zootechnician/Zootechnician
 import { AdminPanelView } from './components/admin/AdminPanelView';
 
 import { db } from './db';
+import { saveEntityWithOutbox } from './db/mutations';
 import { clearAllDatabaseForFreshStart, ensureCleanDefaultFarm, seedDemoDataIfEmpty } from './db/seed';
 import { resolveAnimalPhoto } from './services/samplePhotos';
 import { syncEngine } from './sync/engine';
@@ -122,47 +123,49 @@ const MainApp: React.FC = () => {
   const isGlobal = selectedFarmId === 'all';
   const authState = useOptionalAuth();
   const tenantKey = authState?.user?.id ?? 'anon';
+  const isTenantReady = authState ? authState.isTenantReady : true;
+  const tenantVersion = authState ? authState.tenantVersion : 0;
 
-  // Reactive Dexie live queries (indexed by farmId in Dexie v3)
-  const farms = useLiveQuery(() => db.farms.toArray(), [tenantKey], [] as Farm[]);
+  // Reactive Dexie live queries (indexed by farmId in Dexie v3, rebound after tenant switch)
+  const farms = useLiveQuery(() => db.farms.toArray(), [tenantKey, tenantVersion], [] as Farm[]);
   const displayedAnimals = useLiveQuery(
     () => (isGlobal ? db.animals.toArray() : db.animals.where('farmId').equals(selectedFarmId).toArray()),
-    [isGlobal, selectedFarmId, tenantKey],
+    [isGlobal, selectedFarmId, tenantKey, tenantVersion],
     [] as Animal[]
   );
   const displayedLots = useLiveQuery(
     () => (isGlobal ? db.lots.toArray() : db.lots.where('farmId').equals(selectedFarmId).toArray()),
-    [isGlobal, selectedFarmId, tenantKey],
+    [isGlobal, selectedFarmId, tenantKey, tenantVersion],
     [] as Lot[]
   );
   const displayedPastures = useLiveQuery(
     () => (isGlobal ? db.pastures.toArray() : db.pastures.where('farmId').equals(selectedFarmId).toArray()),
-    [isGlobal, selectedFarmId, tenantKey],
+    [isGlobal, selectedFarmId, tenantKey, tenantVersion],
     [] as Pasture[]
   );
   const displayedReproEvents = useLiveQuery(
     () => (isGlobal ? db.reproductionEvents.reverse().toArray() : db.reproductionEvents.where('farmId').equals(selectedFarmId).reverse().toArray()),
-    [isGlobal, selectedFarmId, tenantKey],
+    [isGlobal, selectedFarmId, tenantKey, tenantVersion],
     [] as ReproductionEvent[]
   );
   const displayedMilking = useLiveQuery(
     () => (isGlobal ? db.milkingRecords.reverse().toArray() : db.milkingRecords.where('farmId').equals(selectedFarmId).reverse().toArray()),
-    [isGlobal, selectedFarmId, tenantKey],
+    [isGlobal, selectedFarmId, tenantKey, tenantVersion],
     [] as MilkingRecord[]
   );
   const displayedWeights = useLiveQuery(
     () => (isGlobal ? db.weightRecords.reverse().toArray() : db.weightRecords.where('farmId').equals(selectedFarmId).reverse().toArray()),
-    [isGlobal, selectedFarmId, tenantKey],
+    [isGlobal, selectedFarmId, tenantKey, tenantVersion],
     [] as WeightRecord[]
   );
   const displayedHealth = useLiveQuery(
     () => (isGlobal ? db.healthRecords.reverse().toArray() : db.healthRecords.where('farmId').equals(selectedFarmId).reverse().toArray()),
-    [isGlobal, selectedFarmId, tenantKey],
+    [isGlobal, selectedFarmId, tenantKey, tenantVersion],
     [] as HealthRecord[]
   );
   const displayedFinances = useLiveQuery(
     () => (isGlobal ? db.financialRecords.reverse().toArray() : db.financialRecords.where('farmId').equals(selectedFarmId).reverse().toArray()),
-    [isGlobal, selectedFarmId, tenantKey],
+    [isGlobal, selectedFarmId, tenantKey, tenantVersion],
     [] as FinancialRecord[]
   );
 
@@ -201,8 +204,9 @@ const MainApp: React.FC = () => {
     }
   }, [farms, selectedFarmId]);
 
-  // Initialize DB and Seed Data once on mount (never block UI on transient DB/tenant switch errors)
+  // Initialize DB and Seed Data after tenant DB switch completes (never block UI on transient DB errors)
   useEffect(() => {
+    if (!isTenantReady) return;
     let mounted = true;
     const safetyTimer = setTimeout(() => {
       if (mounted) setIsLoading(false);
@@ -211,16 +215,19 @@ const MainApp: React.FC = () => {
     async function init() {
       try {
         await ensureCleanDefaultFarm();
-        // Upgrade any legacy cartoon SVG or missing animal photos to real breed portraits
+        // Upgrade any legacy cartoon SVG or missing animal photos to real breed portraits via outbox
         const allAnimals = await db.animals.toArray();
         const upgrades = allAnimals.filter(
           (a) => !a.photoUrl || a.photoUrl.startsWith('data:image/svg+xml')
         );
         if (upgrades.length > 0) {
+          const now = Date.now();
           await Promise.all(
             upgrades.map((a) =>
-              db.animals.update(a.id, {
+              saveEntityWithOutbox(db.animals, 'animal', 'update', {
+                ...a,
                 photoUrl: resolveAnimalPhoto(a.photoUrl, a.breedComposition),
+                updatedAt: now,
               })
             )
           );
@@ -229,7 +236,6 @@ const MainApp: React.FC = () => {
         console.warn('[INIT SEED WARNING]', err);
       } finally {
         if (mounted) {
-          syncEngine.startPeriodicSync();
           setIsLoading(false);
           const hasSeen = localStorage.getItem('has_seen_pilot_welcome');
           if (!hasSeen) {
@@ -243,9 +249,8 @@ const MainApp: React.FC = () => {
     return () => {
       mounted = false;
       clearTimeout(safetyTimer);
-      syncEngine.stopPeriodicSync();
     };
-  }, []);
+  }, [isTenantReady, tenantKey, tenantVersion]);
 
   // Pre-warm lazy modules in background when browser is idle to ensure offline pasture readiness
   useEffect(() => {
@@ -558,10 +563,9 @@ const MainApp: React.FC = () => {
                 />
               )}
 
-              {currentTab === 'admin' &&
-                authState?.user?.email?.toLowerCase() === 'julian.carreno.galvis@gmail.com' && (
-                  <AdminPanelView />
-                )}
+              {currentTab === 'admin' && Boolean(authState?.user?.isAdmin) && (
+                <AdminPanelView />
+              )}
             </>
           )}
 

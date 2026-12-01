@@ -2,7 +2,7 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { z } from 'zod';
 import { query } from '../../_lib/db.js';
 import { hashIp, sha256, verifyPassword } from '../../_lib/crypto.js';
-import { getServerPepper } from '../../_lib/env.js';
+import { getServerPepper, isSuperAdminEmail } from '../../_lib/env.js';
 import { getClientIp, parseJsonBody, sendJson, verifyCsrfProtection } from '../../_lib/http.js';
 import { checkRateLimit, resetRateLimit } from '../../_lib/rateLimit.js';
 import { createSessionCookies } from '../../_lib/session.js';
@@ -150,6 +150,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
         fullName: user.full_name,
         avatarUrl: user.avatar_url,
         role: user.role,
+        isAdmin: isSuperAdminEmail(user.email),
       },
     });
   } catch (err) {

@@ -1,4 +1,5 @@
 import { db } from './index';
+import { syncEngine } from '../sync/engine';
 import type { BackupMetadata } from '../types/sync';
 
 export async function createFullBackup(description: string = 'Respaldo manual'): Promise<Blob> {
@@ -93,7 +94,7 @@ export async function restoreFromBackup(file: File): Promise<{ success: boolean;
       throw new Error('El archivo seleccionado no es un respaldo válido de MUUMORIA');
     }
 
-    // Atomic transaction for restoring all tables
+    // Atomic transaction for restoring all tables and resetting stale outbox state
     await db.transaction('rw', [
       db.farms,
       db.animals,
@@ -104,7 +105,8 @@ export async function restoreFromBackup(file: File): Promise<{ success: boolean;
       db.weightRecords,
       db.healthRecords,
       db.financialRecords,
-      db.settings
+      db.settings,
+      db.syncOutbox
     ], async () => {
       // Clear existing
       await Promise.all([
@@ -116,7 +118,8 @@ export async function restoreFromBackup(file: File): Promise<{ success: boolean;
         db.milkingRecords.clear(),
         db.weightRecords.clear(),
         db.healthRecords.clear(),
-        db.financialRecords.clear()
+        db.financialRecords.clear(),
+        db.syncOutbox.clear()
       ]);
 
       // Bulk restore
@@ -131,6 +134,8 @@ export async function restoreFromBackup(file: File): Promise<{ success: boolean;
       if (data.tables.financialRecords?.length) await db.financialRecords.bulkPut(data.tables.financialRecords);
       if (data.tables.settings?.length) await db.settings.bulkPut(data.tables.settings);
     });
+
+    syncEngine.resetSyncCursor();
 
     return {
       success: true,

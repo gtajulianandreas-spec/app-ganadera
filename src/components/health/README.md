@@ -1,18 +1,19 @@
 # Livestock Health, Veterinary & Withdrawal Tracking
 
 ## Overview
-Manages treatments, vaccinations, antiparasitics, exact dosages (`ml`, `cc`, `mg`), route of administration, and calculates mandatory withdrawal periods for milk and meat safety.
+Manages treatments, vaccinations, antiparasitics, mastitis care, exact dosages (`ml`, `cc`, `mg`, `g`, `dosis`, `tableta`, `spray`), route of administration, and calculates mandatory withdrawal periods for milk and meat safety.
 
 ## Interface
-- `HealthRecordsView`: Veterinary ledger, active withdrawal quarantine monitors, and treatment entry modal (`HealthRecordsView.tsx`).
+- `[HealthRecordsView.tsx:HealthRecordsView]`: Veterinary ledger, active milk/meat withdrawal quarantine banners, KPI summary cards, type filters, and treatment entry modal with GPS tagging.
 
 ## Invariants
-- An animal under active withdrawal must generate an urgent quarantine alert for food safety.
-- Expiration dates and batch numbers must be recorded for biological traceability.
+- Animals with `safeMilkDate >= todayStr` or `safeMeatDate >= todayStr` must surface active quarantine alert banners and row-level withdrawal badges for food safety (`[HealthRecordsView.tsx:HealthRecordsView]`).
+- Withdrawal safety dates (`safeMilkDate`, `safeMeatDate`) are derived by adding `withdrawalDaysMilk` and `withdrawalDaysMeat` to the treatment `date` (`[HealthRecordsView.tsx:handleSave]`).
+- Batch numbers (`batchNumber`) and expiration dates (`expirationDate`) are captured in the treatment form for biological traceability (`[HealthRecordsView.tsx:handleSave]`).
 
 ## Side Effects
-- Mutates `db.healthRecords` and enqueues sync actions in `db.syncOutbox`.
-- Queries GPS location via `GpsService` when tagging treatment coordinates in the field.
+- Mutates `db.healthRecords` and enqueues sync actions in `db.syncOutbox` via `saveEntityWithOutbox` (`[HealthRecordsView.tsx:handleSave]`).
+- Queries GPS coordinates via `GpsService.getCurrentLocation` when tagging treatment locations in the field (`[HealthRecordsView.tsx:handleCaptureGps]`).
 
 ## Verification
-- Run: `npm run build`
+Run: `npm run check`
