@@ -1,5 +1,6 @@
 import { db } from './index';
 import { syncEngine } from '../sync/engine';
+import { generateId } from '../utils/id';
 import type { Animal, Lot, Pasture, Farm } from '../types/animal';
 import type { ReproductionEvent } from '../types/reproduction';
 import type { MilkingRecord, WeightRecord, HealthRecord } from '../types/production';
@@ -42,8 +43,9 @@ export async function ensureCleanDefaultFarm(clearAll = false): Promise<void> {
   if (farmCount > 0) return;
 
   const now = Date.now();
+  const defaultFarmId = generateId('farm');
   await db.farms.put({
-    id: 'farm-1',
+    id: defaultFarmId,
     name: 'Mi Hacienda',
     ownerName: 'Propietario',
     location: 'Colombia',

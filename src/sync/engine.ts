@@ -37,6 +37,13 @@ export class SyncEngine {
       window.addEventListener('online', () => this.handleNetworkChange(true));
       window.addEventListener('offline', () => this.handleNetworkChange(false));
     }
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible' && navigator.onLine && this.cloudUserId) {
+          void this.triggerSync();
+        }
+      });
+    }
     if (typeof BroadcastChannel !== 'undefined') {
       this.broadcastChannel = new BroadcastChannel('muumoria_sync_channel');
       this.broadcastChannel.onmessage = () => {
@@ -78,10 +85,10 @@ export class SyncEngine {
 
   private syncIntervalTimer: any = null;
 
-  public startPeriodicSync(intervalMs: number = 30000) {
+  public startPeriodicSync(intervalMs: number = 120000) {
     if (this.syncIntervalTimer) return;
     this.syncIntervalTimer = setInterval(() => {
-      if (navigator.onLine) {
+      if (navigator.onLine && (typeof document === 'undefined' || document.visibilityState === 'visible')) {
         this.triggerSync();
       }
     }, intervalMs);
@@ -220,6 +227,12 @@ export class SyncEngine {
     this.notifyStatus();
 
     try {
+      // Recover any stale in-flight actions left behind by an abrupt tab close or crash
+      await db.syncOutbox
+        .where('status')
+        .equals('in_flight')
+        .modify({ status: 'pending' });
+
       const pendingActions = await db.syncOutbox
         .where('status')
         .equals('pending')
@@ -375,13 +388,30 @@ export class SyncEngine {
       finance: db.financialRecords,
     } as const;
 
-    const tables = Object.values(tableMap);
+    const tables = [...Object.values(tableMap), db.syncOutbox];
     await db.transaction('rw', tables, async () => {
+      const pendingEntityIds = new Set(
+        (await db.syncOutbox.where('status').anyOf(['pending', 'in_flight']).toArray()).map(
+          (item) => `${item.entityType}:${item.entityId}`
+        )
+      );
+
       for (const change of changes) {
+        if (pendingEntityIds.has(`${change.entityType}:${change.entityId}`)) {
+          // Preserve unsent local mutations until the outbox pushes and resolves them
+          continue;
+        }
         const table = tableMap[change.entityType];
         if (!table) continue;
         if (change.deleted) {
           await table.delete(change.entityId);
+        } else if (change.entityType === 'animal') {
+          const localAnimal = await db.animals.get(change.entityId);
+          const incomingAnimal = change.payload as unknown as Animal;
+          const merged = localAnimal
+            ? SyncEngine.resolveAnimalConflict(localAnimal, incomingAnimal)
+            : incomingAnimal;
+          await db.animals.put(merged);
         } else {
           await (table as any).put(change.payload);
         }

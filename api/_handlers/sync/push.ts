@@ -1,6 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { z } from 'zod';
-import { withUserTransaction } from '../../_lib/db.js';
+import { query, withUserTransaction } from '../../_lib/db.js';
 import { parseJsonBody, sendJson, verifyCsrfProtection } from '../../_lib/http.js';
 import { checkRateLimit } from '../../_lib/rateLimit.js';
 import { getAuthenticatedSession } from '../../_lib/session.js';
@@ -95,6 +95,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
         }
 
         if (action.entityType === 'farm' && action.actionType === 'create') {
+          const existingOwnerRes = await query<{ exists: number }>(
+            `SELECT 1 AS exists FROM farm_memberships WHERE farm_id = $1 AND user_id <> $2 LIMIT 1`,
+            [farmId, session.userId]
+          );
+          if (existingOwnerRes.rows.length > 0) {
+            await client.query(`DELETE FROM sync_applied_events WHERE event_id = $1`, [action.id]);
+            rejected.push({ id: action.id, reason: 'Farm already exists and belongs to another user' });
+            continue;
+          }
           await client.query(
             `INSERT INTO farm_memberships (farm_id, user_id, role)
              VALUES ($1, $2, 'admin')
@@ -131,9 +140,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
            )
            ON CONFLICT (farm_id, entity_type, entity_id)
            DO UPDATE SET
-             payload = EXCLUDED.payload,
+             payload = CASE
+               WHEN farm_entities.deleted_at IS NOT NULL AND $7 = 'update' THEN farm_entities.payload
+               ELSE EXCLUDED.payload
+             END,
              version = GREATEST(farm_entities.version, EXCLUDED.version) + 1,
-             deleted_at = CASE WHEN $7 = 'delete' THEN NOW() ELSE NULL END,
+             deleted_at = CASE
+               WHEN $7 = 'delete' THEN NOW()
+               WHEN $7 = 'create' THEN NULL
+               ELSE farm_entities.deleted_at
+             END,
              server_seq = nextval('farm_entities_seq_global'),
              updated_at = NOW()
            RETURNING server_seq`,
