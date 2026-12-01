@@ -1,4 +1,5 @@
 import { db } from '../db';
+import type { EffectiveEntitlementDTO } from '../services/billingService';
 import type { SyncOutboxAction, SyncStatus } from '../types/sync';
 import type { Animal } from '../types/animal';
 import { generateId } from '../utils/id';
@@ -6,6 +7,8 @@ import { generateId } from '../utils/id';
 export class SyncEngine {
   private static instance: SyncEngine;
   private statusListeners: ((status: SyncStatus, pendingCount: number) => void)[] = [];
+  private entitlementListeners: ((ent: EffectiveEntitlementDTO, leaseToken?: string | null) => void)[] = [];
+  private billingReadOnlyListeners: (() => void)[] = [];
   private currentStatus: SyncStatus = 'idle';
   private isSyncing: boolean = false;
   private cloudUserId: string | null = null;
@@ -64,6 +67,22 @@ export class SyncEngine {
     this.notifyStatus();
     return () => {
       this.statusListeners = this.statusListeners.filter(l => l !== listener);
+    };
+  }
+
+  public subscribeEntitlement(
+    listener: (ent: EffectiveEntitlementDTO, leaseToken?: string | null) => void
+  ) {
+    this.entitlementListeners.push(listener);
+    return () => {
+      this.entitlementListeners = this.entitlementListeners.filter(l => l !== listener);
+    };
+  }
+
+  public subscribeBillingReadOnly(listener: () => void) {
+    this.billingReadOnlyListeners.push(listener);
+    return () => {
+      this.billingReadOnlyListeners = this.billingReadOnlyListeners.filter(l => l !== listener);
     };
   }
 
@@ -292,6 +311,7 @@ export class SyncEngine {
 
         const appliedSet = new Set(pushJson.appliedIds || []);
         const rejectedMap = new Map((pushJson.rejected || []).map(r => [r.id, r.reason]));
+        let hitBillingReadOnly = false;
 
         await db.syncOutbox.bulkPut(
           batch.map(a => {
@@ -299,12 +319,22 @@ export class SyncEngine {
               pushedCount++;
               return { ...a, status: 'synced' as const };
             }
-            if (rejectedMap.has(a.id)) {
-              return { ...a, status: 'failed' as const, conflictDetails: rejectedMap.get(a.id) };
+            const rejectReason = rejectedMap.get(a.id);
+            if (rejectReason === 'BILLING_READ_ONLY') {
+              hitBillingReadOnly = true;
+              // Preserve local mutations as pending so renewal syncs them cleanly
+              return { ...a, status: 'pending' as const, conflictDetails: 'Modo solo lectura hasta renovar licencia' };
+            }
+            if (rejectReason) {
+              return { ...a, status: 'failed' as const, conflictDetails: rejectReason };
             }
             return { ...a, status: 'pending' as const, retryCount: a.retryCount + 1 };
           })
         );
+
+        if (hitBillingReadOnly) {
+          this.billingReadOnlyListeners.forEach(l => l());
+        }
       }
 
       await this.pruneSyncedActions();
@@ -331,7 +361,13 @@ export class SyncEngine {
           }>;
           latestSeq?: number;
           hasMore?: boolean;
+          entitlement?: EffectiveEntitlementDTO | null;
+          leaseToken?: string | null;
         };
+
+        if (pullJson.entitlement) {
+          this.entitlementListeners.forEach(l => l(pullJson.entitlement!, pullJson.leaseToken));
+        }
 
         const changes = pullJson.changes || [];
         if (changes.length > 0) {

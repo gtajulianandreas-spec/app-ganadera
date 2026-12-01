@@ -1,6 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { z } from 'zod';
 import { query, withUserTransaction } from '../../_lib/db.js';
+import { resolveEffectiveEntitlement } from '../../_lib/billing.js';
 import { parseJsonBody, sendJson, verifyCsrfProtection } from '../../_lib/http.js';
 import { checkRateLimit } from '../../_lib/rateLimit.js';
 import { getAuthenticatedSession } from '../../_lib/session.js';
@@ -121,6 +122,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
         if (!role || !['admin', 'zootechnician', 'veterinarian', 'worker'].includes(role)) {
           await client.query(`DELETE FROM sync_applied_events WHERE event_id = $1`, [action.id]);
           rejected.push({ id: action.id, reason: 'Forbidden for farm' });
+          continue;
+        }
+
+        const { entitlement } = await resolveEffectiveEntitlement(session.userId, farmId);
+        if (!entitlement.writeAllowed) {
+          await client.query(`DELETE FROM sync_applied_events WHERE event_id = $1`, [action.id]);
+          rejected.push({ id: action.id, reason: 'BILLING_READ_ONLY' });
           continue;
         }
 

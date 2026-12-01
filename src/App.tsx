@@ -40,9 +40,10 @@ import type { FinancialRecord } from './types/finance';
 import type { UserRole } from './types/userRole';
 import { FarmProvider, type FarmContextValue } from './context/FarmContext';
 import { useOptionalAuth } from './context/AuthContext';
+import { useOptionalEntitlement } from './context/EntitlementContext';
 import { DeviceSimulatorFrame } from './components/testing/DeviceSimulatorFrame';
 import { AiAssistantBar } from './components/ui';
-import { Cloud, LogIn, X } from 'lucide-react';
+import { Cloud, LogIn, WifiOff, X } from 'lucide-react';
 
 // Lazy loaded heavy modules for rapid initial FCP/LCP
 const BulkManagerModal = React.lazy(() =>
@@ -62,6 +63,14 @@ const AccountSecurityModal = React.lazy(() =>
 );
 const LegalPageView = React.lazy(() =>
   import('./components/legal/LegalPageView').then(m => ({ default: m.LegalPageView }))
+);
+const PricingPlansModal = React.lazy(() =>
+  import('./components/billing/PricingPlansModal').then(m => ({ default: m.PricingPlansModal }))
+);
+const OfflineLicenseReminderModal = React.lazy(() =>
+  import('./components/billing/OfflineLicenseReminderModal').then(m => ({
+    default: m.OfflineLicenseReminderModal,
+  }))
 );
 
 function resolveLegalRoute(pathname: string): 'privacy' | 'terms' | null {
@@ -122,6 +131,7 @@ const MainApp: React.FC = () => {
   const [selectedFarmId, setSelectedFarmId] = useState<string>('farm-1');
   const isGlobal = selectedFarmId === 'all';
   const authState = useOptionalAuth();
+  const entitlementState = useOptionalEntitlement();
   const tenantKey = authState?.user?.id ?? 'anon';
   const isTenantReady = authState ? authState.isTenantReady : true;
   const tenantVersion = authState ? authState.tenantVersion : 0;
@@ -216,21 +226,23 @@ const MainApp: React.FC = () => {
       try {
         await ensureCleanDefaultFarm();
         // Upgrade any legacy cartoon SVG or missing animal photos to real breed portraits via outbox
-        const allAnimals = await db.animals.toArray();
-        const upgrades = allAnimals.filter(
-          (a) => !a.photoUrl || a.photoUrl.startsWith('data:image/svg+xml')
-        );
-        if (upgrades.length > 0) {
-          const now = Date.now();
-          await Promise.all(
-            upgrades.map((a) =>
-              saveEntityWithOutbox(db.animals, 'animal', 'update', {
-                ...a,
-                photoUrl: resolveAnimalPhoto(a.photoUrl, a.breedComposition),
-                updatedAt: now,
-              })
-            )
+        if (!entitlementState?.isReadOnly) {
+          const allAnimals = await db.animals.toArray();
+          const upgrades = allAnimals.filter(
+            (a) => !a.photoUrl || a.photoUrl.startsWith('data:image/svg+xml')
           );
+          if (upgrades.length > 0) {
+            const now = Date.now();
+            await Promise.all(
+              upgrades.map((a) =>
+                saveEntityWithOutbox(db.animals, 'animal', 'update', {
+                  ...a,
+                  photoUrl: resolveAnimalPhoto(a.photoUrl, a.breedComposition),
+                  updatedAt: now,
+                })
+              )
+            );
+          }
         }
       } catch (err) {
         console.warn('[INIT SEED WARNING]', err);
@@ -382,6 +394,7 @@ const MainApp: React.FC = () => {
             setFarmToEdit(farm);
             setIsCreateFarmOpen(true);
           }}
+          onOpenBilling={() => entitlementState?.openPricingModal()}
           isMobileOpen={isMobileMenuOpen}
           onCloseMobile={() => setIsMobileMenuOpen(false)}
           counts={{
@@ -422,6 +435,34 @@ const MainApp: React.FC = () => {
           />
 
           <main className="flex-1 max-w-[1280px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-6 space-y-5 min-w-0">
+
+          {/* Offline Grace Warning or Read-Only Mode Notice (Non-Blocking) */}
+          {(entitlementState?.isReadOnly || entitlementState?.offlineState === 'grace_warning') && (
+            <div className="bg-[#FBE4DF] border border-[#F2C0B6] rounded-[16px] px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-center space-x-3 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-[#FFFDF9] text-[#9B3321] flex items-center justify-center shrink-0">
+                  <WifiOff className="w-4 h-4" />
+                </div>
+                <div className="min-w-0 text-xs text-[#9B3321]">
+                  <p className="font-bold">
+                    {entitlementState.isReadOnly
+                      ? 'Modo solo lectura · Conecta a internet para verificar tu licencia'
+                      : `Aviso offline · Te quedan ${entitlementState.daysRemainingOffline} días de gracia`}
+                  </p>
+                  <p className="text-[11px] opacity-90">
+                    Puedes consultar todo tu hato y exportar respaldos o Excel en cualquier momento.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => entitlementState.openReminderModal()}
+                className="h-8 px-3.5 rounded-[10px] bg-[#9B3321] text-[#FFFDF9] text-xs font-semibold shrink-0"
+              >
+                Verificar licencia
+              </button>
+            </div>
+          )}
 
           {/* Friendly Cloud Backup Prompt for Unauthenticated Users */}
           {!authState?.isAuthenticated && !isAuthBannerDismissed && (
@@ -787,6 +828,26 @@ const MainApp: React.FC = () => {
       {isAccountModalOpen && (
         <React.Suspense fallback={null}>
           <AccountSecurityModal onClose={() => setIsAccountModalOpen(false)} />
+        </React.Suspense>
+      )}
+
+      {/* Billing Plans & Offline License Modals */}
+      {entitlementState?.isPricingOpen && (
+        <React.Suspense fallback={null}>
+          <PricingPlansModal
+            onClose={() => entitlementState.closePricingModal()}
+            onOpenAuth={() => setIsAuthModalOpen(true)}
+          />
+        </React.Suspense>
+      )}
+
+      {entitlementState?.isReminderOpen && (
+        <React.Suspense fallback={null}>
+          <OfflineLicenseReminderModal
+            onClose={() => entitlementState.closeReminderModal()}
+            onOpenPricing={() => entitlementState.openPricingModal()}
+            onOpenBackup={() => setIsBackupOpen(true)}
+          />
         </React.Suspense>
       )}
 

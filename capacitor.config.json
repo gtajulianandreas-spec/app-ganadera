@@ -1,20 +1,19 @@
 {
-  "appId": "com.appganadera.pro",
-  "appName": "APP GANADERA",
+  "appId": "com.muumoria.app",
+  "appName": "MUUMORIA",
   "webDir": "dist",
-  "bundledWebRuntime": false,
   "server": {
     "androidScheme": "https"
   },
   "plugins": {
     "SplashScreen": {
       "launchShowDuration": 1500,
-      "backgroundColor": "#15803d",
+      "backgroundColor": "#0F3D36",
       "showSpinner": false
     },
     "StatusBar": {
       "style": "DARK",
-      "backgroundColor": "#15803d"
+      "backgroundColor": "#0F3D36"
     }
   }
 }

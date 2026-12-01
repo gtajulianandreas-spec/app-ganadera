@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { switchDatabaseTenant } from '../db';
+import { saveSignedEntitlementSnapshot } from '../services/billingService';
 import { syncEngine } from '../sync/engine';
 
 export interface AuthUser {
@@ -193,6 +194,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         writeCachedUserSnapshot(data.user);
         setIdentities(data.identities || []);
         setLatestConsent(data.latestConsent || null);
+        if (data.entitlement) {
+          saveSignedEntitlementSnapshot(data.user.id, data.entitlement, data.leaseToken);
+        }
       } else {
         setUser(null);
         writeCachedUserSnapshot(null);

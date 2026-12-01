@@ -1,5 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { withUserTransaction } from '../../_lib/db.js';
+import { resolveEffectiveEntitlement } from '../../_lib/billing.js';
 import { sendJson } from '../../_lib/http.js';
 import { checkRateLimit } from '../../_lib/rateLimit.js';
 import { getAuthenticatedSession } from '../../_lib/session.js';
@@ -72,7 +73,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       return { changes, latestSeq, hasMore };
     });
 
-    sendJson(res, 200, { ok: true, ...result });
+    const license = await resolveEffectiveEntitlement(session.userId).catch(() => null);
+    sendJson(res, 200, {
+      ok: true,
+      ...result,
+      entitlement: license?.entitlement || null,
+      leaseToken: license?.leaseToken || null,
+    });
   } catch (err) {
     console.error('[SYNC PULL ERROR]', err);
     sendJson(res, 500, { ok: false, error: 'Error interno al consultar sincronización' });

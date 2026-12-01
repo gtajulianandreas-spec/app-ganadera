@@ -19,7 +19,8 @@ import {
   X,
   PawPrint,
   Pencil,
-  ShieldCheck
+  ShieldCheck,
+  Crown
 } from 'lucide-react';
 import { syncEngine } from '../../sync/engine';
 import type { SyncStatus } from '../../types/sync';
@@ -45,6 +46,7 @@ interface SidebarProps {
   onSelectTab: (tab: AppTab) => void;
   onOpenCreateFarm?: () => void;
   onEditFarm?: (farm: Farm) => void;
+  onOpenBilling?: () => void;
   counts?: {
     animals: number;
     pregnant: number;
@@ -59,6 +61,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onSelectTab,
   onOpenCreateFarm,
   onEditFarm,
+  onOpenBilling,
   counts,
   isMobileOpen = false,
   onCloseMobile
@@ -433,8 +436,27 @@ export const Sidebar: React.FC<SidebarProps> = ({
         ))}
       </nav>
 
-      {/* Bottom Sync & Online Status */}
-      <div className="px-5 py-3.5 border-t border-white/10 text-[11px] space-y-1.5 shrink-0">
+      {/* Bottom Plan, Sync & Online Status */}
+      <div className="px-5 py-3.5 border-t border-white/10 text-[11px] space-y-2 shrink-0">
+        {onOpenBilling && (
+          <button
+            type="button"
+            onClick={() => {
+              onOpenBilling();
+              onCloseMobile?.();
+            }}
+            className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-[10px] bg-white/10 hover:bg-white/15 text-[#F6F1E7] font-semibold transition-colors"
+          >
+            <span className="flex items-center gap-2">
+              <Crown className="w-3.5 h-3.5 text-[#C5D9A3]" strokeWidth={1.7} />
+              <span>Planes y Licencia</span>
+            </span>
+            <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-[#C5D9A3]/20 text-[#C5D9A3]">
+              Gratis
+            </span>
+          </button>
+        )}
+
         <button
           type="button"
           onClick={() => syncEngine.triggerSync()}

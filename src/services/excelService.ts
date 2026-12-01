@@ -1,5 +1,10 @@
 import type { Animal, LifeStage, Gender, Species, AnimalPurpose } from '../types/animal';
 import { db } from '../db';
+import {
+  isWriteBlockedByLicense,
+  ReadOnlyLicenseError,
+  triggerReadOnlyReminder,
+} from './billingService';
 import { syncEngine } from '../sync/engine';
 import { generateId } from '../utils/id';
 
@@ -182,6 +187,10 @@ export class ExcelService {
 
   // Commit verified rows into Dexie database
   public static async commitImport(rows: ImportPreviewRow[], farmId: string = 'default_farm', lotId?: string) {
+    if (isWriteBlockedByLicense()) {
+      triggerReadOnlyReminder();
+      throw new ReadOnlyLicenseError();
+    }
     const validRows = rows.filter(r => r.isValid);
     if (validRows.length === 0) return 0;
 

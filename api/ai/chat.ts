@@ -1,9 +1,11 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { z } from 'zod';
+import { checkAndConsumeAiQuota } from '../_lib/billing.js';
 import { hashIp } from '../_lib/crypto.js';
 import { getServerPepper } from '../_lib/env.js';
 import { getClientIp, parseJsonBody, sendJson, verifyCsrfProtection } from '../_lib/http.js';
 import { checkRateLimit } from '../_lib/rateLimit.js';
+import { getAuthenticatedSession } from '../_lib/session.js';
 
 const AiChatSchema = z.object({
   prompt: z.string().trim().min(1, 'Escribe una pregunta.').max(400, 'Máximo 400 caracteres por consulta.'),
@@ -83,6 +85,19 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     if (!apiKey) {
       sendJson(res, 200, { ok: true, fallback: true });
       return;
+    }
+
+    const session = await getAuthenticatedSession(req);
+    if (session) {
+      const quota = await checkAndConsumeAiQuota(session.userId);
+      if (!quota.allowed) {
+        sendJson(res, 200, {
+          ok: true,
+          quotaExceeded: true,
+          text: `Alcanzaste el límite mensual gratuito/justo de ${quota.limit} consultas IA para tu plan. Puedes seguir usando todos los módulos del hato y el asistente local determinístico.`,
+        });
+        return;
+      }
     }
 
     const contextSummary = snapshot

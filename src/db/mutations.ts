@@ -1,5 +1,10 @@
 import type { EntityTable } from 'dexie';
 import { db } from './index';
+import {
+  isWriteBlockedByLicense,
+  ReadOnlyLicenseError,
+  triggerReadOnlyReminder,
+} from '../services/billingService';
 import { syncEngine } from '../sync/engine';
 import type { SyncOutboxAction } from '../types/sync';
 import { generateId } from '../utils/id';
@@ -14,6 +19,10 @@ export async function saveEntityWithOutbox<T extends { id: string }>(
   actionType: SyncOutboxAction['actionType'],
   record: T
 ): Promise<void> {
+  if (isWriteBlockedByLicense()) {
+    triggerReadOnlyReminder();
+    throw new ReadOnlyLicenseError();
+  }
   const action: SyncOutboxAction = {
     id: generateId('evt'),
     entityType,

@@ -1,5 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { query } from '../../_lib/db.js';
+import { resolveEffectiveEntitlement } from '../../_lib/billing.js';
 import { isSuperAdminEmail } from '../../_lib/env.js';
 import { sendJson } from '../../_lib/http.js';
 import { getAuthenticatedSession } from '../../_lib/session.js';
@@ -35,6 +36,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       [session.userId]
     );
 
+    const license = await resolveEffectiveEntitlement(session.userId).catch(() => null);
+
     sendJson(res, 200, {
       authenticated: true,
       user: {
@@ -59,6 +62,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
             consentedAt: consentRes.rows[0].consented_at,
           }
         : null,
+      entitlement: license?.entitlement || null,
+      leaseToken: license?.leaseToken || null,
     });
   } catch (err) {
     // Graceful response when backend DB is not yet provisioned in local offline dev

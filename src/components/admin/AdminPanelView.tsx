@@ -10,9 +10,13 @@ import {
   UserCheck,
   UserX,
   CheckCircle2,
-  Clock
+  Clock,
+  CreditCard,
+  Save
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { useOptionalEntitlement } from '../../context/EntitlementContext';
+import type { BillingConfigDTO, BillingPlanDTO } from '../../services/billingService';
 import { PageHeader, KpiStrip, Card, Badge, Button } from '../ui';
 
 interface AdminStats {
@@ -47,6 +51,7 @@ interface AuditLogRow {
 
 export const AdminPanelView: React.FC = () => {
   const { apiFetch, user } = useAuth();
+  const entitlementCtx = useOptionalEntitlement();
   const [stats, setStats] = useState<AdminStats | null>(null);
   const [users, setUsers] = useState<AdminUserRow[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLogRow[]>([]);
@@ -54,6 +59,23 @@ export const AdminPanelView: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busyUserId, setBusyUserId] = useState<string | null>(null);
+  const [billingCfg, setBillingCfg] = useState<BillingConfigDTO | null>(null);
+  const [billingPlans, setBillingPlans] = useState<BillingPlanDTO[]>([]);
+  const [savingBilling, setSavingBilling] = useState(false);
+  const [billingMsg, setBillingMsg] = useState<string | null>(null);
+
+  const loadBillingCatalog = useCallback(async () => {
+    try {
+      const res = await apiFetch('/api/billing/catalog');
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.ok) {
+        setBillingCfg(data.config);
+        setBillingPlans(data.plans || []);
+      }
+    } catch {
+      // ignore catalog load failure
+    }
+  }, [apiFetch]);
 
   const loadOverview = useCallback(async () => {
     setLoading(true);
@@ -77,7 +99,45 @@ export const AdminPanelView: React.FC = () => {
 
   useEffect(() => {
     void loadOverview();
-  }, [loadOverview]);
+    void loadBillingCatalog();
+  }, [loadOverview, loadBillingCatalog]);
+
+  const handleSaveBillingCatalog = async () => {
+    if (!billingCfg) return;
+    setSavingBilling(true);
+    setBillingMsg(null);
+    try {
+      const res = await apiFetch('/api/billing/admin-catalog', {
+        method: 'POST',
+        body: JSON.stringify({
+          promoActive: billingCfg.promoActive,
+          promoEndsAt: billingCfg.promoEndsAt,
+          enforceReadOnly: billingCfg.enforceReadOnly,
+          offlineGraceDays: billingCfg.offlineGraceDays,
+          plans: billingPlans.map((p) => ({
+            planId: p.planId,
+            priceCop: p.priceCop,
+            priceUsdCents: p.priceUsdCents,
+            aiMonthlyLimit: p.aiMonthlyLimit,
+            active: p.active,
+          })),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) {
+        setBillingMsg(data.error || 'No se pudo guardar el catálogo.');
+        return;
+      }
+      setBillingCfg(data.config);
+      setBillingPlans(data.plans || []);
+      await entitlementCtx?.refreshCatalogAndEntitlement();
+      setBillingMsg('Precios, promoción y reglas de licencia actualizados en PostgreSQL.');
+    } catch {
+      setBillingMsg('Error de red al guardar el catálogo.');
+    } finally {
+      setSavingBilling(false);
+    }
+  };
 
   const handleUserAction = async (
     userId: string,
@@ -273,6 +333,151 @@ export const AdminPanelView: React.FC = () => {
           </table>
         </div>
       </Card>
+
+      {/* Configurable Pricing, Promo & License Controls */}
+      {billingCfg && (
+        <Card padding="none" className="overflow-hidden">
+          <div className="p-4 border-b border-[#E8E0D0] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <CreditCard className="w-4 h-4 text-[#486859]" />
+              <div>
+                <h2 className="text-sm font-bold text-[#173B33]">
+                  Precios, Acceso Promocional y Licencias (Configurable)
+                </h2>
+                <p className="text-[11px] text-[#6B7A74]">
+                  Ajusta tarifas COP/USD, límite mensual IA y reglas de solo lectura en tiempo real
+                </p>
+              </div>
+            </div>
+            <Button
+              variant="primary"
+              size="sm"
+              disabled={savingBilling}
+              onClick={() => void handleSaveBillingCatalog()}
+              leftIcon={<Save className="w-3.5 h-3.5" />}
+            >
+              {savingBilling ? 'Guardando...' : 'Guardar catálogo'}
+            </Button>
+          </div>
+
+          <div className="p-4 space-y-4 text-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <label className="flex items-center justify-between gap-2 p-3 rounded-xl border border-[#E8E0D0] bg-[#FAF6EF] cursor-pointer">
+                <span className="font-semibold text-[#173B33]">Acceso promocional gratuito</span>
+                <input
+                  type="checkbox"
+                  checked={billingCfg.promoActive}
+                  onChange={(e) => setBillingCfg({ ...billingCfg, promoActive: e.target.checked })}
+                  className="rounded border-[#E8E0D0] text-[#0F3D36]"
+                />
+              </label>
+
+              <label className="flex items-center justify-between gap-2 p-3 rounded-xl border border-[#E8E0D0] bg-[#FAF6EF] cursor-pointer">
+                <span className="font-semibold text-[#173B33]">Exigir modo solo lectura</span>
+                <input
+                  type="checkbox"
+                  checked={billingCfg.enforceReadOnly}
+                  onChange={(e) =>
+                    setBillingCfg({ ...billingCfg, enforceReadOnly: e.target.checked })
+                  }
+                  className="rounded border-[#E8E0D0] text-[#0F3D36]"
+                />
+              </label>
+
+              <div className="flex items-center justify-between gap-2 p-3 rounded-xl border border-[#E8E0D0] bg-[#FAF6EF]">
+                <span className="font-semibold text-[#173B33]">Días de gracia offline</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={60}
+                  value={billingCfg.offlineGraceDays}
+                  onChange={(e) =>
+                    setBillingCfg({
+                      ...billingCfg,
+                      offlineGraceDays: Math.max(1, Number(e.target.value) || 7),
+                    })
+                  }
+                  className="w-16 h-8 px-2 rounded-lg border border-[#E8E0D0] bg-[#FFFDF9] text-right font-bold text-[#173B33]"
+                />
+              </div>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-[#F1EADB] text-[10px] font-semibold uppercase tracking-wider text-[#6B7A74]">
+                  <tr>
+                    <th className="py-2 px-3">Plan</th>
+                    <th className="py-2 px-3">Precio COP</th>
+                    <th className="py-2 px-3">Precio USD (centavos)</th>
+                    <th className="py-2 px-3">Consultas IA / mes</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#E8E0D0]/70">
+                  {billingPlans.map((plan, idx) => (
+                    <tr key={plan.planId}>
+                      <td className="py-2 px-3 font-semibold text-[#173B33]">
+                        {plan.name} <span className="text-[10px] text-[#6B7A74]">({plan.planId})</span>
+                      </td>
+                      <td className="py-2 px-3">
+                        <input
+                          type="number"
+                          min={0}
+                          value={plan.priceCop}
+                          onChange={(e) => {
+                            const next = [...billingPlans];
+                            next[idx] = { ...plan, priceCop: Math.max(0, Number(e.target.value) || 0) };
+                            setBillingPlans(next);
+                          }}
+                          className="w-28 h-8 px-2 rounded-lg border border-[#E8E0D0] bg-[#FFFDF9] tabular-nums"
+                        />
+                      </td>
+                      <td className="py-2 px-3">
+                        <input
+                          type="number"
+                          min={0}
+                          value={plan.priceUsdCents}
+                          onChange={(e) => {
+                            const next = [...billingPlans];
+                            next[idx] = {
+                              ...plan,
+                              priceUsdCents: Math.max(0, Number(e.target.value) || 0),
+                            };
+                            setBillingPlans(next);
+                          }}
+                          className="w-24 h-8 px-2 rounded-lg border border-[#E8E0D0] bg-[#FFFDF9] tabular-nums"
+                        />
+                      </td>
+                      <td className="py-2 px-3">
+                        <input
+                          type="number"
+                          min={0}
+                          max={1000}
+                          value={plan.aiMonthlyLimit}
+                          onChange={(e) => {
+                            const next = [...billingPlans];
+                            next[idx] = {
+                              ...plan,
+                              aiMonthlyLimit: Math.max(0, Number(e.target.value) || 0),
+                            };
+                            setBillingPlans(next);
+                          }}
+                          className="w-20 h-8 px-2 rounded-lg border border-[#E8E0D0] bg-[#FFFDF9] tabular-nums"
+                        />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {billingMsg && (
+              <div className="p-2.5 rounded-xl bg-[#EEF4E3] border border-[#D5E4BD] text-[#173B33] font-semibold">
+                {billingMsg}
+              </div>
+            )}
+          </div>
+        </Card>
+      )}
 
       {/* Recent Security & System Audit Logs */}
       <Card padding="none" className="overflow-hidden">
