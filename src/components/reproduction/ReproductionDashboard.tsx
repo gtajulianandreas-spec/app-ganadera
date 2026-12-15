@@ -15,22 +15,29 @@ import {
   Sparkles,
   ArrowRight
 } from 'lucide-react';
-import type { ReproductionEvent } from '../../types/reproduction';
+import type { MaternalOutcome, PregnancyResult, ReproductionEvent, ServiceProtocol } from '../../types/reproduction';
 import type { Animal } from '../../types/animal';
+import type { InventoryItem } from '../../types/operations';
 import { ReproductionEngine } from '../../services/reproductionEngine';
+import { calculateInbreedingEstimate } from '../../services/calculatorsEngine';
+import { applyInventoryMovement } from '../../services/inventoryService';
 import { db } from '../../db';
 import { saveEntityWithOutbox } from '../../db/mutations';
+import { resolveAnimalPhoto } from '../../services/samplePhotos';
+import { useFarmContext } from '../../context/FarmContext';
 import { generateId } from '../../utils/id';
 
 interface ReproductionDashboardProps {
   animals: Animal[];
   reproEvents: ReproductionEvent[];
+  inventoryItems?: InventoryItem[];
   onRefresh: () => void;
 }
 
 export const ReproductionDashboard: React.FC<ReproductionDashboardProps> = ({
   animals,
   reproEvents,
+  inventoryItems = [],
   onRefresh
 }) => {
   const [activeSubTab, setActiveSubTab] = useState<'gestation' | 'dryoff'>('gestation');
@@ -42,11 +49,55 @@ export const ReproductionDashboard: React.FC<ReproductionDashboardProps> = ({
   const [eventType, setEventType] = useState<ReproductionEvent['eventType']>('insemination');
   const [eventDate, setEventDate] = useState(new Date().toISOString().split('T')[0]);
   const [sireCode, setSireCode] = useState('STRAW-HOL-990');
-  const [pregnancyResult, setPregnancyResult] = useState<'pregnant' | 'open'>('pregnant');
+  const [serviceProtocol, setServiceProtocol] = useState<ServiceProtocol>('ia_convencional');
+  const [strawsUsed, setStrawsUsed] = useState<string>('1');
+  const [donorId, setDonorId] = useState('');
+  const [embryoOrigin, setEmbryoOrigin] = useState('');
+  const [heatTime, setHeatTime] = useState('06:30');
+  const [heatSigns, setHeatSigns] = useState('Moco cristalino y aceptación de monta');
+  const [pregnancyResult, setPregnancyResult] = useState<PregnancyResult>('pregnant');
   const [gestationDays, setGestationDays] = useState<string>('60');
   const [checkMethod, setCheckMethod] = useState<'Palpación rectal' | 'Ecografía' | 'Prueba sanguínea'>('Palpación rectal');
+  const [calvingEase, setCalvingEase] = useState<'easy' | 'assisted' | 'cesarean' | 'dystocic'>('easy');
+  const [maternalOutcome, setMaternalOutcome] = useState<MaternalOutcome>('sana');
+  const [calvesCount, setCalvesCount] = useState<number>(1);
+  const [autoCreateCalves, setAutoCreateCalves] = useState<boolean>(true);
+  const [calf1Tag, setCalf1Tag] = useState('');
+  const [calf1Gender, setCalf1Gender] = useState<'female' | 'male'>('female');
+  const [calf1Weight, setCalf1Weight] = useState('36');
+  const [calf2Tag, setCalf2Tag] = useState('');
+  const [calf2Gender, setCalf2Gender] = useState<'female' | 'male'>('male');
+  const [calf2Weight, setCalf2Weight] = useState('32');
+  const [abortionCause, setAbortionCause] = useState('Causa desconocida / en estudio');
+  const [calfToWeanId, setCalfToWeanId] = useState('');
+  const [weaningWeightKg, setWeaningWeightKg] = useState('165');
+  const [eventError, setEventError] = useState<string | null>(null);
   const [eventNotes, setEventNotes] = useState('');
   const [technician, setTechnician] = useState('Dr. Ricardo Rivas');
+  const [selectedGeneticItemId, setSelectedGeneticItemId] = useState('');
+  const [selectedSireAnimalId, setSelectedSireAnimalId] = useState('');
+
+  const geneticInventory = useMemo(
+    () => inventoryItems.filter(i => i.category === 'semen_straw' || i.category === 'embryo'),
+    [inventoryItems]
+  );
+
+  const inbreedingCheck = useMemo(() => {
+    if (!selectedSireAnimalId || !selectedAnimalId) return null;
+    return calculateInbreedingEstimate(selectedSireAnimalId, selectedAnimalId, animals);
+  }, [selectedSireAnimalId, selectedAnimalId, animals]);
+
+  let farmContext: ReturnType<typeof useFarmContext> | null = null;
+  try {
+    farmContext = useFarmContext();
+  } catch {
+    // optional fallback
+  }
+  const activeFarm = farmContext?.currentFarm;
+  const farmGestationDefault = activeFarm?.gestationDaysDefault || ReproductionEngine.DEFAULT_BOVINE_GESTATION_DAYS;
+  const [gestationDurationOverride, setGestationDurationOverride] = useState<string>(
+    String(farmGestationDefault)
+  );
 
   // Specialized Dry-off form
   const [dryOffCowId, setDryOffCowId] = useState<string>(animals[0]?.id || '');
@@ -95,18 +146,33 @@ export const ReproductionDashboard: React.FC<ReproductionDashboardProps> = ({
     }).filter(item => item.inWindow);
   }, [reproEvents, animalMap]);
 
+  // 6. Herd Reproductive KPIs (IEP, Days Open, Conception Rate, Straws per Conception)
+  const reproKpis = useMemo(
+    () => ReproductionEngine.computeReproductionKpis(animals, reproEvents),
+    [animals, reproEvents]
+  );
+
   const handleSaveEvent = async (e: React.FormEvent) => {
     e.preventDefault();
+    setEventError(null);
     const animal = animalMap.get(selectedAnimalId);
+    if (!animal) return;
 
     let projectedCalvingDate: string | undefined;
     let mandatoryDryOffDate: string | undefined;
 
+    const parsedOverride = Number.parseInt(gestationDurationOverride, 10);
+    const effectiveGestationDays =
+      Number.isFinite(parsedOverride) && parsedOverride >= 100 && parsedOverride <= 400
+        ? parsedOverride
+        : farmGestationDefault;
+
     if (eventType === 'insemination' || eventType === 'bull_service') {
       const dates = ReproductionEngine.calculateDates(
         eventDate,
-        animal?.species || 'bovine',
-        animal?.breedComposition
+        animal.species || 'bovine',
+        animal.breedComposition,
+        effectiveGestationDays
       );
       projectedCalvingDate = dates.projectedCalvingDate;
       mandatoryDryOffDate = dates.mandatoryDryOffDate;
@@ -116,29 +182,114 @@ export const ReproductionDashboard: React.FC<ReproductionDashboardProps> = ({
       conception.setDate(conception.getDate() - days);
       const dates = ReproductionEngine.calculateDates(
         conception.toISOString().split('T')[0],
-        animal?.species || 'bovine',
-        animal?.breedComposition
+        animal.species || 'bovine',
+        animal.breedComposition,
+        effectiveGestationDays
       );
       projectedCalvingDate = dates.projectedCalvingDate;
       mandatoryDryOffDate = dates.mandatoryDryOffDate;
     }
 
+    const createdCalfIds: string[] = [];
+    if (eventType === 'calving' && autoCreateCalves) {
+      const specs = [
+        { tag: calf1Tag.trim(), gender: calf1Gender, weight: Number(calf1Weight) || undefined },
+        ...(calvesCount === 2
+          ? [{ tag: calf2Tag.trim(), gender: calf2Gender, weight: Number(calf2Weight) || undefined }]
+          : []),
+      ];
+
+      for (const spec of specs) {
+        if (!spec.tag) {
+          setEventError('Ingresa la chapeta de cada cría para darla de alta (o desmarca "Crear ficha de cría").');
+          return;
+        }
+        const dup = await db.animals
+          .where('farmId')
+          .equals(animal.farmId)
+          .and((a) => !a.deletedAt && a.earTagCode.toLowerCase() === spec.tag.toLowerCase())
+          .first();
+        if (dup) {
+          setEventError(`La chapeta ${spec.tag} ya existe en esta finca.`);
+          return;
+        }
+      }
+
+      const nowCalf = Date.now();
+      for (const spec of specs) {
+        const calfId = generateId('anm');
+        createdCalfIds.push(calfId);
+        const calf: Animal = {
+          id: calfId,
+          earTagCode: spec.tag.toUpperCase(),
+          species: animal.species || 'bovine',
+          gender: spec.gender,
+          birthDate: eventDate,
+          birthWeightKg: spec.weight,
+          currentWeightKg: spec.weight,
+          currentStage: 'calf',
+          purpose: animal.purpose,
+          breedComposition: animal.breedComposition?.length
+            ? animal.breedComposition
+            : [{ breedId: 'custom', breedName: 'Mestizo', percentage: 100 }],
+          farmId: animal.farmId,
+          lotId: animal.lotId,
+          status: 'active',
+          reproductiveStatus: spec.gender === 'female' ? 'preservicio' : 'no_aplica',
+          lactationStatus: 'no_aplica',
+          originType: 'farm_born',
+          motherId: animal.id,
+          fatherExternalName: sireCode || undefined,
+          conceptionMethod: serviceProtocol === 'te_fiv' ? 'embryo_transfer' : serviceProtocol === 'monta_natural' ? 'natural_service' : 'artificial_insemination',
+          photoUrl: resolveAnimalPhoto(undefined, animal.breedComposition),
+          createdAt: nowCalf,
+          updatedAt: nowCalf,
+          version: 1,
+        };
+        await saveEntityWithOutbox(db.animals, 'animal', 'create', calf);
+      }
+    }
+
     const combinedNotes =
       eventType === 'pregnancy_check'
-        ? `${checkMethod}${pregnancyResult === 'pregnant' ? ` · ~${gestationDays} días de gestación` : ''}${eventNotes.trim() ? ` · ${eventNotes.trim()}` : ''}`
+        ? `${checkMethod}${pregnancyResult === 'pregnant' ? ` · ~${gestationDays} días` : pregnancyResult === 'doubtful' ? ' · Por confirmar' : ' · Vacía'}${eventNotes.trim() ? ` · ${eventNotes.trim()}` : ''}`
+        : eventType === 'heat'
+        ? `Hora: ${heatTime} · Signos: ${heatSigns}${eventNotes.trim() ? ` · ${eventNotes.trim()}` : ''}`
+        : eventType === 'abortion'
+        ? `Causa: ${abortionCause}${eventNotes.trim() ? ` · ${eventNotes.trim()}` : ''}`
         : eventNotes.trim() || undefined;
 
     const newEvent: ReproductionEvent = {
       id: generateId('rep'),
-      farmId: animal?.farmId,
+      farmId: animal.farmId,
       animalId: selectedAnimalId,
       eventType,
       date: eventDate,
+      heatTime: eventType === 'heat' ? heatTime : undefined,
+      heatSigns: eventType === 'heat' ? heatSigns : undefined,
       sireId: sireCode || undefined,
+      serviceProtocol: eventType === 'insemination' || eventType === 'bull_service' ? serviceProtocol : undefined,
+      strawsUsed: eventType === 'insemination' ? Math.max(1, Number.parseInt(strawsUsed, 10) || 1) : undefined,
+      donorId: serviceProtocol === 'te_fiv' && donorId.trim() ? donorId.trim() : undefined,
+      embryoOrigin: serviceProtocol === 'te_fiv' && embryoOrigin.trim() ? embryoOrigin.trim() : undefined,
+      method:
+        serviceProtocol === 'te_fiv'
+          ? 'embryo_transfer'
+          : eventType === 'bull_service' || serviceProtocol === 'monta_natural'
+          ? 'natural_service'
+          : 'artificial_insemination',
       technicianName: technician || undefined,
       pregnancyResult: eventType === 'pregnancy_check' ? pregnancyResult : undefined,
+      daysPregnant: eventType === 'pregnancy_check' && pregnancyResult === 'pregnant' ? Number(gestationDays) || undefined : undefined,
+      gestationDaysUsed: effectiveGestationDays,
       projectedCalvingDate,
       mandatoryDryOffDate,
+      calvingEase: eventType === 'calving' ? calvingEase : undefined,
+      maternalOutcome: eventType === 'calving' ? maternalOutcome : undefined,
+      calvesCount: eventType === 'calving' ? calvesCount : undefined,
+      createdCalfIds: createdCalfIds.length > 0 ? createdCalfIds : undefined,
+      abortionCause: eventType === 'abortion' ? abortionCause : undefined,
+      weaningWeightKg: eventType === 'weaning' ? Number(weaningWeightKg) || undefined : undefined,
       notes: combinedNotes,
       createdAt: Date.now(),
       updatedAt: Date.now()
@@ -146,7 +297,75 @@ export const ReproductionDashboard: React.FC<ReproductionDashboardProps> = ({
 
     await saveEntityWithOutbox(db.reproductionEvents, 'reproduction', 'create', newEvent);
 
+    if (
+      (eventType === 'insemination' || eventType === 'bull_service') &&
+      selectedGeneticItemId
+    ) {
+      const tankItem = geneticInventory.find(i => i.id === selectedGeneticItemId);
+      const qty = Math.max(1, Number.parseInt(strawsUsed, 10) || 1);
+      if (tankItem) {
+        const res = applyInventoryMovement(tankItem, {
+          id: generateId('mov'),
+          date: eventDate,
+          type: 'out',
+          quantity: qty,
+          referenceId: newEvent.id,
+          notes: `Servicio a ${animal.earTagCode}`,
+        });
+        if (res.applied) {
+          await db.inventoryItems.put(res.item);
+        }
+      }
+    }
+
+    // Update independent cow reproductive/lactation states automatically
+    const updatedCow: Animal = { ...animal, updatedAt: Date.now(), version: (animal.version || 1) + 1 };
+    let shouldUpdateCow = false;
+    if (eventType === 'insemination' || eventType === 'bull_service') {
+      updatedCow.reproductiveStatus = 'servida_por_confirmar';
+      shouldUpdateCow = true;
+    } else if (eventType === 'pregnancy_check') {
+      updatedCow.reproductiveStatus =
+        pregnancyResult === 'pregnant'
+          ? 'prenada_confirmada'
+          : pregnancyResult === 'doubtful'
+          ? 'servida_por_confirmar'
+          : 'vacia_abierta';
+      shouldUpdateCow = true;
+    } else if (eventType === 'calving') {
+      updatedCow.reproductiveStatus = 'vacia_abierta';
+      updatedCow.lactationStatus = 'lactante_hato';
+      updatedCow.currentStage = 'adult';
+      shouldUpdateCow = true;
+    } else if (eventType === 'abortion') {
+      updatedCow.reproductiveStatus = 'vacia_abierta';
+      shouldUpdateCow = true;
+    } else if (eventType === 'dry_off') {
+      updatedCow.lactationStatus = 'seca_horra';
+      shouldUpdateCow = true;
+    }
+    if (shouldUpdateCow) {
+      await saveEntityWithOutbox(db.animals, 'animal', 'update', updatedCow);
+    }
+
+    // If weaning, advance selected calf to Levante ('weaned') and log weight if entered
+    if (eventType === 'weaning' && calfToWeanId) {
+      const calfRec = animalMap.get(calfToWeanId);
+      if (calfRec) {
+        const parsedW = Number(weaningWeightKg);
+        await saveEntityWithOutbox(db.animals, 'animal', 'update', {
+          ...calfRec,
+          currentStage: 'weaned',
+          currentWeightKg: parsedW > 0 ? parsedW : calfRec.currentWeightKg,
+          updatedAt: Date.now(),
+          version: (calfRec.version || 1) + 1,
+        });
+      }
+    }
+
     setEventNotes('');
+    setCalf1Tag('');
+    setCalf2Tag('');
     setShowEventModal(false);
     onRefresh();
   };
@@ -169,6 +388,14 @@ export const ReproductionDashboard: React.FC<ReproductionDashboardProps> = ({
     };
 
     await saveEntityWithOutbox(db.reproductionEvents, 'reproduction', 'create', newEvent);
+    if (dryAnimal) {
+      await saveEntityWithOutbox(db.animals, 'animal', 'update', {
+        ...dryAnimal,
+        lactationStatus: 'seca_horra',
+        updatedAt: Date.now(),
+        version: (dryAnimal.version || 1) + 1,
+      });
+    }
 
     setShowDryOffModal(false);
     onRefresh();
@@ -243,6 +470,57 @@ export const ReproductionDashboard: React.FC<ReproductionDashboardProps> = ({
 
       {activeSubTab === 'gestation' ? (
         <>
+          {/* Reproductive KPIs Strip (TASK-030 to TASK-032) */}
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+            {[
+              {
+                label: 'Tasa de Preñez',
+                value: reproKpis.pregnancyRatePercent !== null ? `${reproKpis.pregnancyRatePercent}%` : '—',
+                sub: `${reproKpis.pregnantCount} / ${reproKpis.eligibleFemalesCount} hembras aptas`,
+              },
+              {
+                label: 'Tasa Concepción',
+                value: reproKpis.conceptionRatePercent !== null ? `${reproKpis.conceptionRatePercent}%` : '—',
+                sub: `${reproKpis.confirmedPregnanciesCount} / ${reproKpis.servicesCount} servicios`,
+              },
+              {
+                label: 'IEP Promedio',
+                value: reproKpis.avgCalvingIntervalDays !== null ? `${reproKpis.avgCalvingIntervalDays} d` : 'N/D',
+                sub: 'Intervalo entre partos',
+              },
+              {
+                label: 'Días Abiertos',
+                value: reproKpis.avgDaysOpen !== null ? `${reproKpis.avgDaysOpen} d` : 'N/D',
+                sub: reproKpis.avgCalvingToFirstServiceDays !== null
+                  ? `Parto-1er serv: ${reproKpis.avgCalvingToFirstServiceDays} d`
+                  : 'Parto a preñez',
+              },
+              {
+                label: 'Serv. / Concepción',
+                value: reproKpis.servicesPerConception !== null ? String(reproKpis.servicesPerConception) : '—',
+                sub: `Abortos: ${reproKpis.abortionsCount}`,
+              },
+              {
+                label: 'Pajillas / Preñez',
+                value: reproKpis.strawsPerConception !== null ? String(reproKpis.strawsPerConception) : '—',
+                sub: `${reproKpis.strawsUsedTotal} pajillas usadas`,
+              },
+            ].map((kpi) => (
+              <div
+                key={kpi.label}
+                className="bg-[#FFFDF9] p-3.5 rounded-2xl border border-[#E8E0D0] shadow-2xs"
+              >
+                <span className="text-[10px] font-bold uppercase tracking-wider text-[#6B7A74] block">
+                  {kpi.label}
+                </span>
+                <span className="text-xl font-black text-[#173B33] tabular-nums mt-0.5 block">
+                  {kpi.value}
+                </span>
+                <span className="text-[10px] text-[#6B7A74]">{kpi.sub}</span>
+              </div>
+            ))}
+          </div>
+
           {/* Tri-Dashboard Alert Grid */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         
@@ -675,8 +953,13 @@ export const ReproductionDashboard: React.FC<ReproductionDashboardProps> = ({
             </h2>
 
             <form onSubmit={handleSaveEvent} className="space-y-3 text-xs">
+              {eventError && (
+                <div className="p-2.5 bg-[#FBE4DF] border border-[#F2C0B6] rounded-[10px] text-[#9B3321] font-semibold">
+                  {eventError}
+                </div>
+              )}
               <div>
-                <label className="block font-semibold text-[#173B33] mb-1">Hembra receptora</label>
+                <label className="block font-semibold text-[#173B33] mb-1">Hembra receptora / Madre</label>
                 <select
                   value={selectedAnimalId}
                   onChange={e => setSelectedAnimalId(e.target.value)}
@@ -699,11 +982,13 @@ export const ReproductionDashboard: React.FC<ReproductionDashboardProps> = ({
                     className="w-full px-3 py-2 bg-[#FAF6EF] border border-[#E8E0D0] rounded-[10px] font-medium text-[#173B33]"
                   >
                     <option value="pregnancy_check">Chequeo reproductivo</option>
-                    <option value="insemination">Inseminación artificial</option>
-                    <option value="bull_service">Monta natural</option>
-                    <option value="dry_off">Secado de vaca</option>
-                    <option value="calving">Parto</option>
+                    <option value="insemination">Inseminación / T.E. / IATF</option>
+                    <option value="bull_service">Monta natural (toro)</option>
                     <option value="heat">Celo detectado</option>
+                    <option value="calving">Parto y alta de crías</option>
+                    <option value="weaning">Destete de cría</option>
+                    <option value="abortion">Aborto / pérdida gestacional</option>
+                    <option value="dry_off">Secado de vaca</option>
                   </select>
                 </div>
 
@@ -738,10 +1023,11 @@ export const ReproductionDashboard: React.FC<ReproductionDashboardProps> = ({
                       <label className="block font-semibold text-[#173B33] mb-1">Resultado</label>
                       <select
                         value={pregnancyResult}
-                        onChange={e => setPregnancyResult(e.target.value as any)}
+                        onChange={e => setPregnancyResult(e.target.value as PregnancyResult)}
                         className="w-full px-2.5 py-2 bg-[#FFFDF9] border border-[#E8E0D0] rounded-[10px] font-semibold text-[#173B33]"
                       >
-                        <option value="pregnant">Preñada (Positiva)</option>
+                        <option value="pregnant">Preñada (Confirmada)</option>
+                        <option value="doubtful">Dudosa / Por confirmar</option>
                         <option value="open">Vacía (Abierta)</option>
                       </select>
                     </div>
@@ -790,29 +1076,353 @@ export const ReproductionDashboard: React.FC<ReproductionDashboardProps> = ({
                     />
                   </div>
                 </div>
-              ) : (
-                <div className="grid grid-cols-2 gap-3">
+              ) : eventType === 'heat' ? (
+                <div className="space-y-3 bg-[#FAF6EF] p-3.5 rounded-[14px] border border-[#E8E0D0]">
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block font-semibold text-[#173B33] mb-1">Hora observada</label>
+                      <input
+                        type="time"
+                        value={heatTime}
+                        onChange={e => setHeatTime(e.target.value)}
+                        className="w-full px-2.5 py-1.5 bg-[#FFFDF9] border border-[#E8E0D0] rounded-[10px]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-semibold text-[#173B33] mb-1">Responsable</label>
+                      <input
+                        type="text"
+                        value={technician}
+                        onChange={e => setTechnician(e.target.value)}
+                        className="w-full px-2.5 py-1.5 bg-[#FFFDF9] border border-[#E8E0D0] rounded-[10px]"
+                      />
+                    </div>
+                  </div>
                   <div>
-                    <label className="block font-semibold text-[#173B33] mb-1">Toro / Pajilla Semen</label>
+                    <label className="block font-semibold text-[#173B33] mb-1">Signos de celo</label>
                     <input
                       type="text"
-                      value={sireCode}
-                      onChange={e => setSireCode(e.target.value)}
-                      placeholder="ej. STRAW-HOL-990"
-                      className="w-full px-3 py-2 bg-[#FAF6EF] border border-[#E8E0D0] rounded-[10px]"
+                      value={heatSigns}
+                      onChange={e => setHeatSigns(e.target.value)}
+                      placeholder="Moco cervical, monta pasiva, edema vulvar..."
+                      className="w-full px-2.5 py-1.5 bg-[#FFFDF9] border border-[#E8E0D0] rounded-[10px]"
                     />
+                  </div>
+                </div>
+              ) : eventType === 'calving' ? (
+                <div className="space-y-3 bg-[#FAF6EF] p-3.5 rounded-[14px] border border-[#E8E0D0]">
+                  <div className="grid grid-cols-3 gap-2">
+                    <div>
+                      <label className="block font-semibold text-[#173B33] mb-1">Tipo de parto</label>
+                      <select
+                        value={calvingEase}
+                        onChange={e => setCalvingEase(e.target.value as any)}
+                        className="w-full px-2 py-1.5 bg-[#FFFDF9] border border-[#E8E0D0] rounded-[8px]"
+                      >
+                        <option value="easy">Normal</option>
+                        <option value="assisted">Asistido</option>
+                        <option value="dystocic">Distócico</option>
+                        <option value="cesarean">Cesárea</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block font-semibold text-[#173B33] mb-1">Madre</label>
+                      <select
+                        value={maternalOutcome}
+                        onChange={e => setMaternalOutcome(e.target.value as MaternalOutcome)}
+                        className="w-full px-2 py-1.5 bg-[#FFFDF9] border border-[#E8E0D0] rounded-[8px]"
+                      >
+                        <option value="sana">Sana</option>
+                        <option value="retenida">Retención placenta</option>
+                        <option value="complicada">Complicada</option>
+                        <option value="fallecida">Fallecida</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block font-semibold text-[#173B33] mb-1">Núm. crías</label>
+                      <select
+                        value={calvesCount}
+                        onChange={e => setCalvesCount(Number(e.target.value))}
+                        className="w-full px-2 py-1.5 bg-[#FFFDF9] border border-[#E8E0D0] rounded-[8px]"
+                      >
+                        <option value={1}>1 cría</option>
+                        <option value={2}>2 crías (gemelar)</option>
+                      </select>
+                    </div>
                   </div>
 
-                  <div>
-                    <label className="block font-semibold text-[#173B33] mb-1">Técnico / Inseminador</label>
+                  <label className="inline-flex items-center gap-2 font-semibold text-[#173B33] cursor-pointer">
                     <input
-                      type="text"
-                      value={technician}
-                      onChange={e => setTechnician(e.target.value)}
-                      placeholder="Dr. Ricardo Rivas"
-                      className="w-full px-3 py-2 bg-[#FAF6EF] border border-[#E8E0D0] rounded-[10px]"
+                      type="checkbox"
+                      checked={autoCreateCalves}
+                      onChange={e => setAutoCreateCalves(e.target.checked)}
+                    />
+                    <span>Dar de alta automáticamente la(s) cría(s) en inventario</span>
+                  </label>
+
+                  {autoCreateCalves && (
+                    <div className="space-y-2 pt-1">
+                      <div className="grid grid-cols-3 gap-2">
+                        <input
+                          type="text"
+                          value={calf1Tag}
+                          onChange={e => setCalf1Tag(e.target.value)}
+                          placeholder="Chapeta cría 1 *"
+                          className="px-2.5 py-1.5 bg-[#FFFDF9] border border-[#E8E0D0] rounded-[8px] font-mono"
+                        />
+                        <select
+                          value={calf1Gender}
+                          onChange={e => setCalf1Gender(e.target.value as any)}
+                          className="px-2 py-1.5 bg-[#FFFDF9] border border-[#E8E0D0] rounded-[8px]"
+                        >
+                          <option value="female">Ternera</option>
+                          <option value="male">Ternero</option>
+                        </select>
+                        <input
+                          type="number"
+                          value={calf1Weight}
+                          onChange={e => setCalf1Weight(e.target.value)}
+                          placeholder="Peso kg"
+                          className="px-2.5 py-1.5 bg-[#FFFDF9] border border-[#E8E0D0] rounded-[8px]"
+                        />
+                      </div>
+
+                      {calvesCount === 2 && (
+                        <div className="grid grid-cols-3 gap-2">
+                          <input
+                            type="text"
+                            value={calf2Tag}
+                            onChange={e => setCalf2Tag(e.target.value)}
+                            placeholder="Chapeta cría 2 *"
+                            className="px-2.5 py-1.5 bg-[#FFFDF9] border border-[#E8E0D0] rounded-[8px] font-mono"
+                          />
+                          <select
+                            value={calf2Gender}
+                            onChange={e => setCalf2Gender(e.target.value as any)}
+                            className="px-2 py-1.5 bg-[#FFFDF9] border border-[#E8E0D0] rounded-[8px]"
+                          >
+                            <option value="female">Ternera</option>
+                            <option value="male">Ternero</option>
+                          </select>
+                          <input
+                            type="number"
+                            value={calf2Weight}
+                            onChange={e => setCalf2Weight(e.target.value)}
+                            placeholder="Peso kg"
+                            className="px-2.5 py-1.5 bg-[#FFFDF9] border border-[#E8E0D0] rounded-[8px]"
+                          />
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              ) : eventType === 'abortion' ? (
+                <div className="bg-[#FBE4DF]/50 p-3.5 rounded-[14px] border border-[#F2C0B6]">
+                  <label className="block font-semibold text-[#9B3321] mb-1">Causa de la pérdida gestacional</label>
+                  <input
+                    type="text"
+                    value={abortionCause}
+                    onChange={e => setAbortionCause(e.target.value)}
+                    placeholder="Infecciosa, traumática, neosporosis o desconocida..."
+                    className="w-full px-3 py-1.5 bg-[#FFFDF9] border border-[#E8E0D0] rounded-[10px]"
+                  />
+                </div>
+              ) : eventType === 'weaning' ? (
+                <div className="grid grid-cols-2 gap-3 bg-[#FAF6EF] p-3.5 rounded-[14px] border border-[#E8E0D0]">
+                  <div>
+                    <label className="block font-semibold text-[#173B33] mb-1">Cría a destetar (pasa a Levante)</label>
+                    <select
+                      value={calfToWeanId}
+                      onChange={e => setCalfToWeanId(e.target.value)}
+                      className="w-full px-2.5 py-1.5 bg-[#FFFDF9] border border-[#E8E0D0] rounded-[10px]"
+                    >
+                      <option value="">Selecciona cría...</option>
+                      {animals
+                        .filter((a) => a.currentStage === 'calf' && a.status === 'active')
+                        .map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.earTagCode} {c.name ? `· ${c.name}` : ''}
+                          </option>
+                        ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-[#173B33] mb-1">Peso al destete (kg)</label>
+                    <input
+                      type="number"
+                      step="0.5"
+                      value={weaningWeightKg}
+                      onChange={e => setWeaningWeightKg(e.target.value)}
+                      className="w-full px-2.5 py-1.5 bg-[#FFFDF9] border border-[#E8E0D0] rounded-[10px]"
                     />
                   </div>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block font-semibold text-[#173B33] mb-1">Protocolo / Método</label>
+                      <select
+                        value={serviceProtocol}
+                        onChange={e => setServiceProtocol(e.target.value as ServiceProtocol)}
+                        className="w-full px-3 py-2 bg-[#FAF6EF] border border-[#E8E0D0] rounded-[10px]"
+                      >
+                        <option value="ia_convencional">Inseminación artificial</option>
+                        <option value="iatf">IATF (tiempo fijo)</option>
+                        <option value="te_fiv">Transferencia embriones / FIV</option>
+                        <option value="monta_natural">Monta natural</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block font-semibold text-[#173B33] mb-1">Pajillas usadas</label>
+                      <input
+                        type="number"
+                        min={0}
+                        max={10}
+                        value={strawsUsed}
+                        onChange={e => setStrawsUsed(e.target.value)}
+                        className="w-full px-3 py-2 bg-[#FAF6EF] border border-[#E8E0D0] rounded-[10px] font-bold tabular-nums"
+                      />
+                    </div>
+                  </div>
+
+                  {serviceProtocol === 'te_fiv' && (
+                    <div className="grid grid-cols-2 gap-3">
+                      <input
+                        type="text"
+                        value={donorId}
+                        onChange={e => setDonorId(e.target.value)}
+                        placeholder="Vaca donante"
+                        className="px-3 py-1.5 bg-[#FAF6EF] border border-[#E8E0D0] rounded-[10px]"
+                      />
+                      <input
+                        type="text"
+                        value={embryoOrigin}
+                        onChange={e => setEmbryoOrigin(e.target.value)}
+                        placeholder="Origen embrión / Lab FIV"
+                        className="px-3 py-1.5 bg-[#FAF6EF] border border-[#E8E0D0] rounded-[10px]"
+                      />
+                    </div>
+                  )}
+
+                  {geneticInventory.length > 0 && (
+                    <div className="bg-[#EEF4E3]/70 p-2.5 rounded-[10px] border border-[#C5D9A3]">
+                      <label className="block font-semibold text-[#173B33] mb-1">
+                        Pajilla / Embrión del Termo Genético (descuenta inventario)
+                      </label>
+                      <select
+                        value={selectedGeneticItemId}
+                        onChange={e => {
+                          setSelectedGeneticItemId(e.target.value);
+                          const item = geneticInventory.find(g => g.id === e.target.value);
+                          if (item) {
+                            setSireCode(item.sireName || item.name);
+                          }
+                        }}
+                        className="w-full px-2.5 py-1.5 bg-[#FFFDF9] border border-[#E8E0D0] rounded-[8px] text-xs"
+                      >
+                        <option value="">Entrada manual de pajilla / toro</option>
+                        {geneticInventory.map(g => (
+                          <option key={g.id} value={g.id}>
+                            {g.sireName || g.name} ({g.breed || g.category}) · Disp: {g.stock} {g.unit}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+
+                  {animals.some(a => a.gender === 'male' && a.status === 'active') && (
+                    <div>
+                      <label className="block font-semibold text-[#173B33] mb-1">
+                        Reproductor registrado del hato (chequeo de consanguinidad)
+                      </label>
+                      <select
+                        value={selectedSireAnimalId}
+                        onChange={e => {
+                          setSelectedSireAnimalId(e.target.value);
+                          const bull = animals.find(a => a.id === e.target.value);
+                          if (bull) setSireCode(bull.earTagCode);
+                        }}
+                        className="w-full px-2.5 py-1.5 bg-[#FAF6EF] border border-[#E8E0D0] rounded-[8px] text-xs"
+                      >
+                        <option value="">Sin vincular a ficha de toro interno</option>
+                        {animals
+                          .filter(a => a.gender === 'male' && a.status === 'active')
+                          .map(b => (
+                            <option key={b.id} value={b.id}>
+                              {b.earTagCode} {b.name ? `· ${b.name}` : ''}
+                            </option>
+                          ))}
+                      </select>
+                      {inbreedingCheck && inbreedingCheck.coefficientPct > 0 && (
+                        <div className="mt-1.5 p-2 rounded-[8px] bg-[#FBE4DF] border border-[#F2C0B6] text-[11px] font-semibold text-[#9B3321]">
+                          Alerta de consanguinidad ({inbreedingCheck.coefficientPct}%): comparte ancestros (
+                          {inbreedingCheck.sharedAncestors.map(s => s.label).join(', ')}).
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block font-semibold text-[#173B33] mb-1">Toro / Pajilla Semen</label>
+                      <input
+                        type="text"
+                        value={sireCode}
+                        onChange={e => setSireCode(e.target.value)}
+                        placeholder="ej. STRAW-HOL-990"
+                        className="w-full px-3 py-2 bg-[#FAF6EF] border border-[#E8E0D0] rounded-[10px]"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block font-semibold text-[#173B33] mb-1">Técnico / Inseminador</label>
+                      <input
+                        type="text"
+                        value={technician}
+                        onChange={e => setTechnician(e.target.value)}
+                        placeholder="Dr. Ricardo Rivas"
+                        className="w-full px-3 py-2 bg-[#FAF6EF] border border-[#E8E0D0] rounded-[10px]"
+                      />
+                    </div>
+                  </div>
+
+                  {(eventType === 'insemination' || eventType === 'bull_service') && (
+                    <div className="bg-[#FAF6EF] p-3 rounded-[12px] border border-[#E8E0D0]">
+                      <div className="flex items-center justify-between gap-2 mb-1.5">
+                        <label className="font-semibold text-[#173B33]">
+                          Duración de gestación (días)
+                        </label>
+                        <span className="text-[11px] text-[#6B7A74]">
+                          Predeterminado finca: {farmGestationDefault}d
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="number"
+                          min={100}
+                          max={400}
+                          value={gestationDurationOverride}
+                          onChange={e => setGestationDurationOverride(e.target.value)}
+                          className="w-20 px-2.5 py-1.5 bg-[#FFFDF9] border border-[#E8E0D0] rounded-[8px] font-bold tabular-nums text-[#173B33]"
+                        />
+                        {['285', '283', '292'].map(d => (
+                          <button
+                            key={d}
+                            type="button"
+                            onClick={() => setGestationDurationOverride(d)}
+                            className={`px-2 py-1 rounded-[8px] text-[11px] font-semibold border ${
+                              gestationDurationOverride === d
+                                ? 'bg-[#C5D9A3] text-[#173B33] border-[#9BB677]'
+                                : 'bg-[#FFFDF9] text-[#6B7A74] border-[#E8E0D0]'
+                            }`}
+                          >
+                            {d}d
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
 

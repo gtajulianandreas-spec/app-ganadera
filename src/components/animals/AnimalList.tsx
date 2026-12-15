@@ -15,7 +15,8 @@ import {
   ChevronRight,
   PawPrint,
   Users,
-  Wifi
+  Wifi,
+  FileText
 } from 'lucide-react';
 import type { Animal, Lot, Farm } from '../../types/animal';
 import { resolveAnimalPhoto } from '../../services/samplePhotos';
@@ -52,6 +53,7 @@ export const AnimalList: React.FC<AnimalListProps> = ({
   const [selectedGender, setSelectedGender] = useState<string>('all');
   const [selectedStage, setSelectedStage] = useState<string>('all');
   const [selectedLotId, setSelectedLotId] = useState<string>('all');
+  const [includeInactive, setIncludeInactive] = useState<boolean>(false);
   const [sortBy, setSortBy] = useState<'tag_asc' | 'weight_desc' | 'weight_asc' | 'recent'>('tag_asc');
   const [viewMode, setViewMode] = useState<'table' | 'grid'>('table');
 
@@ -102,7 +104,8 @@ export const AnimalList: React.FC<AnimalListProps> = ({
     purposeFilter !== 'all' ||
     selectedGender !== 'all' ||
     selectedStage !== 'all' ||
-    selectedLotId !== 'all';
+    selectedLotId !== 'all' ||
+    includeInactive;
 
   const resetFilters = () => {
     setSearchTerm('');
@@ -110,16 +113,23 @@ export const AnimalList: React.FC<AnimalListProps> = ({
     setSelectedGender('all');
     setSelectedStage('all');
     setSelectedLotId('all');
+    setIncludeInactive(false);
   };
 
-  // Filter & sort animals
+  // Filter & sort animals (exclude sold/deceased/transferred from active inventory unless toggled)
   const filteredAnimals = useMemo(() => {
     const list = purposeScopedAnimals.filter((a) => {
+      const isActiveStatus = a.status === 'active' || a.status === 'quarantined';
+      if (!includeInactive && !isActiveStatus) return false;
+
       const matchesSearch =
         !effectiveSearch ||
         a.earTagCode.toLowerCase().includes(effectiveSearch) ||
         (a.name && a.name.toLowerCase().includes(effectiveSearch)) ||
-        (a.electronicId && a.electronicId.toLowerCase().includes(effectiveSearch));
+        (a.electronicId && a.electronicId.toLowerCase().includes(effectiveSearch)) ||
+        (a.tattooCode && a.tattooCode.toLowerCase().includes(effectiveSearch)) ||
+        (a.brandMark && a.brandMark.toLowerCase().includes(effectiveSearch)) ||
+        (a.otherIdentifiers && a.otherIdentifiers.toLowerCase().includes(effectiveSearch));
 
       const matchesGender = selectedGender === 'all' || a.gender === selectedGender;
       const matchesStage = selectedStage === 'all' || a.currentStage === selectedStage;
@@ -136,6 +146,7 @@ export const AnimalList: React.FC<AnimalListProps> = ({
     });
   }, [
     purposeScopedAnimals,
+    includeInactive,
     effectiveSearch,
     selectedGender,
     selectedStage,
@@ -156,11 +167,42 @@ export const AnimalList: React.FC<AnimalListProps> = ({
     URL.revokeObjectURL(url);
   };
 
-  const stageLabel = (stage: Animal['currentStage']) => {
-    if (stage === 'calf') return 'Ternero';
-    if (stage === 'weaned') return 'Destete';
-    if (stage === 'juvenile') return 'Novillo';
-    return 'Adulto';
+  const handleExportPdf = async () => {
+    const { exportTableToPdf } = await import('../../services/reportExportService');
+    const activeFarm = farms?.find(f => f.id === currentFarmId);
+    exportTableToPdf({
+      title: 'Inventario de Ganado',
+      subtitle: `${filteredAnimals.length} animales filtrados`,
+      farmName: activeFarm?.name || 'Consolidado de Fincas',
+      columns: ['Chapeta', 'Nombre', 'Sexo', 'Etapa', 'Raza', 'Peso (kg)', 'Estado'],
+      rows: filteredAnimals.map(a => [
+        a.earTagCode,
+        a.name || '—',
+        a.gender,
+        stageLabel(a.currentStage, a.gender),
+        a.breedComposition.map(b => `${b.percentage}% ${b.breedName}`).join(', '),
+        a.currentWeightKg ?? '—',
+        a.status,
+      ]),
+    });
+  };
+
+  const stageLabel = (stage: Animal['currentStage'], gender?: Animal['gender']) => {
+    if (stage === 'calf') return gender === 'female' ? 'Ternera (cría)' : 'Ternero (cría)';
+    if (stage === 'weaned') return 'Levante';
+    if (stage === 'juvenile') return gender === 'female' ? 'Novilla' : 'Novillo';
+    return gender === 'female' ? 'Vaca' : 'Toro';
+  };
+
+  const statusBadgeInfo = (animal: Animal): { label: string; variant: 'success' | 'warning' | 'danger' | 'neutral' } => {
+    if (animal.status === 'sold') return { label: 'Vendido', variant: 'neutral' };
+    if (animal.status === 'deceased') return { label: 'Fallecido', variant: 'danger' };
+    if (animal.status === 'transferred') return { label: 'Trasladado', variant: 'neutral' };
+    if (animal.status === 'quarantined') return { label: 'Cuarentena', variant: 'warning' };
+    if (animal.reproductiveStatus === 'prenada_confirmada') return { label: 'Preñada', variant: 'success' };
+    if (animal.lactationStatus === 'seca_horra') return { label: 'Seca / Horra', variant: 'warning' };
+    if (animal.lactationStatus === 'preparto') return { label: 'Preparto', variant: 'warning' };
+    return { label: 'Activo', variant: 'success' };
   };
 
   const purposeLabel = (purpose: Animal['purpose']) => {
@@ -210,6 +252,22 @@ export const AnimalList: React.FC<AnimalListProps> = ({
                 Buscar por foto
               </Button>
             )}
+            <Button
+              variant="secondary"
+              size="md"
+              onClick={handleExportExcel}
+              leftIcon={<Download className="w-4 h-4 text-[#2F5D3A]" strokeWidth={1.6} />}
+            >
+              Excel
+            </Button>
+            <Button
+              variant="secondary"
+              size="md"
+              onClick={handleExportPdf}
+              leftIcon={<FileText className="w-4 h-4 text-[#C8602F]" strokeWidth={1.6} />}
+            >
+              PDF
+            </Button>
           </>
         }
       />
@@ -400,14 +458,14 @@ export const AnimalList: React.FC<AnimalListProps> = ({
                 <option value="recent">Orden: Más recientes</option>
               </select>
 
-              <button
-                type="button"
-                onClick={handleExportExcel}
-                className="px-3 py-2 rounded-[10px] text-xs font-semibold text-[#173B33] bg-[#FFFDF9] hover:bg-[#F1EADB] border border-[#E8E0D0] inline-flex items-center gap-1.5"
-              >
-                <Download className="w-3.5 h-3.5 text-[#486859]" strokeWidth={1.6} />
-                <span>Exportar Excel</span>
-              </button>
+              <label className="inline-flex items-center gap-1.5 px-3 py-2 bg-[#FAF6EF] border border-[#E8E0D0] rounded-[10px] font-medium text-[#173B33] text-xs cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={includeInactive}
+                  onChange={(e) => setIncludeInactive(e.target.checked)}
+                />
+                <span>Ver bajas y ventas</span>
+              </label>
 
               {hasActiveFilters && (
                 <button
@@ -485,8 +543,8 @@ export const AnimalList: React.FC<AnimalListProps> = ({
                             <span className="font-bold text-[#173B33] text-[14px] truncate">
                               {animal.name || animal.earTagCode}
                             </span>
-                            <Badge variant="success" className="text-[10px] px-2 py-0.5">
-                              Activo
+                            <Badge variant={statusBadgeInfo(animal).variant} className="text-[10px] px-2 py-0.5">
+                              {statusBadgeInfo(animal).label}
                             </Badge>
                           </div>
                           <div className="text-xs text-[#6B7A74] font-mono mt-0.5">
@@ -619,12 +677,7 @@ export const AnimalList: React.FC<AnimalListProps> = ({
 
                           {/* Sex & Stage */}
                           <td className="py-3 px-2.5 text-[#173B33] whitespace-nowrap">
-                            {animal.gender === 'female'
-                              ? 'Hembra'
-                              : animal.gender === 'male'
-                              ? 'Macho'
-                              : 'Castrado'}
-                            , {stageLabel(animal.currentStage)}
+                            {stageLabel(animal.currentStage, animal.gender)}
                           </td>
 
                           {/* Lot */}
@@ -648,7 +701,9 @@ export const AnimalList: React.FC<AnimalListProps> = ({
 
                           {/* Status Badge */}
                           <td className="py-3 px-2.5 whitespace-nowrap">
-                            <Badge variant="success">Activo</Badge>
+                            <Badge variant={statusBadgeInfo(animal).variant}>
+                              {statusBadgeInfo(animal).label}
+                            </Badge>
                           </td>
 
                           {/* Chevron */}

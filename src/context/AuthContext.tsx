@@ -5,11 +5,13 @@ import { syncEngine } from '../sync/engine';
 
 export interface AuthUser {
   id: string;
-  email: string;
+  email: string | null;
   emailVerified: boolean;
   fullName: string;
   avatarUrl: string | null;
   role: string;
+  isDeviceAccount?: boolean;
+  deviceLabel?: string | null;
   isAdmin?: boolean;
 }
 

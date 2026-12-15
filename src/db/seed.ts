@@ -13,7 +13,8 @@ export async function clearAllDatabaseForFreshStart(): Promise<void> {
   await db.transaction('rw', [
     db.farms, db.pastures, db.lots, db.animals,
     db.reproductionEvents, db.milkingRecords, db.weightRecords,
-    db.healthRecords, db.financialRecords, db.settings, db.syncOutbox
+    db.healthRecords, db.financialRecords, db.settings, db.syncOutbox,
+    db.syncCursors, db.syncConflicts, db.pendingReviews, db.localMedia
   ], async () => {
     await db.farms.clear();
     await db.pastures.clear();
@@ -26,8 +27,12 @@ export async function clearAllDatabaseForFreshStart(): Promise<void> {
     await db.financialRecords.clear();
     await db.settings.clear();
     await db.syncOutbox.clear();
+    await db.syncCursors.clear();
+    await db.syncConflicts.clear();
+    await db.pendingReviews.clear();
+    await db.localMedia.clear();
   });
-  syncEngine.resetSyncCursor();
+  await syncEngine.resetSyncCursor();
 }
 
 /**
@@ -54,6 +59,9 @@ export async function ensureCleanDefaultFarm(clearAll = false): Promise<void> {
     areaHectares: 50,
     cattleBreedDefault: 'Doble propósito',
     purpose: 'dual_purpose',
+    productionStages: ['ciclo_completo'],
+    exploitationModality: 'convencional',
+    gestationDaysDefault: 285,
     createdAt: now,
     updatedAt: now,
   });
@@ -148,21 +156,39 @@ export async function seedDemoDataIfEmpty(forceReset = false) {
       id: 'pas-1', 
       farmId: 'farm-1', 
       name: 'Potrero 1 - El Rodeo', 
-      areaHectares: 40, 
-      grassType: 'Brachiaria Brizantha', 
-      capacityAnimalUnits: 45, 
-      restingDays: 28, 
+      areaHectares: 12,
+      areaUnit: 'ha',
+      grassType: 'Kikuyo + Trébol Blanco',
+      fencingType: 'electric',
+      capacityAnimalUnits: 32, 
+      restingDays: 0,
+      targetRestDays: 38,
+      lastRotatedDate: new Date().toISOString().split('T')[0],
+      forageSpecies: [
+        { name: 'Kikuyo (Cenchrus clandestinus)', group: 'graminea', percentage: 75 },
+        { name: 'Trébol blanco', group: 'leguminosa', percentage: 25 },
+      ],
+      waterSources: ['Bebedero automático'],
       status: 'occupied', 
       updatedAt: Date.now() 
     },
     { 
       id: 'pas-2', 
       farmId: 'farm-1', 
-      name: 'Potrero 2 - La Ceiba', 
-      areaHectares: 45, 
-      grassType: 'Estrella Africana', 
-      capacityAnimalUnits: 50, 
-      restingDays: 24, 
+      name: 'Potrero 2 - La Pradera Alta', 
+      areaHectares: 14,
+      areaUnit: 'ha',
+      grassType: 'Raigrás + Azul Orchoro',
+      fencingType: 'fixed',
+      capacityAnimalUnits: 35, 
+      restingDays: 40,
+      targetRestDays: 35,
+      forageSpecies: [
+        { name: 'Raigrás perenne', group: 'graminea', percentage: 70 },
+        { name: 'Azul orchoro', group: 'graminea', percentage: 15 },
+        { name: 'Trébol rojo', group: 'leguminosa', percentage: 15 },
+      ],
+      waterSources: ['Reservorio / Bebedero'],
       status: 'resting', 
       updatedAt: Date.now() 
     }

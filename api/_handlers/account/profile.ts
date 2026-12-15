@@ -95,7 +95,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
 
       if (newEmail) {
         const normalized = newEmail.toLowerCase();
-        if (normalized === session.email.toLowerCase()) {
+        if (session.email && normalized === session.email.toLowerCase()) {
           sendJson(res, 400, { error: 'El nuevo correo es igual a tu correo actual.' });
           return;
         }

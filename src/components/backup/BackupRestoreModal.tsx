@@ -9,8 +9,20 @@ import {
   ShieldCheck, 
   HardDrive
 } from 'lucide-react';
-import { createFullBackup, downloadBackupFile, restoreFromBackup } from '../../db/backup';
+import {
+  createFullBackup,
+  downloadBackupFile,
+  restoreFromBackup,
+  getAutoBackupConfig,
+  saveAutoBackupConfig,
+  runAutoBackupIfDue,
+  listStoredAutoBackupIds,
+  downloadStoredBackup,
+  restoreStoredBackup,
+  AUTO_BACKUP_RETENTION_LIMIT,
+} from '../../db/backup';
 import { db } from '../../db';
+import { useFarmContext } from '../../context/FarmContext';
 import type { BackupMetadata } from '../../types/sync';
 
 interface BackupRestoreModalProps {
@@ -23,26 +35,63 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
   onRestored
 }) => {
   const [backups, setBackups] = useState<BackupMetadata[]>([]);
+  const [storedIds, setStoredIds] = useState<Set<string>>(new Set());
+  const [intervalHours, setIntervalHours] = useState<number>(0);
+  const [lastAutoTs, setLastAutoTs] = useState<number | undefined>(undefined);
   const [isExporting, setIsExporting] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  let currentRole = 'owner';
+  let farmName = 'Hacienda';
+  try {
+    const fc = useFarmContext();
+    currentRole = fc.currentRole;
+    farmName = fc.currentFarm?.name || 'Hacienda';
+  } catch {
+    // optional fallback
+  }
+  const canRestore = currentRole === 'owner' || currentRole === 'admin';
+
+  const refreshBackups = async () => {
+    const [list, stored, cfg] = await Promise.all([
+      db.backups.reverse().toArray(),
+      listStoredAutoBackupIds(),
+      getAutoBackupConfig(),
+    ]);
+    setBackups(list);
+    setStoredIds(stored);
+    setIntervalHours(cfg.intervalHours);
+    setLastAutoTs(cfg.lastBackupTimestamp);
+  };
+
   useEffect(() => {
-    async function loadBackups() {
-      const list = await db.backups.reverse().toArray();
-      setBackups(list);
-    }
-    loadBackups();
+    refreshBackups();
   }, []);
+
+  const handleIntervalChange = async (hours: number) => {
+    await saveAutoBackupConfig(hours);
+    setIntervalHours(hours);
+    if (hours > 0) {
+      const created = await runAutoBackupIfDue(farmName);
+      if (created) {
+        setStatusMessage(`Copia automática activada (cada ${hours}h) y primera instantánea guardada.`);
+      } else {
+        setStatusMessage(`Programación automática actualizada: cada ${hours} horas.`);
+      }
+    } else {
+      setStatusMessage('Copias automáticas desactivadas.');
+    }
+    await refreshBackups();
+  };
 
   const handleCreateAndDownload = async () => {
     setIsExporting(true);
     try {
-      const blob = await createFullBackup('Respaldo manual desde panel de control');
-      downloadBackupFile(blob, 'Hacienda_La_Pradera');
+      const blob = await createFullBackup(`Respaldo manual (${farmName})`);
+      downloadBackupFile(blob, farmName);
       setStatusMessage('Respaldo generado y descargado correctamente en tu equipo.');
-      const list = await db.backups.reverse().toArray();
-      setBackups(list);
+      await refreshBackups();
     } catch (err: any) {
       setStatusMessage('Error generando el respaldo: ' + err.message);
     } finally {
@@ -51,6 +100,10 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
   };
 
   const handleRestoreFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (!canRestore) {
+      setStatusMessage('Solo Propietario o Administrador pueden restaurar respaldos.');
+      return;
+    }
     const file = e.target.files?.[0];
     if (!file) return;
 
@@ -59,6 +112,24 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
     }
 
     const res = await restoreFromBackup(file);
+    setStatusMessage(res.message);
+    if (res.success) {
+      setTimeout(() => {
+        onRestored();
+        onClose();
+      }, 1200);
+    }
+  };
+
+  const handleRestoreLocalSnapshot = async (backupId: string) => {
+    if (!canRestore) {
+      setStatusMessage('Solo Propietario o Administrador pueden restaurar respaldos.');
+      return;
+    }
+    if (!confirm('¿Restaurar esta copia automática local? Reemplazará los datos actuales.')) {
+      return;
+    }
+    const res = await restoreStoredBackup(backupId);
     setStatusMessage(res.message);
     if (res.success) {
       setTimeout(() => {
@@ -112,6 +183,44 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
             </div>
           </div>
 
+          {/* Auto-backup Schedule Card (TASK-165) */}
+          <div className="p-4 bg-[#FAF6EF] rounded-2xl border border-[#E8E0D0] space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Clock className="w-4 h-4 text-[#0F3D36]" />
+                <span className="font-bold text-[#173B33]">Programación de Copias Automáticas</span>
+              </div>
+              <span className="text-[10px] font-semibold text-[#6B7A74]">
+                Retención: últimas {AUTO_BACKUP_RETENTION_LIMIT} copias
+              </span>
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              {[
+                { label: 'Desactivado', hours: 0 },
+                { label: 'Cada 24 horas', hours: 24 },
+                { label: 'Cada 7 días', hours: 168 },
+              ].map(opt => (
+                <button
+                  key={opt.hours}
+                  type="button"
+                  onClick={() => handleIntervalChange(opt.hours)}
+                  className={`px-2.5 py-2 rounded-xl font-semibold border transition-colors ${
+                    intervalHours === opt.hours
+                      ? 'bg-[#0F3D36] text-white border-[#0F3D36]'
+                      : 'bg-white text-[#173B33] border-[#E8E0D0] hover:bg-gray-50'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+            {lastAutoTs && (
+              <p className="text-[11px] text-[#2F5D3A] font-medium">
+                Última copia automática local: {new Date(lastAutoTs).toLocaleString('es-CO')}
+              </p>
+            )}
+          </div>
+
           {/* Action Boxes */}
           <div className="grid grid-cols-2 gap-3">
             
@@ -150,10 +259,12 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
               />
               <button
                 onClick={() => fileInputRef.current?.click()}
-                className="w-full inline-flex items-center justify-center px-3 py-2 font-bold rounded-xl bg-white hover:bg-gray-100 text-gray-800 border border-gray-300 shadow-2xs transition-colors"
+                disabled={!canRestore}
+                title={canRestore ? 'Cargar respaldo' : 'Solo Propietario o Administrador'}
+                className="w-full inline-flex items-center justify-center px-3 py-2 font-bold rounded-xl bg-white hover:bg-gray-100 disabled:opacity-50 text-gray-800 border border-gray-300 shadow-2xs transition-colors"
               >
                 <Upload className="w-3.5 h-3.5 mr-1.5 text-gray-600" />
-                Cargar Archivo
+                {canRestore ? 'Cargar Archivo' : 'Solo Admin / Dueño'}
               </button>
             </div>
 
@@ -175,9 +286,31 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
                         <span className="text-[10px] text-gray-400 block">{b.description}</span>
                       </div>
                     </div>
-                    <span className="font-semibold text-gray-600 text-[11px]">
-                      {b.animalCount} animales ({(b.fileSizeBytes / 1024).toFixed(1)} KB)
-                    </span>
+                    <div className="flex items-center gap-2">
+                      <span className="font-semibold text-gray-600 text-[11px]">
+                        {b.animalCount} cab. ({(b.fileSizeBytes / 1024).toFixed(1)} KB)
+                      </span>
+                      {storedIds.has(b.id) && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => downloadStoredBackup(b.id, farmName)}
+                            className="px-2 py-1 rounded-lg bg-white border border-gray-200 text-[10px] font-bold text-gray-700 hover:bg-gray-100"
+                          >
+                            Descargar
+                          </button>
+                          {canRestore && (
+                            <button
+                              type="button"
+                              onClick={() => handleRestoreLocalSnapshot(b.id)}
+                              className="px-2 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-[10px] font-bold text-emerald-800 hover:bg-emerald-100"
+                            >
+                              Restaurar
+                            </button>
+                          )}
+                        </>
+                      )}
+                    </div>
                   </div>
                 ))}
               </div>

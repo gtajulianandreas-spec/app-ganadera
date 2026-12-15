@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { ReproductionEngine } from '../reproductionEngine';
+import { resolveFarmProfileCapabilities, canRoleViewFinances } from '../farmProfileService';
+import { stripHeavyMediaForOutbox } from '../../db/mutations';
 import { FinancialEngine } from '../financialEngine';
 import { StageTransitionEngine } from '../stageTransitionEngine';
 import { ExcelService, parseExcelDate } from '../excelService';
@@ -11,24 +13,36 @@ import type { FinancialRecord } from '../../types/finance';
 import type { MilkingRecord, WeightRecord } from '../../types/production';
 
 describe('ReproductionEngine', () => {
-  it('should return 283 days for Bos taurus (Holstein)', () => {
-    const days = ReproductionEngine.getGestationPeriodDays('bovine', [
+  it('should default bovine gestation to 285 days with explicit override option', () => {
+    const defaultDays = ReproductionEngine.getGestationPeriodDays('bovine', [
       { breedId: 'hol', breedName: 'Holstein', percentage: 100 }
     ]);
-    expect(days).toBe(283);
+    expect(defaultDays).toBe(285);
+
+    expect(
+      ReproductionEngine.getGestationPeriodDays('bovine', undefined, 290)
+    ).toBe(290);
   });
 
-  it('should return 292 days for Bos indicus (Brahman >= 50%)', () => {
-    const daysBrahman = ReproductionEngine.getGestationPeriodDays('bovine', [
-      { breedId: 'brh', breedName: 'Brahman Blanco', percentage: 100 }
-    ]);
-    expect(daysBrahman).toBe(292);
+  it('should suggest 283d for Bos taurus and 292d for Bos indicus (>= 50%)', () => {
+    expect(
+      ReproductionEngine.getSuggestedBreedGestationDays('bovine', [
+        { breedId: 'hol', breedName: 'Holstein', percentage: 100 }
+      ])
+    ).toBe(283);
 
-    const daysGyr = ReproductionEngine.getGestationPeriodDays('bovine', [
-      { breedId: 'gyr', breedName: 'Gyr Lechero', percentage: 75 },
-      { breedId: 'hol', breedName: 'Holstein', percentage: 25 }
-    ]);
-    expect(daysGyr).toBe(292);
+    expect(
+      ReproductionEngine.getSuggestedBreedGestationDays('bovine', [
+        { breedId: 'brh', breedName: 'Brahman Blanco', percentage: 100 }
+      ])
+    ).toBe(292);
+
+    expect(
+      ReproductionEngine.getSuggestedBreedGestationDays('bovine', [
+        { breedId: 'gyr', breedName: 'Gyr Lechero', percentage: 75 },
+        { breedId: 'hol', breedName: 'Holstein', percentage: 25 }
+      ])
+    ).toBe(292);
   });
 
   it('should return species-specific gestation periods', () => {
@@ -39,15 +53,53 @@ describe('ReproductionEngine', () => {
     expect(ReproductionEngine.getGestationPeriodDays('caprine')).toBe(150);
   });
 
-  it('should calculate projected calving date and mandatory dry-off (60 days prior)', () => {
-    const result = ReproductionEngine.calculateDates('2026-01-01', 'bovine', [
-      { breedId: 'hol', breedName: 'Holstein', percentage: 100 }
-    ]);
+  it('should calculate projected calving date and mandatory dry-off (285d default and 283d override)', () => {
+    const defaultResult = ReproductionEngine.calculateDates('2026-01-01', 'bovine');
+    // 2026-01-01 + 285 days = 2026-10-13
+    expect(defaultResult.projectedCalvingDate).toBe('2026-10-13');
+    // 2026-10-13 - 60 days = 2026-08-14
+    expect(defaultResult.mandatoryDryOffDate).toBe('2026-08-14');
+    expect(defaultResult.gestationDaysUsed).toBe(285);
 
-    // 2026-01-01 + 283 days = 2026-10-11
-    expect(result.projectedCalvingDate).toBe('2026-10-11');
-    // 2026-10-11 - 60 days = 2026-08-12
-    expect(result.mandatoryDryOffDate).toBe('2026-08-12');
+    const overrideResult = ReproductionEngine.calculateDates('2026-01-01', 'bovine', undefined, 283);
+    expect(overrideResult.projectedCalvingDate).toBe('2026-10-11');
+    expect(overrideResult.mandatoryDryOffDate).toBe('2026-08-12');
+  });
+});
+
+describe('FarmProfileService & Lightweight Cloud Outbox', () => {
+  it('adapts module visibility to productive system & stages without deleting data', () => {
+    const beefFinish = resolveFarmProfileCapabilities({
+      id: 'f-1',
+      name: 'Ceba Norte',
+      ownerName: 'Juan',
+      country: 'Colombia',
+      currency: 'COP',
+      areaHectares: 120,
+      purpose: 'beef',
+      productionStages: ['levante', 'ceba'],
+      exploitationModality: 'silvopastoril',
+      gestationDaysDefault: 285,
+      createdAt: 1,
+      updatedAt: 1,
+    });
+    expect(beefFinish.showBeef).toBe(true);
+    expect(beefFinish.showMilk).toBe(false);
+    expect(beefFinish.showBreeding).toBe(false);
+    expect(beefFinish.modalityLabel).toBe('Silvopastoril');
+    expect(canRoleViewFinances('worker')).toBe(false);
+    expect(canRoleViewFinances('veterinarian')).toBe(false);
+    expect(canRoleViewFinances('owner')).toBe(true);
+  });
+
+  it('strips oversized inline data URLs from sync outbox while marking photoLocalOnly', () => {
+    const bigImage = 'data:image/jpeg;base64,' + 'A'.repeat(40000);
+    const out = stripHeavyMediaForOutbox({ id: 'a1', earTagCode: '101', photoUrl: bigImage });
+    expect(out.photoUrl).toBeUndefined();
+    expect(out.photoLocalOnly).toBe(true);
+
+    const smallBreedPath = stripHeavyMediaForOutbox({ id: 'a2', photoUrl: '/images/breeds/holstein.jpg' });
+    expect(smallBreedPath.photoUrl).toBe('/images/breeds/holstein.jpg');
   });
 });
 

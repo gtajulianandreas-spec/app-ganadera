@@ -13,12 +13,14 @@ export const MAX_SESSION_AGE_SECONDS = 30 * 24 * 60 * 60; // 30 days absolute ma
 export interface AuthenticatedSession {
   sessionId: string;
   userId: string;
-  email: string;
+  email: string | null;
   emailVerified: boolean;
   fullName: string;
   avatarUrl: string | null;
   role: string;
   status: string;
+  isDeviceAccount: boolean;
+  deviceLabel: string | null;
   csrfTokenHash: string;
   createdAt: string;
   lastSeenAt: string;
@@ -101,19 +103,22 @@ export async function getAuthenticatedSession(req: VercelRequest): Promise<Authe
   const res = await query<{
     session_id: string;
     user_id: string;
-    email: string;
+    email: string | null;
     email_verified: boolean;
     full_name: string;
     avatar_url: string | null;
     role: string;
     status: string;
+    is_device_account: boolean;
+    device_label: string | null;
     csrf_token_hash: string;
     created_at: string;
     last_seen_at: string;
     expires_at: string;
   }>(
     `SELECT s.id AS session_id, s.user_id, s.csrf_token_hash, s.created_at, s.last_seen_at, s.expires_at,
-            u.email, u.email_verified, u.full_name, u.avatar_url, u.role, u.status
+            u.email, u.email_verified, u.full_name, u.avatar_url, u.role, u.status,
+            u.is_device_account, u.device_label
      FROM user_sessions s
      INNER JOIN users u ON u.id = s.user_id
      WHERE s.id = $1
@@ -147,6 +152,8 @@ export async function getAuthenticatedSession(req: VercelRequest): Promise<Authe
     avatarUrl: row.avatar_url,
     role: row.role,
     status: row.status,
+    isDeviceAccount: Boolean(row.is_device_account),
+    deviceLabel: row.device_label || null,
     csrfTokenHash: row.csrf_token_hash,
     createdAt: row.created_at,
     lastSeenAt: row.last_seen_at,

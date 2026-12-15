@@ -1,3 +1,5 @@
+export type MilkDiscardReason = 'retiro_medicamento' | 'mastitis' | 'calostro' | 'otro';
+
 export interface MilkingRecord {
   id: string;
   farmId?: string;
@@ -5,14 +7,22 @@ export interface MilkingRecord {
   date: string; // YYYY-MM-DD
   shift: 'AM' | 'PM' | 'NOON';
   liters: number;
+  discardedLiters?: number;
+  discardReason?: MilkDiscardReason;
+  lactationNumber?: number;
+  daysInMilk?: number;
   fatPercentage?: number;
   proteinPercentage?: number;
   somaticCellCount?: number;
+  sampleOrigin?: 'animal' | 'tanque';
+  microbiologyNotes?: string;
   calfConsumptionLiters?: number;
   milkerName?: string;
   notes?: string;
   createdAt: number;
 }
+
+export type WeightMilestone = 'nacimiento' | 'inicial' | 'destete' | 'ano' | 'periodico' | 'venta';
 
 export interface WeightRecord {
   id: string;
@@ -20,8 +30,11 @@ export interface WeightRecord {
   animalId: string;
   date: string; // YYYY-MM-DD
   weightKg: number;
+  milestone?: WeightMilestone;
   averageDailyGainKg?: number; // ADG / GDP
   bodyConditionScore?: number; // 1-5 or 1-9
+  bodyConditionScale?: '1-5' | '1-9';
+  evaluatorName?: string;
   source: 'manual' | 'bluetooth_scale' | 'tape_estimate';
   notes?: string;
   createdAt: number;
@@ -34,14 +47,33 @@ export interface HealthRecord {
   farmId?: string;
   animalId: string;
   date: string;
-  type: 'vaccine' | 'treatment' | 'antiparasitic' | 'mastitis' | 'castration' | 'checkup';
+  type:
+    | 'vaccine'
+    | 'treatment'
+    | 'antiparasitic'
+    | 'mastitis'
+    | 'castration'
+    | 'checkup'
+    | 'lactotropin'
+    | 'surgery'
+    | 'lab_exam'
+    | 'hoof_care'
+    | 'metabolic'
+    | 'quarantine'
+    | 'welfare';
+  mastitisType?: 'clinica' | 'subclinica';
   diagnosis?: string;
+  clinicalSigns?: string;
+  episodeStatus?: 'open' | 'closed';
+  closedDate?: string;
   treatmentName: string;
   batchNumber?: string;
   expirationDate?: string;
   doseAmount?: number;
   doseUnit?: DoseUnit;
   doseMl?: number; // compatibilidad previa
+  frequencyHours?: number;
+  durationDays?: number;
   administrationRoute?: 'subcutaneous' | 'intramuscular' | 'intravenous' | 'topical' | 'intramammary' | 'oral' | 'pour-on';
   veterinarianName?: string;
   affectedQuarters?: {
@@ -52,8 +84,14 @@ export interface HealthRecord {
   };
   withdrawalDaysMilk: number;
   withdrawalDaysMeat: number;
+  withdrawalUnknown?: boolean;
   safeMilkDate?: string;
   safeMeatDate?: string;
+  inventoryItemId?: string;
+  inventoryDeductedQty?: number;
+  labSampleType?: string;
+  labResultSummary?: string;
+  welfareScore?: number;
   cost?: number;
   gpsCoordinates?: {
     latitude: number;

@@ -12,10 +12,24 @@ import {
   Globe,
   Building2,
   Zap,
-  BookOpen
+  BookOpen,
+  Mic,
+  MicOff,
+  ShieldCheck,
+  Check
 } from 'lucide-react';
 import type { AiMessage, AiMode } from '../../types/ai';
 import { AiAssistantService } from '../../services/aiAssistant';
+import { db } from '../../db';
+import { saveEntityWithOutbox } from '../../db/mutations';
+import {
+  detectDataInconsistencies,
+  detectMilkDropAnomalies,
+  parseVoiceCommandToDraft,
+  type VoiceActionDraft,
+} from '../../services/herdIntelligenceService';
+import { computeWeightMetrics } from '../../services/productionAnalytics';
+import { generateId } from '../../utils/id';
 
 interface CattleAiChatModalProps {
   farmId?: string;
@@ -34,6 +48,9 @@ export const CattleAiChatModal: React.FC<CattleAiChatModalProps> = ({
   const [inputPrompt, setInputPrompt] = useState('');
   const [isTyping, setIsTyping] = useState(false);
   const [aiMode, setAiMode] = useState<AiMode>('auto');
+  const [isListening, setIsListening] = useState(false);
+  const [voiceDraft, setVoiceDraft] = useState<VoiceActionDraft | null>(null);
+  const [draftStatusMsg, setDraftStatusMsg] = useState<string | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   // Initial welcome message from AI (or direct prompt from bottom bar)
@@ -82,6 +99,183 @@ export const CattleAiChatModal: React.FC<CattleAiChatModalProps> = ({
       ]);
     } finally {
       setIsTyping(false);
+    }
+  };
+
+  const handleRunHerdAudit = async () => {
+    setIsTyping(true);
+    try {
+      const isScoped = farmId !== 'all';
+      const [animals, milkings, weights, reproEvents] = await Promise.all([
+        isScoped ? db.animals.where('farmId').equals(farmId).toArray() : db.animals.toArray(),
+        isScoped ? db.milkingRecords.where('farmId').equals(farmId).toArray() : db.milkingRecords.toArray(),
+        isScoped ? db.weightRecords.where('farmId').equals(farmId).toArray() : db.weightRecords.toArray(),
+        isScoped ? db.reproductionEvents.where('farmId').equals(farmId).toArray() : db.reproductionEvents.toArray(),
+      ]);
+
+      const activeAnimals = animals.filter(a => !a.deletedAt && a.status === 'active');
+      const milkDrops = detectMilkDropAnomalies(activeAnimals, milkings);
+      const inconsistencies = detectDataInconsistencies(activeAnimals, weights, reproEvents);
+
+      const lines: string[] = [];
+      if (milkDrops.length === 0 && inconsistencies.length === 0) {
+        lines.push('No se detectaron caídas bruscas de leche (>=20%) ni inconsistencias en fechas, pesos o servicios.');
+      } else {
+        if (milkDrops.length > 0) {
+          lines.push('📉 Anomalías en producción de leche:');
+          milkDrops.slice(0, 4).forEach(d =>
+            lines.push(`• ${d.earTagCode}: bajó -${d.dropPct}% (${d.latestLiters} L vs prom. ${d.baselineLiters} L el ${d.latestDate})`)
+          );
+        }
+        if (inconsistencies.length > 0) {
+          lines.push('🔍 Inconsistencias y alertas operativas:');
+          inconsistencies.slice(0, 5).forEach(inc => lines.push(`• ${inc.title}: ${inc.detail}`));
+        }
+      }
+      lines.push('');
+      lines.push('⚠️ Control de recomendación: Esta auditoría es orientativa y requiere validación humana o médico-veterinaria antes de aplicar tratamientos o descartes.');
+
+      setMessages(prev => [
+        ...prev,
+        {
+          id: 'aud_' + Date.now(),
+          sender: 'assistant',
+          mode: 'farm_local',
+          text: lines.join('\n'),
+          timestamp: Date.now(),
+          dataCard: {
+            type: 'financial_summary',
+            title: 'Auditoría Automática del Hato (0 consumo IA)',
+            metrics: [
+              { label: 'Caídas Leche', value: String(milkDrops.length) },
+              { label: 'Inconsist.', value: String(inconsistencies.length) },
+              { label: 'Animales', value: String(activeAnimals.length) },
+            ],
+          },
+        },
+      ]);
+    } finally {
+      setIsTyping(false);
+    }
+  };
+
+  const handleVoiceOrDraftParse = async (overrideText?: string) => {
+    const isScoped = farmId !== 'all';
+    const animals = (
+      isScoped ? await db.animals.where('farmId').equals(farmId).toArray() : await db.animals.toArray()
+    ).filter(a => !a.deletedAt && a.status === 'active');
+
+    if (overrideText !== undefined) {
+      setVoiceDraft(parseVoiceCommandToDraft(overrideText, animals));
+      setDraftStatusMsg(null);
+      return;
+    }
+
+    const SpeechRec =
+      (window as unknown as { SpeechRecognition?: any; webkitSpeechRecognition?: any }).SpeechRecognition ||
+      (window as unknown as { webkitSpeechRecognition?: any }).webkitSpeechRecognition;
+
+    if (!SpeechRec) {
+      const sample = inputPrompt.trim() || `ordeño ${animals[0]?.earTagCode || 'HLP-101'} 18.5 litros mañana`;
+      setInputPrompt(sample);
+      setVoiceDraft(parseVoiceCommandToDraft(sample, animals));
+      setDraftStatusMsg('Dictado por texto listo (este navegador no expone micrófono Web Speech). Confirma o edita antes de guardar.');
+      return;
+    }
+
+    try {
+      const rec = new SpeechRec();
+      rec.lang = 'es-CO';
+      rec.interimResults = false;
+      rec.maxAlternatives = 1;
+      setIsListening(true);
+      rec.onresult = (evt: any) => {
+        const spoken = evt?.results?.[0]?.[0]?.transcript || '';
+        setInputPrompt(spoken);
+        setVoiceDraft(parseVoiceCommandToDraft(spoken, animals));
+        setIsListening(false);
+      };
+      rec.onerror = () => {
+        setIsListening(false);
+        const fallbackText = inputPrompt.trim() || `pesaje ${animals[0]?.earTagCode || 'HLP-101'} 450 kilos`;
+        setVoiceDraft(parseVoiceCommandToDraft(fallbackText, animals));
+      };
+      rec.onend = () => setIsListening(false);
+      rec.start();
+    } catch {
+      setIsListening(false);
+    }
+  };
+
+  const handleConfirmVoiceDraft = async () => {
+    if (!voiceDraft || !voiceDraft.animalId) return;
+    const animal = await db.animals.get(voiceDraft.animalId);
+    if (!animal) return;
+    const todayStr = new Date().toISOString().split('T')[0];
+    const now = Date.now();
+
+    if (voiceDraft.kind === 'milking' && voiceDraft.numericValue) {
+      await saveEntityWithOutbox(db.milkingRecords, 'milking', 'create', {
+        id: generateId('mlk'),
+        farmId: animal.farmId,
+        animalId: animal.id,
+        date: todayStr,
+        shift: voiceDraft.shift || 'AM',
+        liters: voiceDraft.numericValue,
+        notes: `Dictado confirmado: "${voiceDraft.transcript}"`,
+        createdAt: now,
+      });
+      setDraftStatusMsg(`Ordeño guardado para ${animal.earTagCode}: ${voiceDraft.numericValue} L.`);
+      setVoiceDraft(null);
+    } else if (voiceDraft.kind === 'weight' && voiceDraft.numericValue) {
+      const prev = await db.weightRecords.where('animalId').equals(animal.id).toArray();
+      const metrics = computeWeightMetrics(
+        [
+          ...prev,
+          {
+            id: 'tmp',
+            farmId: animal.farmId,
+            animalId: animal.id,
+            date: todayStr,
+            weightKg: voiceDraft.numericValue,
+            source: 'manual',
+            createdAt: now,
+          },
+        ],
+        animal.targetSaleWeightKg
+      );
+      await saveEntityWithOutbox(db.weightRecords, 'weight', 'create', {
+        id: generateId('wgt'),
+        farmId: animal.farmId,
+        animalId: animal.id,
+        date: todayStr,
+        weightKg: voiceDraft.numericValue,
+        averageDailyGainKg: metrics.points[metrics.points.length - 1]?.adgKg,
+        source: 'manual',
+        notes: `Dictado confirmado: "${voiceDraft.transcript}"`,
+        createdAt: now,
+      });
+      await saveEntityWithOutbox(db.animals, 'animal', 'update', {
+        ...animal,
+        currentWeightKg: voiceDraft.numericValue,
+        updatedAt: now,
+        version: (animal.version || 1) + 1,
+      });
+      setDraftStatusMsg(`Pesaje guardado para ${animal.earTagCode}: ${voiceDraft.numericValue} kg.`);
+      setVoiceDraft(null);
+    } else if (voiceDraft.kind === 'heat') {
+      await saveEntityWithOutbox(db.reproductionEvents, 'reproduction', 'create', {
+        id: generateId('rep'),
+        farmId: animal.farmId,
+        animalId: animal.id,
+        eventType: 'heat',
+        date: todayStr,
+        notes: `Dictado confirmado: "${voiceDraft.transcript}"`,
+        createdAt: now,
+        updatedAt: now,
+      });
+      setDraftStatusMsg(`Celo registrado para ${animal.earTagCode}.`);
+      setVoiceDraft(null);
     }
   };
 
@@ -181,6 +375,33 @@ export const CattleAiChatModal: React.FC<CattleAiChatModalProps> = ({
               <span>Consultor Global (Externo)</span>
             </button>
           </div>
+        </div>
+
+        {/* Phase 4 AI Tools Strip: Audit & Voice Draft */}
+        <div className="bg-[#FAF6EF] border-b border-[#E8E0D0] px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleRunHerdAudit}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[9px] bg-[#0F3D36] text-[#FFFDF9] font-bold"
+            >
+              <ShieldCheck className="w-3.5 h-3.5" />
+              <span>Auditoría IA del Hato</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleVoiceOrDraftParse(inputPrompt.trim() ? inputPrompt : undefined)}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[9px] font-bold border ${
+                isListening
+                  ? 'bg-rose-600 text-white border-rose-600 animate-pulse'
+                  : 'bg-[#FFFDF9] text-[#173B33] border-[#E8E0D0]'
+              }`}
+            >
+              {isListening ? <MicOff className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5 text-[#C8602F]" />}
+              <span>{isListening ? 'Escuchando...' : 'Dictado por Voz'}</span>
+            </button>
+          </div>
+          <span className="text-[10px] text-[#6B7A74]">Ningún registro se guarda sin tu confirmación</span>
         </div>
 
         {/* Message Stream */}
@@ -293,6 +514,47 @@ export const CattleAiChatModal: React.FC<CattleAiChatModalProps> = ({
 
           <div ref={messagesEndRef} />
         </div>
+
+        {/* Structured Voice Draft Card */}
+        {(voiceDraft || draftStatusMsg) && (
+          <div className="px-4 py-2.5 bg-[#EEF4E3] border-t border-[#C5D9A3] text-xs space-y-2">
+            {draftStatusMsg && (
+              <div className="font-bold text-[#2F5D3A] flex items-center gap-1.5">
+                <Check className="w-3.5 h-3.5" />
+                <span>{draftStatusMsg}</span>
+              </div>
+            )}
+            {voiceDraft && (
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <span className="font-bold text-[#173B33] block">{voiceDraft.summary}</span>
+                  <span className="text-[11px] text-[#6B7A74]">
+                    Confianza: {voiceDraft.confidence === 'high' ? 'Alta' : 'Baja (revisar antes de guardar)'}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  {voiceDraft.animalId &&
+                    (voiceDraft.kind === 'heat' || (voiceDraft.numericValue && voiceDraft.numericValue > 0)) && (
+                      <button
+                        type="button"
+                        onClick={handleConfirmVoiceDraft}
+                        className="px-3 py-1.5 rounded-[8px] bg-[#0F3D36] text-[#FFFDF9] font-bold"
+                      >
+                        Confirmar y Guardar
+                      </button>
+                    )}
+                  <button
+                    type="button"
+                    onClick={() => setVoiceDraft(null)}
+                    className="px-2.5 py-1.5 rounded-[8px] bg-[#FFFDF9] border border-[#E8E0D0] text-[#6B7A74] font-semibold"
+                  >
+                    Descartar
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Suggested Quick Questions */}
         <div className="p-3 bg-white border-t border-gray-100 flex items-center space-x-2 overflow-x-auto text-[11px]">

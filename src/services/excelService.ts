@@ -1,4 +1,7 @@
-import type { Animal, LifeStage, Gender, Species, AnimalPurpose } from '../types/animal';
+import type { Animal, LifeStage, Gender, Species, AnimalPurpose, Pasture } from '../types/animal';
+import type { MilkingRecord, WeightRecord, HealthRecord } from '../types/production';
+import type { FinancialRecord } from '../types/finance';
+import { computeWeightMetrics } from './productionAnalytics';
 import { db } from '../db';
 import {
   isWriteBlockedByLicense,
@@ -252,5 +255,308 @@ export class ExcelService {
     XLSX.utils.book_append_sheet(wb, ws, 'Inventario Ganado');
     const wbout = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
     return new Blob([wbout], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  }
+
+  public static async downloadExcelSheet(
+    rows: Array<Record<string, unknown>>,
+    sheetName: string,
+    fileName: string
+  ): Promise<void> {
+    const XLSX = await loadXlsx();
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.json_to_sheet(rows);
+    XLSX.utils.book_append_sheet(wb, ws, sheetName.slice(0, 31));
+    const wbout = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+    const blob = new Blob([wbout], {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }
+
+  public static async exportMilkRecordsToExcel(
+    records: MilkingRecord[],
+    animalMap: Map<string, Animal>
+  ): Promise<void> {
+    const rows = records.map(r => {
+      const a = animalMap.get(r.animalId);
+      const discarded = r.discardedLiters || 0;
+      return {
+        Fecha: r.date,
+        Turno: r.shift === 'AM' ? 'Mañana' : r.shift === 'NOON' ? 'Mediodía' : 'Tarde',
+        Chapeta: a?.earTagCode || r.animalId,
+        Nombre: a?.name || '',
+        'Litros totales': r.liters,
+        'Leche descartada (L)': discarded,
+        'Comercializable (L)': Number(Math.max(0, r.liters - discarded).toFixed(2)),
+        'Grasa (%)': r.fatPercentage ?? '',
+        'Proteína (%)': r.proteinPercentage ?? '',
+        'RCS (x1000)': r.somaticCellCount ?? '',
+        Muestra: r.sampleOrigin === 'tanque' ? 'Tanque' : 'Individual',
+      };
+    });
+    await this.downloadExcelSheet(
+      rows,
+      'Ordeño',
+      `Ordeno_${new Date().toISOString().split('T')[0]}.xlsx`
+    );
+  }
+
+  public static async exportWeightRecordsToExcel(
+    records: WeightRecord[],
+    animalMap: Map<string, Animal>
+  ): Promise<void> {
+    const rows = records.map(r => {
+      const a = animalMap.get(r.animalId);
+      return {
+        Fecha: r.date,
+        Chapeta: a?.earTagCode || r.animalId,
+        Nombre: a?.name || '',
+        'Peso (kg)': r.weightKg,
+        'GDP (kg/día)': r.averageDailyGainKg ?? '',
+        Hito: r.milestone || 'Periódico',
+        'Condición Corporal': r.bodyConditionScore ?? '',
+        Evaluador: r.evaluatorName || '',
+      };
+    });
+    await this.downloadExcelSheet(
+      rows,
+      'Pesajes',
+      `Pesajes_${new Date().toISOString().split('T')[0]}.xlsx`
+    );
+  }
+
+  public static async exportHealthRecordsToExcel(
+    records: HealthRecord[],
+    animalMap: Map<string, Animal>
+  ): Promise<void> {
+    const rows = records.map(r => {
+      const a = animalMap.get(r.animalId);
+      const qList = [
+        r.affectedQuarters?.leftFront && 'AI',
+        r.affectedQuarters?.rightFront && 'AD',
+        r.affectedQuarters?.leftRear && 'PI',
+        r.affectedQuarters?.rightRear && 'PD',
+      ].filter(Boolean);
+      const doseText = r.doseAmount
+        ? `${r.doseAmount} ${r.doseUnit || 'ml'}`
+        : r.doseMl
+        ? `${r.doseMl} ml`
+        : '';
+      return {
+        Fecha: r.date,
+        Chapeta: a?.earTagCode || r.animalId,
+        Nombre: a?.name || '',
+        Tipo: r.type,
+        Producto: r.treatmentName,
+        Dosis: doseText,
+        Cuartos: qList.join(', '),
+        'Retiro leche hasta': r.safeMilkDate || 'Libre',
+        'Retiro carne hasta': r.safeMeatDate || 'Libre',
+        Veterinario: r.veterinarianName || '',
+      };
+    });
+    await this.downloadExcelSheet(
+      rows,
+      'Sanidad',
+      `Sanidad_${new Date().toISOString().split('T')[0]}.xlsx`
+    );
+  }
+
+  public static async exportFinancialRecordsToExcel(
+    records: FinancialRecord[],
+    currency: string
+  ): Promise<void> {
+    const rows = records.map(r => ({
+      Fecha: r.date,
+      Tipo: r.type === 'income' ? 'Ingreso' : 'Egreso',
+      Categoría: r.category,
+      Descripción: r.description,
+      Contraparte: r.counterpartyName || '',
+      Estado: r.accountingStatus || 'pagado',
+      [`Monto (${currency})`]: r.amount,
+    }));
+    await this.downloadExcelSheet(
+      rows,
+      'Finanzas',
+      `Finanzas_${new Date().toISOString().split('T')[0]}.xlsx`
+    );
+  }
+
+  public static async exportPasturesToExcel(pastures: Pasture[]): Promise<void> {
+    const rows = pastures.map(p => ({
+      Nombre: p.name,
+      'Área (ha)': p.areaHectares,
+      Cerca: p.fencingType || 'fixed',
+      Forraje: p.grassType,
+      Estado: p.status,
+      'Capacidad (UGG)': p.capacityAnimalUnits,
+      'Días descanso': p.restingDays,
+      'Última rotación': p.lastRotatedDate || '',
+    }));
+    await this.downloadExcelSheet(
+      rows,
+      'Potreros',
+      `Potreros_${new Date().toISOString().split('T')[0]}.xlsx`
+    );
+  }
+
+  public static async generateHistoricalEventsTemplate(
+    kind: 'weights' | 'milkings'
+  ): Promise<Blob> {
+    const XLSX = await loadXlsx();
+    const headers =
+      kind === 'weights'
+        ? [['Chapeta (Obligatorio)', 'Fecha (AAAA-MM-DD)', 'Peso (Kg)', 'Hito (periodico/destete/inicial)', 'CC (1-5)']]
+        : [['Chapeta (Obligatorio)', 'Fecha (AAAA-MM-DD)', 'Turno (AM/NOON/PM)', 'Litros totales', 'Descartada (L)', 'Grasa (%)']];
+    const samples =
+      kind === 'weights'
+        ? [['HLP-101', '2026-12-01', '505', 'periodico', '3.5']]
+        : [['HLP-101', '2026-12-01', 'AM', '16.5', '0', '3.9']];
+
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.aoa_to_sheet([...headers, ...samples]);
+    XLSX.utils.book_append_sheet(wb, ws, kind === 'weights' ? 'Plantilla Pesajes' : 'Plantilla Leche');
+    const wbout = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+    return new Blob([wbout], {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    });
+  }
+
+  public static async parseHistoricalEventsSpreadsheet(
+    file: File,
+    kind: 'weights' | 'milkings',
+    animals: Animal[]
+  ): Promise<
+    Array<{
+      earTagCode: string;
+      animalId?: string;
+      date: string;
+      value: number;
+      secondary?: string | number;
+      tertiary?: number;
+      isValid: boolean;
+      error?: string;
+    }>
+  > {
+    const XLSX = await loadXlsx();
+    const buf = await file.arrayBuffer();
+    const wb = XLSX.read(buf, { type: 'array' });
+    const ws = wb.Sheets[wb.SheetNames[0]];
+    const rawData = XLSX.utils.sheet_to_json<any[]>(ws, { header: 1 });
+    if (rawData.length < 2) return [];
+
+    const byTag = new Map(animals.map(a => [a.earTagCode.toLowerCase(), a]));
+    const parsed = [];
+
+    for (let i = 1; i < rawData.length; i++) {
+      const row = rawData[i];
+      if (!row || !row[0]) continue;
+      const earTagCode = String(row[0]).trim();
+      const animal = byTag.get(earTagCode.toLowerCase());
+      const date = parseExcelDate(row[1]);
+      const value = kind === 'weights' ? Number(row[2]) : Number(row[3]);
+
+      let error: string | undefined;
+      if (!animal) error = `Chapeta "${earTagCode}" no encontrada en este predio.`;
+      else if (!Number.isFinite(value) || value <= 0) error = 'Valor numérico inválido (<= 0).';
+
+      parsed.push({
+        earTagCode,
+        animalId: animal?.id,
+        date,
+        value: Number.isFinite(value) ? value : 0,
+        secondary: kind === 'weights' ? (row[3] ? String(row[3]) : 'periodico') : String(row[2] || 'AM').toUpperCase(),
+        tertiary: kind === 'weights' ? (row[4] ? Number(row[4]) : undefined) : (row[4] ? Number(row[4]) : 0),
+        isValid: !error,
+        error,
+      });
+    }
+    return parsed;
+  }
+
+  public static async commitHistoricalEventsImport(
+    rows: Array<{
+      animalId?: string;
+      date: string;
+      value: number;
+      secondary?: string | number;
+      tertiary?: number;
+      isValid: boolean;
+    }>,
+    kind: 'weights' | 'milkings',
+    farmId: string
+  ): Promise<number> {
+    const valid = rows.filter(r => r.isValid && r.animalId);
+    if (valid.length === 0) return 0;
+
+    const now = Date.now();
+    if (kind === 'weights') {
+      const allAnimals = await db.animals.toArray();
+      const animalMap = new Map(allAnimals.map(a => [a.id, a]));
+      const created: WeightRecord[] = [];
+      for (const r of valid) {
+        const animal = animalMap.get(r.animalId!);
+        if (!animal) continue;
+        const prev = await db.weightRecords.where('animalId').equals(animal.id).toArray();
+        const metrics = computeWeightMetrics(
+          [
+            ...prev,
+            {
+              id: 'tmp',
+              farmId: animal.farmId || farmId,
+              animalId: animal.id,
+              date: r.date,
+              weightKg: r.value,
+              source: 'manual',
+              createdAt: now,
+            },
+          ],
+          animal.targetSaleWeightKg
+        );
+        const rec: WeightRecord = {
+          id: generateId('wgt'),
+          farmId: animal.farmId || farmId,
+          animalId: animal.id,
+          date: r.date,
+          weightKg: r.value,
+          milestone: 'periodico',
+          bodyConditionScore: r.tertiary,
+          averageDailyGainKg: metrics.points[metrics.points.length - 1]?.adgKg,
+          source: 'manual',
+          notes: 'Importación masiva Excel',
+          createdAt: now,
+        };
+        created.push(rec);
+      }
+      await db.weightRecords.bulkPut(created);
+      await syncEngine.bulkQueueActions(
+        created.map(w => ({ entityType: 'weight', actionType: 'create', entityId: w.id, payload: w }))
+      );
+      return created.length;
+    }
+
+    const milkCreated: MilkingRecord[] = valid.map(r => ({
+      id: generateId('mlk'),
+      farmId,
+      animalId: r.animalId!,
+      date: r.date,
+      shift: r.secondary === 'PM' ? 'PM' : r.secondary === 'NOON' ? 'NOON' : 'AM',
+      liters: r.value,
+      discardedLiters: r.tertiary || 0,
+      notes: 'Importación masiva Excel',
+      createdAt: now,
+    }));
+    await db.milkingRecords.bulkPut(milkCreated);
+    await syncEngine.bulkQueueActions(
+      milkCreated.map(m => ({ entityType: 'milking', actionType: 'create', entityId: m.id, payload: m }))
+    );
+    return milkCreated.length;
   }
 }

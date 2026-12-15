@@ -3,7 +3,20 @@ import type { Animal, Lot, Pasture, Farm } from '../types/animal';
 import type { ReproductionEvent } from '../types/reproduction';
 import type { MilkingRecord, WeightRecord, HealthRecord } from '../types/production';
 import type { FinancialRecord } from '../types/finance';
-import type { SyncOutboxAction, BackupMetadata } from '../types/sync';
+import type {
+  SyncOutboxAction,
+  BackupMetadata,
+  SyncCursorRecord,
+  SyncConflictRecord,
+  PendingReviewRecord,
+  LocalMediaRecord,
+} from '../types/sync';
+import type {
+  InventoryItem,
+  NutritionPlan,
+  FarmTask,
+  HealthSchedule,
+} from '../types/operations';
 
 export interface FarmSettings {
   id: string;
@@ -31,6 +44,14 @@ export class AppGanaderaDatabase extends Dexie {
   syncOutbox!: EntityTable<SyncOutboxAction, 'id'>;
   backups!: EntityTable<BackupMetadata, 'id'>;
   settings!: EntityTable<FarmSettings, 'id'>;
+  syncCursors!: EntityTable<SyncCursorRecord, 'id'>;
+  syncConflicts!: EntityTable<SyncConflictRecord, 'id'>;
+  pendingReviews!: EntityTable<PendingReviewRecord, 'id'>;
+  localMedia!: EntityTable<LocalMediaRecord, 'id'>;
+  inventoryItems!: EntityTable<InventoryItem, 'id'>;
+  nutritionPlans!: EntityTable<NutritionPlan, 'id'>;
+  staffTasks!: EntityTable<FarmTask, 'id'>;
+  healthSchedules!: EntityTable<HealthSchedule, 'id'>;
 
   constructor(dbName: string = 'AppGanaderaDB') {
     super(dbName);
@@ -97,6 +118,50 @@ export class AppGanaderaDatabase extends Dexie {
       await backfillTable('milkingRecords');
       await backfillTable('weightRecords');
       await backfillTable('healthRecords');
+    });
+
+    // Version 4 (Per-farm sync cursors, critical-field conflict queue, RBAC pending reviews, local heavy media)
+    this.version(4).stores({
+      farms: 'id, name, purpose, updatedAt',
+      animals: 'id, earTagCode, electronicId, species, gender, currentStage, purpose, farmId, lotId, pastureId, status, updatedAt',
+      lots: 'id, farmId, name, purpose, pastureId, updatedAt',
+      pastures: 'id, farmId, name, status, updatedAt',
+      reproductionEvents: 'id, farmId, animalId, eventType, date, sireId, pregnancyResult, projectedCalvingDate, mandatoryDryOffDate, updatedAt',
+      milkingRecords: 'id, farmId, animalId, date, shift, liters',
+      weightRecords: 'id, farmId, animalId, date, weightKg, averageDailyGainKg',
+      healthRecords: 'id, farmId, animalId, date, type, safeMilkDate, safeMeatDate',
+      financialRecords: 'id, farmId, date, type, category',
+      syncOutbox: 'id, entityType, actionType, entityId, status, timestamp',
+      backups: 'id, timestamp',
+      settings: 'id',
+      syncCursors: 'id, userId, farmId',
+      syncConflicts: 'id, farmId, entityType, entityId, status, detectedAt',
+      pendingReviews: 'id, farmId, entityType, entityId, status, createdAt',
+      localMedia: 'id, farmId, entityType, entityId, updatedAt',
+    });
+
+    // Version 5 (Inventory, genetic tank, nutrition plans, staff tasks, health schedules)
+    this.version(5).stores({
+      farms: 'id, name, purpose, updatedAt',
+      animals: 'id, earTagCode, electronicId, species, gender, currentStage, purpose, farmId, lotId, pastureId, status, updatedAt',
+      lots: 'id, farmId, name, purpose, pastureId, updatedAt',
+      pastures: 'id, farmId, name, status, updatedAt',
+      reproductionEvents: 'id, farmId, animalId, eventType, date, sireId, pregnancyResult, projectedCalvingDate, mandatoryDryOffDate, updatedAt',
+      milkingRecords: 'id, farmId, animalId, date, shift, liters',
+      weightRecords: 'id, farmId, animalId, date, weightKg, averageDailyGainKg',
+      healthRecords: 'id, farmId, animalId, date, type, safeMilkDate, safeMeatDate',
+      financialRecords: 'id, farmId, date, type, category',
+      syncOutbox: 'id, entityType, actionType, entityId, status, timestamp',
+      backups: 'id, timestamp',
+      settings: 'id',
+      syncCursors: 'id, userId, farmId',
+      syncConflicts: 'id, farmId, entityType, entityId, status, detectedAt',
+      pendingReviews: 'id, farmId, entityType, entityId, status, createdAt',
+      localMedia: 'id, farmId, entityType, entityId, updatedAt',
+      inventoryItems: 'id, farmId, category, name, expirationDate, updatedAt',
+      nutritionPlans: 'id, farmId, targetLotId, status, updatedAt',
+      staffTasks: 'id, farmId, status, dueDate, assignedTo, category, updatedAt',
+      healthSchedules: 'id, farmId, nextDueDate, active, updatedAt',
     });
   }
 }

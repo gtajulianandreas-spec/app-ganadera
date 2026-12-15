@@ -19,6 +19,7 @@ import {
 import type { UserRole } from '../../types/userRole';
 import type { Farm } from '../../types/animal';
 import { useFarmContext } from '../../context/FarmContext';
+import { resolveFarmProfileCapabilities } from '../../services/farmProfileService';
 
 interface RoleDashboardBannerProps {
   currentRole: UserRole;
@@ -66,13 +67,16 @@ export const RoleDashboardBanner: React.FC<RoleDashboardBannerProps> = ({
     return () => document.removeEventListener('mousedown', handleOutside);
   }, []);
 
-  if (currentRole === 'admin') {
+  if (currentRole === 'owner' || currentRole === 'admin') {
+    const farmProfile = !isGlobalView && currentFarm ? resolveFarmProfileCapabilities(currentFarm) : null;
     const farmTitle = isGlobalView
       ? 'TODAS LAS HACIENDAS'
       : (currentFarm?.name || 'HACIENDA LA PRADERA').toUpperCase();
     const farmSubtitle = isGlobalView
       ? `${farms.length} fincas consolidadas · Operación integral`
-      : `${currentFarm?.areaHectares || 85} ha · ${currentFarm?.location || currentFarm?.country || 'Valle de Ubaté, Cundinamarca'}`;
+      : `${currentFarm?.areaHectares || 85} ha · ${currentFarm?.location || currentFarm?.country || 'Valle de Ubaté, Cundinamarca'}${
+          farmProfile ? ` · ${farmProfile.purposeLabel} (${farmProfile.modalityLabel})` : ''
+        }`;
 
     return (
       <section

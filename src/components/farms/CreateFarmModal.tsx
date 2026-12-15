@@ -1,9 +1,18 @@
 import React, { useState, useEffect } from 'react';
-import { X, Building2, MapPin, User, Ruler, DollarSign, Check } from 'lucide-react';
-import type { Farm } from '../../types/animal';
+import { X, Building2, MapPin, User, Ruler, DollarSign, Check, Navigation, Loader2 } from 'lucide-react';
+import type { Farm, FarmModality, FarmProductionStage, FarmPurpose } from '../../types/animal';
 import { db } from '../../db';
 import { saveEntityWithOutbox } from '../../db/mutations';
+import { GpsService } from '../../services/gpsService';
+import { convertAreaToHectares, hectaresToFanegadas } from '../../services/pastureEngine';
 import { generateId } from '../../utils/id';
+
+const STAGE_OPTIONS: Array<{ id: FarmProductionStage; label: string }> = [
+  { id: 'cria', label: 'Cría' },
+  { id: 'levante', label: 'Levante' },
+  { id: 'ceba', label: 'Ceba' },
+  { id: 'ciclo_completo', label: 'Ciclo completo' },
+];
 
 interface CreateFarmModalProps {
   farmToEdit?: Farm | null;
@@ -24,11 +33,33 @@ export const CreateFarmModal: React.FC<CreateFarmModalProps> = ({
   const [ownerName, setOwnerName] = useState(farmToEdit?.ownerName || '');
   const [location, setLocation] = useState(farmToEdit?.location || '');
   const [country, setCountry] = useState(farmToEdit?.country || 'Colombia');
-  const [areaHectares, setAreaHectares] = useState(
-    farmToEdit?.areaHectares !== undefined ? String(farmToEdit.areaHectares) : '150'
+  const [areaUnit, setAreaUnit] = useState<'ha' | 'fanegadas'>(
+    farmToEdit?.areaUnit || 'ha'
   );
+  const [areaValue, setAreaValue] = useState(() => {
+    const ha = farmToEdit?.areaHectares ?? 150;
+    return farmToEdit?.areaUnit === 'fanegadas' ? String(hectaresToFanegadas(ha)) : String(ha);
+  });
   const [currency, setCurrency] = useState(farmToEdit?.currency || 'USD');
-  const [purpose, setPurpose] = useState<Farm['purpose']>(farmToEdit?.purpose || 'dual_purpose');
+  const [purpose, setPurpose] = useState<FarmPurpose>(farmToEdit?.purpose || 'dual_purpose');
+  const [productionStages, setProductionStages] = useState<FarmProductionStage[]>(
+    farmToEdit?.productionStages && farmToEdit.productionStages.length > 0
+      ? farmToEdit.productionStages
+      : ['ciclo_completo']
+  );
+  const [exploitationModality, setExploitationModality] = useState<FarmModality>(
+    farmToEdit?.exploitationModality || 'convencional'
+  );
+  const [gestationDaysDefault, setGestationDaysDefault] = useState<string>(
+    String(farmToEdit?.gestationDaysDefault ?? 285)
+  );
+  const [gpsLat, setGpsLat] = useState<string>(
+    farmToEdit?.gpsCoordinates?.latitude !== undefined ? String(farmToEdit.gpsCoordinates.latitude) : ''
+  );
+  const [gpsLng, setGpsLng] = useState<string>(
+    farmToEdit?.gpsCoordinates?.longitude !== undefined ? String(farmToEdit.gpsCoordinates.longitude) : ''
+  );
+  const [gpsLoading, setGpsLoading] = useState(false);
   const [cattleBreedDefault, setCattleBreedDefault] = useState(
     farmToEdit?.cattleBreedDefault || 'Girolando / Brahman'
   );
@@ -40,12 +71,50 @@ export const CreateFarmModal: React.FC<CreateFarmModalProps> = ({
       setOwnerName(farmToEdit.ownerName || '');
       setLocation(farmToEdit.location || '');
       setCountry(farmToEdit.country || 'Colombia');
-      setAreaHectares(String(farmToEdit.areaHectares ?? 150));
+      const nextUnit = farmToEdit.areaUnit || 'ha';
+      const ha = farmToEdit.areaHectares ?? 150;
+      setAreaUnit(nextUnit);
+      setAreaValue(nextUnit === 'fanegadas' ? String(hectaresToFanegadas(ha)) : String(ha));
       setCurrency(farmToEdit.currency || 'USD');
       setPurpose(farmToEdit.purpose || 'dual_purpose');
+      setProductionStages(
+        farmToEdit.productionStages && farmToEdit.productionStages.length > 0
+          ? farmToEdit.productionStages
+          : ['ciclo_completo']
+      );
+      setExploitationModality(farmToEdit.exploitationModality || 'convencional');
+      setGestationDaysDefault(String(farmToEdit.gestationDaysDefault ?? 285));
+      setGpsLat(
+        farmToEdit.gpsCoordinates?.latitude !== undefined ? String(farmToEdit.gpsCoordinates.latitude) : ''
+      );
+      setGpsLng(
+        farmToEdit.gpsCoordinates?.longitude !== undefined ? String(farmToEdit.gpsCoordinates.longitude) : ''
+      );
       setCattleBreedDefault(farmToEdit.cattleBreedDefault || 'Girolando / Brahman');
     }
   }, [farmToEdit]);
+
+  const toggleStage = (stageId: FarmProductionStage) => {
+    setProductionStages((prev) => {
+      const exists = prev.includes(stageId);
+      const next = exists ? prev.filter((s) => s !== stageId) : [...prev, stageId];
+      return next.length > 0 ? next : [stageId];
+    });
+  };
+
+  const handleCaptureGps = async () => {
+    setGpsLoading(true);
+    setError(null);
+    try {
+      const coords = await GpsService.getCurrentLocation();
+      setGpsLat(String(coords.latitude));
+      setGpsLng(String(coords.longitude));
+    } catch (err: any) {
+      setError(err?.message || 'No se pudieron obtener coordenadas GPS.');
+    } finally {
+      setGpsLoading(false);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -54,7 +123,26 @@ export const CreateFarmModal: React.FC<CreateFarmModalProps> = ({
       return;
     }
 
+    const parsedGestation = Number.parseInt(gestationDaysDefault, 10);
+    if (!Number.isFinite(parsedGestation) || parsedGestation < 100 || parsedGestation > 400) {
+      setError('Los días de gestación deben estar entre 100 y 400 días (estándar bovino: 285).');
+      return;
+    }
+
+    const parsedLat = gpsLat.trim() ? Number(gpsLat) : undefined;
+    const parsedLng = gpsLng.trim() ? Number(gpsLng) : undefined;
+    const gpsCoordinates =
+      parsedLat !== undefined &&
+      parsedLng !== undefined &&
+      Number.isFinite(parsedLat) &&
+      Number.isFinite(parsedLng)
+        ? { latitude: parsedLat, longitude: parsedLng }
+        : undefined;
+
     const now = Date.now();
+    const numericArea = parseFloat(areaValue) || 0;
+    const areaHectares = convertAreaToHectares(numericArea, areaUnit);
+
     const farm: Farm = {
       ...(farmToEdit || {}),
       id: farmToEdit?.id || generateId('farm'),
@@ -63,8 +151,13 @@ export const CreateFarmModal: React.FC<CreateFarmModalProps> = ({
       location: location.trim() || undefined,
       country,
       currency,
-      areaHectares: parseFloat(areaHectares) || 0,
+      areaHectares,
+      areaUnit,
       purpose,
+      productionStages,
+      exploitationModality,
+      gestationDaysDefault: parsedGestation,
+      gpsCoordinates,
       cattleBreedDefault: cattleBreedDefault.trim() || undefined,
       createdAt: farmToEdit?.createdAt || now,
       updatedAt: now
@@ -162,30 +255,57 @@ export const CreateFarmModal: React.FC<CreateFarmModalProps> = ({
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
-              <label className="block font-semibold text-[#173B33] mb-1">Área (hectáreas)</label>
+              <div className="flex items-center justify-between mb-1">
+                <label className="font-semibold text-[#173B33]">Área del predio</label>
+                <select
+                  aria-label="Unidad de área"
+                  value={areaUnit}
+                  onChange={e => {
+                    const nextUnit = e.target.value as 'ha' | 'fanegadas';
+                    const currentHa = convertAreaToHectares(parseFloat(areaValue) || 0, areaUnit);
+                    setAreaUnit(nextUnit);
+                    setAreaValue(
+                      nextUnit === 'fanegadas'
+                        ? String(hectaresToFanegadas(currentHa))
+                        : String(Number(currentHa.toFixed(2)))
+                    );
+                  }}
+                  className="px-1.5 py-0.5 bg-[#FAF6EF] border border-[#E8E0D0] rounded-[6px] text-[10px] font-semibold text-[#173B33]"
+                >
+                  <option value="ha">Hectáreas (ha)</option>
+                  <option value="fanegadas">Fanegadas (0.64 ha)</option>
+                </select>
+              </div>
               <div className="relative">
                 <Ruler className="w-3.5 h-3.5 text-[#6B7A74] absolute left-2.5 top-2.5" />
                 <input
                   type="number"
-                  step="0.5"
-                  value={areaHectares}
-                  onChange={e => setAreaHectares(e.target.value)}
-                  className="w-full pl-8 pr-3 py-2 bg-[#FAF6EF] border border-[#E8E0D0] rounded-[10px] text-xs text-[#173B33]"
+                  step="0.1"
+                  min="0"
+                  value={areaValue}
+                  onChange={e => setAreaValue(e.target.value)}
+                  className="w-full pl-8 pr-3 py-2 bg-[#FAF6EF] border border-[#E8E0D0] rounded-[10px] text-xs text-[#173B33] tabular-nums"
                 />
               </div>
+              <span className="block text-[10px] text-[#6B7A74] mt-0.5 tabular-nums">
+                {areaUnit === 'fanegadas'
+                  ? `≈ ${convertAreaToHectares(parseFloat(areaValue) || 0, 'fanegadas').toFixed(2)} ha`
+                  : `≈ ${hectaresToFanegadas(parseFloat(areaValue) || 0).toFixed(2)} fanegadas`}
+              </span>
             </div>
 
             <div>
               <label className="block font-semibold text-[#173B33] mb-1">Propósito ganadero</label>
               <select
                 value={purpose}
-                onChange={e => setPurpose(e.target.value as any)}
+                onChange={e => setPurpose(e.target.value as FarmPurpose)}
                 className="w-full px-3 py-2 bg-[#FAF6EF] border border-[#E8E0D0] rounded-[10px] text-xs text-[#173B33]"
               >
                 <option value="milk">Lechería especializada</option>
-                <option value="beef">Ceba / Cría de carne</option>
+                <option value="beef">Carne / Ceba</option>
                 <option value="dual_purpose">Doble propósito</option>
-                <option value="mixed">Mixto / Genética</option>
+                <option value="genetic_breeding">Producción genética</option>
+                <option value="mixed">Mixto integral</option>
               </select>
             </div>
 
@@ -227,6 +347,117 @@ export const CreateFarmModal: React.FC<CreateFarmModalProps> = ({
                 placeholder="Ej: Girolando, Brahman..."
                 className="w-full px-3 py-2 bg-[#FAF6EF] border border-[#E8E0D0] rounded-[10px] text-xs text-[#173B33]"
               />
+            </div>
+          </div>
+
+          <div className="p-3 bg-[#FAF6EF] border border-[#E8E0D0] rounded-[14px] space-y-3">
+            <div>
+              <span className="block font-semibold text-[#173B33] mb-1.5">
+                Etapas productivas activas (combinables)
+              </span>
+              <div className="flex flex-wrap gap-1.5">
+                {STAGE_OPTIONS.map((stage) => {
+                  const selected = productionStages.includes(stage.id);
+                  return (
+                    <button
+                      key={stage.id}
+                      type="button"
+                      onClick={() => toggleStage(stage.id)}
+                      className={`px-2.5 py-1 rounded-[8px] font-semibold border transition-colors ${
+                        selected
+                          ? 'bg-[#C5D9A3] text-[#173B33] border-[#9BB677]'
+                          : 'bg-[#FFFDF9] text-[#6B7A74] border-[#E8E0D0] hover:text-[#173B33]'
+                      }`}
+                    >
+                      {stage.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block font-semibold text-[#173B33] mb-1">Modalidad de explotación</label>
+                <select
+                  value={exploitationModality}
+                  onChange={e => setExploitationModality(e.target.value as FarmModality)}
+                  className="w-full px-3 py-2 bg-[#FFFDF9] border border-[#E8E0D0] rounded-[10px] text-xs text-[#173B33]"
+                >
+                  <option value="convencional">Convencional</option>
+                  <option value="intensiva">Intensiva</option>
+                  <option value="extensiva">Extensiva</option>
+                  <option value="silvopastoril">Silvopastoril</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block font-semibold text-[#173B33] mb-1">
+                  Días de gestación base (editable)
+                </label>
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="number"
+                    min={100}
+                    max={400}
+                    value={gestationDaysDefault}
+                    onChange={e => setGestationDaysDefault(e.target.value)}
+                    className="w-20 px-2.5 py-2 bg-[#FFFDF9] border border-[#E8E0D0] rounded-[10px] text-xs font-bold text-[#173B33] tabular-nums"
+                  />
+                  {[
+                    { label: '285d', val: '285', title: 'Estándar ganadero' },
+                    { label: '283d', val: '283', title: 'Bos taurus' },
+                    { label: '292d', val: '292', title: 'Bos indicus' },
+                  ].map((preset) => (
+                    <button
+                      key={preset.val}
+                      type="button"
+                      title={preset.title}
+                      onClick={() => setGestationDaysDefault(preset.val)}
+                      className={`px-2 py-1.5 rounded-[8px] text-[11px] font-semibold border ${
+                        gestationDaysDefault === preset.val
+                          ? 'bg-[#0F3D36] text-[#FFFDF9] border-[#0F3D36]'
+                          : 'bg-[#FFFDF9] text-[#6B7A74] border-[#E8E0D0]'
+                      }`}
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between mb-1">
+                <span className="font-semibold text-[#173B33]">Georreferenciación del casco / predio</span>
+                <button
+                  type="button"
+                  onClick={handleCaptureGps}
+                  disabled={gpsLoading}
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded-[8px] bg-[#FFFDF9] border border-[#E8E0D0] text-[#0F3D36] font-semibold hover:bg-[#EEF4E3] disabled:opacity-60"
+                >
+                  {gpsLoading ? <Loader2 className="w-3 h-3 animate-spin" /> : <Navigation className="w-3 h-3" />}
+                  <span>Capturar GPS</span>
+                </button>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  type="number"
+                  step="0.000001"
+                  value={gpsLat}
+                  onChange={e => setGpsLat(e.target.value)}
+                  placeholder="Latitud (ej. 5.3102)"
+                  className="w-full px-2.5 py-1.5 bg-[#FFFDF9] border border-[#E8E0D0] rounded-[10px] text-xs text-[#173B33] tabular-nums"
+                />
+                <input
+                  type="number"
+                  step="0.000001"
+                  value={gpsLng}
+                  onChange={e => setGpsLng(e.target.value)}
+                  placeholder="Longitud (ej. -73.8141)"
+                  className="w-full px-2.5 py-1.5 bg-[#FFFDF9] border border-[#E8E0D0] rounded-[10px] text-xs text-[#173B33] tabular-nums"
+                />
+              </div>
             </div>
           </div>
 

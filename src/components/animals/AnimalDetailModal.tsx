@@ -1,28 +1,48 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { 
-  X, 
-  Tag, 
-  Scale, 
-  Milk, 
-  GitBranch, 
-  HeartPulse, 
-  Calendar, 
-  Clock, 
-  Award, 
-  Plus,
-  AlertCircle,
+import React, { useState, useEffect, useRef, useMemo } from 'react';
+import {
+  X,
+  Tag,
+  Scale,
+  Milk,
+  GitBranch,
+  HeartPulse,
   Camera,
   Upload,
   Pencil,
   Check,
-  CheckCircle2
+  CheckCircle2,
+  Plus,
+  Trash2,
+  Paperclip,
+  Clock,
+  QrCode
 } from 'lucide-react';
-import type { Animal, Lot, Farm } from '../../types/animal';
+import { buildAnimalQrSvg } from '../../services/hardwareAdapterService';
+import type {
+  Animal,
+  AnimalAttachmentRef,
+  AnimalOriginType,
+  BreedComposition,
+  ConceptionMethod,
+  ExitReasonCategory,
+  Farm,
+  LactationStatus,
+  Lot,
+  ReproductiveStatus,
+} from '../../types/animal';
 import type { MilkingRecord, WeightRecord, HealthRecord } from '../../types/production';
 import type { ReproductionEvent } from '../../types/reproduction';
+import type { FinancialRecord } from '../../types/finance';
 import { db } from '../../db';
 import { saveEntityWithOutbox } from '../../db/mutations';
+import {
+  buildPedigreeTree,
+  validateBreedComposition,
+  wouldCreateGenealogyCycle,
+  type PedigreeNode,
+} from '../../services/genealogyService';
 import { ReproductionEngine } from '../../services/reproductionEngine';
+import { StageTransitionEngine } from '../../services/stageTransitionEngine';
 import { VisualSearchService } from '../../services/visualSearchService';
 import { resolveAnimalPhoto } from '../../services/samplePhotos';
 import { syncEngine } from '../../sync/engine';
@@ -30,23 +50,54 @@ import { generateId } from '../../utils/id';
 
 interface AnimalDetailModalProps {
   animal: Animal;
+  animals?: Animal[];
   lot?: Lot;
   lots?: Lot[];
   farms?: Farm[];
+  financials?: FinancialRecord[];
   onClose: () => void;
   onRefresh?: () => void;
 }
 
+const REPRO_LABELS: Record<ReproductiveStatus, string> = {
+  preservicio: 'Preservicio',
+  servida_por_confirmar: 'Servida (por confirmar)',
+  prenada_confirmada: 'Preñada confirmada',
+  vacia_abierta: 'Vacía / Abierta',
+  no_aplica: 'No aplica',
+};
+
+const LACT_LABELS: Record<LactationStatus, string> = {
+  lactante_hato: 'En ordeño (Hato)',
+  seca_horra: 'Seca / Horra',
+  preparto: 'Preparto',
+  no_aplica: 'No aplica',
+};
+
+const STATUS_LABELS: Record<Animal['status'], string> = {
+  active: 'Activo',
+  sold: 'Vendido',
+  deceased: 'Fallecido',
+  transferred: 'Trasladado',
+  quarantined: 'En cuarentena',
+};
+
+const MAX_LOCAL_ATTACHMENT_BYTES = 3 * 1024 * 1024;
+
 export const AnimalDetailModal: React.FC<AnimalDetailModalProps> = ({
   animal,
+  animals = [],
   lot,
   lots = [],
   farms = [],
+  financials = [],
   onClose,
   onRefresh
 }) => {
   const [currentAnimal, setCurrentAnimal] = useState<Animal>(animal);
-  const [activeTab, setActiveTab] = useState<'overview' | 'milk' | 'weights' | 'reproduction' | 'health'>('overview');
+  const [activeTab, setActiveTab] = useState<
+    'overview' | 'timeline' | 'milk' | 'weights' | 'reproduction' | 'health'
+  >('overview');
   const [currentPhoto, setCurrentPhoto] = useState<string | undefined>(() =>
     resolveAnimalPhoto(animal.photoUrl, animal.breedComposition)
   );
@@ -55,6 +106,7 @@ export const AnimalDetailModal: React.FC<AnimalDetailModalProps> = ({
   const [reproEvents, setReproEvents] = useState<ReproductionEvent[]>([]);
   const [healthRecords, setHealthRecords] = useState<HealthRecord[]>([]);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const attachmentInputRef = useRef<HTMLInputElement>(null);
 
   // Edit Profile State
   const [isEditingProfile, setIsEditingProfile] = useState(false);
@@ -62,21 +114,57 @@ export const AnimalDetailModal: React.FC<AnimalDetailModalProps> = ({
   const [editName, setEditName] = useState(animal.name || '');
   const [editEarTag, setEditEarTag] = useState(animal.earTagCode);
   const [editRfid, setEditRfid] = useState(animal.electronicId || '');
-  const [editBreed, setEditBreed] = useState(animal.breedComposition[0]?.breedName || 'Mestizo');
+  const [editTattoo, setEditTattoo] = useState(animal.tattooCode || '');
+  const [editBrand, setEditBrand] = useState(animal.brandMark || '');
+  const [editBreeds, setEditBreeds] = useState<BreedComposition[]>(
+    animal.breedComposition?.length > 0
+      ? animal.breedComposition
+      : [{ breedId: 'custom', breedName: 'Holstein', percentage: 100 }]
+  );
   const [editGender, setEditGender] = useState<Animal['gender']>(animal.gender);
   const [editBirthDate, setEditBirthDate] = useState(animal.birthDate);
+  const [editBirthEstimated, setEditBirthEstimated] = useState(Boolean(animal.birthDateEstimated));
   const [editStage, setEditStage] = useState<Animal['currentStage']>(animal.currentStage);
   const [editPurpose, setEditPurpose] = useState<Animal['purpose']>(animal.purpose);
+  const [editReproStatus, setEditReproStatus] = useState<ReproductiveStatus>(
+    animal.reproductiveStatus || (animal.gender === 'female' ? 'vacia_abierta' : 'no_aplica')
+  );
+  const [editLactStatus, setEditLactStatus] = useState<LactationStatus>(
+    animal.lactationStatus || (animal.gender === 'female' ? 'lactante_hato' : 'no_aplica')
+  );
+  const [editOriginType, setEditOriginType] = useState<AnimalOriginType>(animal.originType || 'farm_born');
+  const [editOriginSource, setEditOriginSource] = useState(animal.originSource || '');
+  const [editAcquisitionCost, setEditAcquisitionCost] = useState(
+    animal.acquisitionCost !== undefined ? String(animal.acquisitionCost) : ''
+  );
+  const [editMotherId, setEditMotherId] = useState(animal.motherId || '');
+  const [editFatherId, setEditFatherId] = useState(animal.fatherId || '');
+  const [editMotherExt, setEditMotherExt] = useState(animal.motherExternalName || '');
+  const [editFatherExt, setEditFatherExt] = useState(animal.fatherExternalName || '');
+  const [editConceptionMethod, setEditConceptionMethod] = useState<ConceptionMethod>(
+    animal.conceptionMethod || 'artificial_insemination'
+  );
+  const [editTargetWeight, setEditTargetWeight] = useState(
+    animal.targetSaleWeightKg !== undefined ? String(animal.targetSaleWeightKg) : ''
+  );
   const [editLotId, setEditLotId] = useState(animal.lotId || '');
   const [editFarmId, setEditFarmId] = useState(animal.farmId);
   const [editStatus, setEditStatus] = useState<Animal['status']>(animal.status);
+  const [editExitDate, setEditExitDate] = useState(
+    animal.exitDate || new Date().toISOString().split('T')[0]
+  );
+  const [editExitReasonCategory, setEditExitReasonCategory] = useState<ExitReasonCategory>(
+    animal.exitReasonCategory || 'venta_comercial'
+  );
+  const [editExitReasonDetail, setEditExitReasonDetail] = useState(animal.exitReasonDetail || '');
+  const [editExitDestination, setEditExitDestination] = useState(animal.exitDestination || '');
   const [editNotes, setEditNotes] = useState(animal.notes || '');
 
   // Quick Reproductive Check State
   const [showReproCheckForm, setShowReproCheckForm] = useState(false);
   const [checkDate, setCheckDate] = useState(new Date().toISOString().split('T')[0]);
   const [checkMethod, setCheckMethod] = useState<'Palpación rectal' | 'Ecografía' | 'Prueba sanguínea'>('Palpación rectal');
-  const [checkResult, setCheckResult] = useState<'pregnant' | 'open'>('pregnant');
+  const [checkResult, setCheckResult] = useState<'pregnant' | 'open' | 'doubtful'>('pregnant');
   const [checkGestationDays, setCheckGestationDays] = useState('60');
   const [checkNotes, setCheckNotes] = useState('');
 
@@ -86,16 +174,69 @@ export const AnimalDetailModal: React.FC<AnimalDetailModalProps> = ({
     setEditName(animal.name || '');
     setEditEarTag(animal.earTagCode);
     setEditRfid(animal.electronicId || '');
-    setEditBreed(animal.breedComposition[0]?.breedName || 'Mestizo');
+    setEditTattoo(animal.tattooCode || '');
+    setEditBrand(animal.brandMark || '');
+    setEditBreeds(
+      animal.breedComposition?.length > 0
+        ? animal.breedComposition
+        : [{ breedId: 'custom', breedName: 'Holstein', percentage: 100 }]
+    );
     setEditGender(animal.gender);
     setEditBirthDate(animal.birthDate);
+    setEditBirthEstimated(Boolean(animal.birthDateEstimated));
     setEditStage(animal.currentStage);
     setEditPurpose(animal.purpose);
+    setEditReproStatus(
+      animal.reproductiveStatus || (animal.gender === 'female' ? 'vacia_abierta' : 'no_aplica')
+    );
+    setEditLactStatus(
+      animal.lactationStatus || (animal.gender === 'female' ? 'lactante_hato' : 'no_aplica')
+    );
+    setEditOriginType(animal.originType || 'farm_born');
+    setEditOriginSource(animal.originSource || '');
+    setEditAcquisitionCost(
+      animal.acquisitionCost !== undefined ? String(animal.acquisitionCost) : ''
+    );
+    setEditMotherId(animal.motherId || '');
+    setEditFatherId(animal.fatherId || '');
+    setEditMotherExt(animal.motherExternalName || '');
+    setEditFatherExt(animal.fatherExternalName || '');
+    setEditConceptionMethod(animal.conceptionMethod || 'artificial_insemination');
+    setEditTargetWeight(
+      animal.targetSaleWeightKg !== undefined ? String(animal.targetSaleWeightKg) : ''
+    );
     setEditLotId(animal.lotId || '');
     setEditFarmId(animal.farmId);
     setEditStatus(animal.status);
+    setEditExitDate(animal.exitDate || new Date().toISOString().split('T')[0]);
+    setEditExitReasonCategory(animal.exitReasonCategory || 'venta_comercial');
+    setEditExitReasonDetail(animal.exitReasonDetail || '');
+    setEditExitDestination(animal.exitDestination || '');
     setEditNotes(animal.notes || '');
   }, [animal]);
+
+  const breedCheck = validateBreedComposition(editBreeds);
+  const allAnimalsWithCurrent = useMemo(() => {
+    const map = new Map(animals.map((a) => [a.id, a]));
+    map.set(currentAnimal.id, currentAnimal);
+    return Array.from(map.values());
+  }, [animals, currentAnimal]);
+
+  const pedigreeTree = useMemo(
+    () => buildPedigreeTree(currentAnimal.id, allAnimalsWithCurrent, 3),
+    [currentAnimal.id, allAnimalsWithCurrent]
+  );
+
+  const ageInfo = useMemo(
+    () =>
+      currentAnimal.birthDate
+        ? StageTransitionEngine.calculateAge(currentAnimal.birthDate)
+        : null,
+    [currentAnimal.birthDate]
+  );
+
+  const animalCurrency =
+    farms.find((f) => f.id === currentAnimal.farmId)?.currency || 'COP';
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -103,27 +244,85 @@ export const AnimalDetailModal: React.FC<AnimalDetailModalProps> = ({
       setEditError('La chapeta oficial es obligatoria.');
       return;
     }
+    if (!breedCheck.valid) {
+      setEditError(breedCheck.error || 'La composición racial debe sumar 100%.');
+      return;
+    }
+    if (wouldCreateGenealogyCycle(currentAnimal.id, editMotherId, allAnimalsWithCurrent)) {
+      setEditError('La madre seleccionada genera una relación genealógica circular.');
+      return;
+    }
+    if (wouldCreateGenealogyCycle(currentAnimal.id, editFatherId, allAnimalsWithCurrent)) {
+      setEditError('El padre seleccionado genera una relación genealógica circular.');
+      return;
+    }
+
+    const todayIso = new Date().toISOString().split('T')[0];
+    let nextStageHistory = currentAnimal.stageHistory ? [...currentAnimal.stageHistory] : [];
+    if (editStage !== currentAnimal.currentStage) {
+      nextStageHistory.push({
+        stage: editStage,
+        date: todayIso,
+        notes: 'Actualización manual de etapa',
+      });
+    }
+
+    let nextLocationHistory = currentAnimal.locationHistory
+      ? [...currentAnimal.locationHistory]
+      : [];
+    if (editFarmId !== currentAnimal.farmId || editLotId !== (currentAnimal.lotId || '')) {
+      nextLocationHistory = nextLocationHistory.map((item, idx) =>
+        idx === nextLocationHistory.length - 1 && !item.exitDate
+          ? { ...item, exitDate: todayIso }
+          : item
+      );
+      nextLocationHistory.push({
+        farmId: editFarmId,
+        lotId: editLotId || undefined,
+        entryDate: todayIso,
+        reason: editFarmId !== currentAnimal.farmId ? 'Movilización entre fincas' : 'Cambio de lote',
+      });
+    }
+
+    const isExitStatus = editStatus === 'sold' || editStatus === 'deceased' || editStatus === 'transferred';
 
     const updatedAnimal: Animal = {
       ...currentAnimal,
       earTagCode: editEarTag.trim().toUpperCase(),
       name: editName.trim() || undefined,
       electronicId: editRfid.trim() || undefined,
-      breedComposition: [
-        {
-          breedId: currentAnimal.breedComposition[0]?.breedId || 'custom',
-          breedName: editBreed.trim() || 'Mestizo',
-          percentage: currentAnimal.breedComposition[0]?.percentage || 100
-        },
-        ...currentAnimal.breedComposition.slice(1),
-      ],
+      tattooCode: editTattoo.trim() || undefined,
+      brandMark: editBrand.trim() || undefined,
+      breedComposition: editBreeds.map((b) => ({
+        breedId: b.breedId || b.breedName.toLowerCase().replace(/\s+/g, '_'),
+        breedName: b.breedName.trim(),
+        percentage: Number(b.percentage),
+      })),
       gender: editGender,
       birthDate: editBirthDate,
+      birthDateEstimated: editBirthEstimated,
       currentStage: editStage,
       purpose: editPurpose,
+      reproductiveStatus: editGender === 'female' ? editReproStatus : 'no_aplica',
+      lactationStatus: editGender === 'female' ? editLactStatus : 'no_aplica',
+      originType: editOriginType,
+      originSource: editOriginSource.trim() || undefined,
+      acquisitionCost: editAcquisitionCost ? Number(editAcquisitionCost) : undefined,
+      motherId: editMotherId || undefined,
+      fatherId: editFatherId || undefined,
+      motherExternalName: !editMotherId && editMotherExt.trim() ? editMotherExt.trim() : undefined,
+      fatherExternalName: !editFatherId && editFatherExt.trim() ? editFatherExt.trim() : undefined,
+      conceptionMethod: editConceptionMethod,
+      targetSaleWeightKg: editTargetWeight ? Number(editTargetWeight) : undefined,
       lotId: editLotId || undefined,
       farmId: editFarmId,
       status: editStatus,
+      stageHistory: nextStageHistory.length > 0 ? nextStageHistory : undefined,
+      locationHistory: nextLocationHistory.length > 0 ? nextLocationHistory : undefined,
+      exitDate: isExitStatus ? editExitDate : undefined,
+      exitReasonCategory: isExitStatus ? editExitReasonCategory : undefined,
+      exitReasonDetail: isExitStatus ? editExitReasonDetail.trim() || undefined : undefined,
+      exitDestination: isExitStatus ? editExitDestination.trim() || undefined : undefined,
       notes: editNotes.trim() || undefined,
       updatedAt: Date.now(),
       version: (currentAnimal.version || 1) + 1,
@@ -136,6 +335,81 @@ export const AnimalDetailModal: React.FC<AnimalDetailModalProps> = ({
     if (onRefresh) onRefresh();
   };
 
+  const handleAddAttachment = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > MAX_LOCAL_ATTACHMENT_BYTES) {
+      setEditError('El adjunto supera el límite local de 3 MB.');
+      return;
+    }
+    const allowed = file.type.startsWith('image/') || file.type === 'application/pdf';
+    if (!allowed) {
+      setEditError('Solo se permiten imágenes o documentos PDF.');
+      return;
+    }
+    const dataUrl = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ''));
+      reader.onerror = () => reject(new Error('Error leyendo archivo'));
+      reader.readAsDataURL(file);
+    });
+
+    const attId = generateId('att');
+    const localMediaId = `attachment:${currentAnimal.id}:${attId}`;
+    await db.localMedia.put({
+      id: localMediaId,
+      farmId: currentAnimal.farmId,
+      entityType: 'animal_attachment',
+      entityId: currentAnimal.id,
+      dataUrl,
+      byteLength: file.size,
+      updatedAt: Date.now(),
+    });
+
+    const newRef: AnimalAttachmentRef = {
+      id: attId,
+      name: file.name,
+      mimeType: file.type,
+      sizeBytes: file.size,
+      addedAt: Date.now(),
+      localMediaId,
+    };
+
+    const updatedAnimal: Animal = {
+      ...currentAnimal,
+      attachments: [...(currentAnimal.attachments || []), newRef],
+      updatedAt: Date.now(),
+      version: (currentAnimal.version || 1) + 1,
+    };
+    await saveEntityWithOutbox(db.animals, 'animal', 'update', updatedAnimal);
+    setCurrentAnimal(updatedAnimal);
+    if (attachmentInputRef.current) attachmentInputRef.current.value = '';
+  };
+
+  const handleOpenAttachment = async (ref: AnimalAttachmentRef) => {
+    const media = await db.localMedia.get(ref.localMediaId);
+    if (!media?.dataUrl) {
+      setEditError('Este adjunto fue guardado localmente en el dispositivo origen.');
+      return;
+    }
+    const win = window.open();
+    if (win) {
+      win.document.write(`<iframe src="${media.dataUrl}" style="width:100%;height:100%;border:0;"></iframe>`);
+    }
+  };
+
+  const handleRemoveAttachment = async (ref: AnimalAttachmentRef) => {
+    await db.localMedia.delete(ref.localMediaId);
+    const updatedAnimal: Animal = {
+      ...currentAnimal,
+      attachments: (currentAnimal.attachments || []).filter((a) => a.id !== ref.id),
+      updatedAt: Date.now(),
+      version: (currentAnimal.version || 1) + 1,
+    };
+    await saveEntityWithOutbox(db.animals, 'animal', 'update', updatedAnimal);
+    setCurrentAnimal(updatedAnimal);
+  };
+
   const handleSaveQuickReproCheck = async (e: React.FormEvent) => {
     e.preventDefault();
     let projectedCalvingDate: string | undefined;
@@ -145,10 +419,12 @@ export const AnimalDetailModal: React.FC<AnimalDetailModalProps> = ({
       const days = Math.max(0, parseInt(checkGestationDays, 10) || 0);
       const conception = new Date(checkDate);
       conception.setDate(conception.getDate() - days);
+      const animalFarm = farms.find((f) => f.id === currentAnimal.farmId);
       const dates = ReproductionEngine.calculateDates(
         conception.toISOString().split('T')[0],
         currentAnimal.species || 'bovine',
-        currentAnimal.breedComposition
+        currentAnimal.breedComposition,
+        animalFarm?.gestationDaysDefault ?? ReproductionEngine.DEFAULT_BOVINE_GESTATION_DAYS
       );
       projectedCalvingDate = dates.projectedCalvingDate;
       mandatoryDryOffDate = dates.mandatoryDryOffDate;
@@ -279,6 +555,34 @@ export const AnimalDetailModal: React.FC<AnimalDetailModalProps> = ({
             <button
               type="button"
               onClick={() => {
+                const svg = buildAnimalQrSvg(currentAnimal.earTagCode);
+                const farmLabel = farms.find(f => f.id === currentAnimal.farmId)?.name || 'MUUMORIA';
+                const breedLabel = currentAnimal.breedComposition.map(b => `${b.percentage}% ${b.breedName}`).join(' × ') || 'Mestizo';
+                const html = `<!doctype html><html lang="es"><head><meta charset="utf-8"/><title>Tarjeta QR ${currentAnimal.earTagCode}</title><style>body{font-family:system-ui,sans-serif;background:#FAF6EF;padding:24px;color:#173B33}.card{max-width:340px;margin:0 auto;background:#FFFDF9;border:2px solid #0F3D36;border-radius:18px;padding:20px;text-align:center}.qr{width:170px;height:170px;margin:10px auto}.tag{font-size:26px;font-weight:900;letter-spacing:1px}</style></head><body><div class="card"><div style="font-size:11px;font-weight:700;color:#2F5D3A;text-transform:uppercase">${farmLabel}</div><div class="tag">${currentAnimal.earTagCode}</div><div>${currentAnimal.name || ''}</div><div class="qr">${svg}</div><div style="font-size:12px">${breedLabel} · Nac: ${currentAnimal.birthDate}</div></div><script>window.onload=function(){window.print();}</script></body></html>`;
+                const pop = window.open('', '_blank', 'width=440,height=520');
+                if (pop) {
+                  pop.document.open();
+                  pop.document.write(html);
+                  pop.document.close();
+                } else {
+                  const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+                  const url = URL.createObjectURL(blob);
+                  const a = document.createElement('a');
+                  a.href = url;
+                  a.download = `QR_${currentAnimal.earTagCode}.html`;
+                  a.click();
+                  URL.revokeObjectURL(url);
+                }
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#F8F2DC]/15 hover:bg-[#F8F2DC]/25 text-[#F8F2DC] text-xs font-semibold transition-colors"
+            >
+              <QrCode className="w-3.5 h-3.5" />
+              <span>Tarjeta QR</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
                 setActiveTab('overview');
                 setIsEditingProfile(prev => !prev);
               }}
@@ -319,9 +623,10 @@ export const AnimalDetailModal: React.FC<AnimalDetailModalProps> = ({
         </div>
 
         {/* Tabs */}
-        <div className="flex border-b border-[#E8E0D0] px-6 space-x-6 text-xs font-semibold uppercase tracking-wider text-[#6B7A74] overflow-x-auto bg-[#FFFDF9]">
+        <div className="flex border-b border-[#E8E0D0] px-6 space-x-5 text-xs font-semibold uppercase tracking-wider text-[#6B7A74] overflow-x-auto bg-[#FFFDF9]">
           {[
             { id: 'overview', label: 'Ficha General', icon: Tag },
+            { id: 'timeline', label: 'Historia Integral', icon: Clock },
             { id: 'milk', label: `Lechería (${milkRecords.length})`, icon: Milk },
             { id: 'weights', label: `Pesajes (${weightRecords.length})`, icon: Scale },
             { id: 'reproduction', label: `Reproducción (${reproEvents.length})`, icon: GitBranch },
@@ -431,16 +736,94 @@ export const AnimalDetailModal: React.FC<AnimalDetailModalProps> = ({
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                      <label className="block font-semibold text-[#173B33] mb-1">Raza principal</label>
+                      <label className="block font-semibold text-[#173B33] mb-1">Tatuaje</label>
                       <input
                         type="text"
-                        value={editBreed}
-                        onChange={e => setEditBreed(e.target.value)}
-                        className="w-full px-3 py-2 bg-[#FFFDF9] border border-[#E8E0D0] rounded-[10px] text-[#173B33]"
+                        value={editTattoo}
+                        onChange={e => setEditTattoo(e.target.value)}
+                        className="w-full px-3 py-2 bg-[#FFFDF9] border border-[#E8E0D0] rounded-[10px] font-mono text-[#173B33]"
                       />
                     </div>
+                    <div>
+                      <label className="block font-semibold text-[#173B33] mb-1">Hierro / Marca</label>
+                      <input
+                        type="text"
+                        value={editBrand}
+                        onChange={e => setEditBrand(e.target.value)}
+                        className="w-full px-3 py-2 bg-[#FFFDF9] border border-[#E8E0D0] rounded-[10px] font-mono text-[#173B33]"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Multi-breed composition editor */}
+                  <div className="p-3 bg-[#FFFDF9] border border-[#E8E0D0] rounded-[12px] space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="font-semibold text-[#173B33]">Composición racial (suma 100%)</span>
+                      <span
+                        className={`text-[10px] font-bold px-2 py-0.5 rounded-full tabular-nums ${
+                          breedCheck.valid ? 'bg-[#EEF4E3] text-[#2F5D3A]' : 'bg-[#FBE4DF] text-[#9B3321]'
+                        }`}
+                      >
+                        {editBreeds.reduce((s, b) => s + (Number(b.percentage) || 0), 0)}%
+                      </span>
+                    </div>
+                    {editBreeds.map((b, idx) => (
+                      <div key={b.breedId + idx} className="flex items-center gap-2">
+                        <input
+                          type="text"
+                          value={b.breedName}
+                          onChange={e =>
+                            setEditBreeds(prev =>
+                              prev.map((item, i) => (i === idx ? { ...item, breedName: e.target.value } : item))
+                            )
+                          }
+                          placeholder="Raza..."
+                          className="flex-1 px-2.5 py-1.5 bg-[#FAF6EF] border border-[#E8E0D0] rounded-[8px]"
+                        />
+                        <input
+                          type="number"
+                          min={1}
+                          max={100}
+                          value={b.percentage}
+                          onChange={e =>
+                            setEditBreeds(prev =>
+                              prev.map((item, i) =>
+                                i === idx ? { ...item, percentage: Number(e.target.value) } : item
+                              )
+                            )
+                          }
+                          className="w-16 px-2 py-1.5 bg-[#FAF6EF] border border-[#E8E0D0] rounded-[8px] font-bold text-right tabular-nums"
+                        />
+                        <span className="text-[#6B7A74]">%</span>
+                        {editBreeds.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => setEditBreeds(prev => prev.filter((_, i) => i !== idx))}
+                            className="p-1 text-[#9B3321]"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setEditBreeds(prev => [
+                          ...prev,
+                          { breedId: `b_${Date.now()}`, breedName: '', percentage: 50 },
+                        ])
+                      }
+                      className="inline-flex items-center gap-1 text-[11px] font-bold text-[#0F3D36]"
+                    >
+                      <Plus className="w-3 h-3" />
+                      <span>Agregar raza</span>
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <div>
                       <label className="block font-semibold text-[#173B33] mb-1">Sexo</label>
                       <select
@@ -450,7 +833,7 @@ export const AnimalDetailModal: React.FC<AnimalDetailModalProps> = ({
                       >
                         <option value="female">Hembra</option>
                         <option value="male">Macho</option>
-                        <option value="castrated">Castrado</option>
+                        <option value="castrated">Castrado / Novillo</option>
                       </select>
                     </div>
                     <div>
@@ -461,9 +844,9 @@ export const AnimalDetailModal: React.FC<AnimalDetailModalProps> = ({
                         className="w-full px-2.5 py-2 bg-[#FFFDF9] border border-[#E8E0D0] rounded-[10px] text-[#173B33]"
                       >
                         <option value="calf">Ternero / Cría</option>
-                        <option value="weaned">Destete</option>
-                        <option value="juvenile">Levante / Novillo</option>
-                        <option value="adult">Adulto</option>
+                        <option value="weaned">Levante / Destete</option>
+                        <option value="juvenile">Novilla / Novillo de ceba</option>
+                        <option value="adult">Adulto (Vaca / Toro)</option>
                       </select>
                     </div>
                     <div>
@@ -481,9 +864,55 @@ export const AnimalDetailModal: React.FC<AnimalDetailModalProps> = ({
                     </div>
                   </div>
 
+                  {editGender === 'female' && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block font-semibold text-[#173B33] mb-1">
+                          Estado reproductivo independiente
+                        </label>
+                        <select
+                          value={editReproStatus}
+                          onChange={e => setEditReproStatus(e.target.value as ReproductiveStatus)}
+                          className="w-full px-2.5 py-2 bg-[#FFFDF9] border border-[#E8E0D0] rounded-[10px]"
+                        >
+                          <option value="preservicio">Novilla preservicio</option>
+                          <option value="servida_por_confirmar">Servida (por confirmar)</option>
+                          <option value="prenada_confirmada">Preñada confirmada</option>
+                          <option value="vacia_abierta">Vacía / Abierta</option>
+                          <option value="no_aplica">No aplica</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block font-semibold text-[#173B33] mb-1">
+                          Estado de lactancia / hato
+                        </label>
+                        <select
+                          value={editLactStatus}
+                          onChange={e => setEditLactStatus(e.target.value as LactationStatus)}
+                          className="w-full px-2.5 py-2 bg-[#FFFDF9] border border-[#E8E0D0] rounded-[10px]"
+                        >
+                          <option value="lactante_hato">Parida en ordeño (Hato)</option>
+                          <option value="seca_horra">Seca / Horra</option>
+                          <option value="preparto">Preparto</option>
+                          <option value="no_aplica">No aplica</option>
+                        </select>
+                      </div>
+                    </div>
+                  )}
+
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <div>
-                      <label className="block font-semibold text-[#173B33] mb-1">Fecha nacimiento</label>
+                      <div className="flex items-center justify-between mb-1">
+                        <label className="font-semibold text-[#173B33]">Fecha nacimiento</label>
+                        <label className="inline-flex items-center gap-1 text-[10px] text-[#6B7A74]">
+                          <input
+                            type="checkbox"
+                            checked={editBirthEstimated}
+                            onChange={e => setEditBirthEstimated(e.target.checked)}
+                          />
+                          <span>Estimada</span>
+                        </label>
+                      </div>
                       <input
                         type="date"
                         value={editBirthDate}
@@ -505,18 +934,158 @@ export const AnimalDetailModal: React.FC<AnimalDetailModalProps> = ({
                       </select>
                     </div>
                     <div>
-                      <label className="block font-semibold text-[#173B33] mb-1">Estado</label>
+                      <label className="block font-semibold text-[#173B33] mb-1">Estado inventario</label>
                       <select
                         value={editStatus}
                         onChange={e => setEditStatus(e.target.value as any)}
                         className="w-full px-2.5 py-2 bg-[#FFFDF9] border border-[#E8E0D0] rounded-[10px] text-[#173B33]"
                       >
-                        <option value="active">Activo</option>
-                        <option value="dry">Seca</option>
-                        <option value="quarantine">Cuarentena</option>
-                        <option value="sold">Vendido</option>
-                        <option value="deceased">Fallecido</option>
+                        <option value="active">Activo en predio</option>
+                        <option value="quarantined">En cuarentena</option>
+                        <option value="sold">Vendido (baja)</option>
+                        <option value="deceased">Fallecido (mortalidad)</option>
+                        <option value="transferred">Trasladado a otro predio</option>
                       </select>
+                    </div>
+                  </div>
+
+                  {(editStatus === 'sold' || editStatus === 'deceased' || editStatus === 'transferred') && (
+                    <div className="p-3 bg-[#FBE4DF]/60 border border-[#F2C0B6] rounded-[12px] grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                      <div>
+                        <label className="block font-semibold text-[#9B3321] mb-1">Fecha de baja / salida</label>
+                        <input
+                          type="date"
+                          value={editExitDate}
+                          onChange={e => setEditExitDate(e.target.value)}
+                          className="w-full px-2.5 py-1.5 bg-[#FFFDF9] border border-[#E8E0D0] rounded-[8px]"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-semibold text-[#9B3321] mb-1">Causa</label>
+                        <select
+                          value={editExitReasonCategory}
+                          onChange={e => setEditExitReasonCategory(e.target.value as ExitReasonCategory)}
+                          className="w-full px-2.5 py-1.5 bg-[#FFFDF9] border border-[#E8E0D0] rounded-[8px]"
+                        >
+                          <option value="venta_comercial">Venta comercial</option>
+                          <option value="sanitaria">Sanitaria / enfermedad</option>
+                          <option value="reproductiva">Descarte reproductivo</option>
+                          <option value="productiva">Descarte productivo</option>
+                          <option value="desconocida">Causa desconocida</option>
+                          <option value="otra">Otra causa</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block font-semibold text-[#9B3321] mb-1">Destino / Detalle</label>
+                        <input
+                          type="text"
+                          value={editExitDestination}
+                          onChange={e => setEditExitDestination(e.target.value)}
+                          placeholder="Comprador / necropsia / finca..."
+                          className="w-full px-2.5 py-1.5 bg-[#FFFDF9] border border-[#E8E0D0] rounded-[8px]"
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Genealogy, Origin & Target Sale Weight */}
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                      <label className="block font-semibold text-[#173B33] mb-1">Madre</label>
+                      <select
+                        value={editMotherId}
+                        onChange={e => setEditMotherId(e.target.value)}
+                        className="w-full px-2.5 py-2 bg-[#FFFDF9] border border-[#E8E0D0] rounded-[10px]"
+                      >
+                        <option value="">Madre externa / desconocida</option>
+                        {allAnimalsWithCurrent
+                          .filter(a => a.id !== currentAnimal.id && a.gender === 'female')
+                          .map(m => (
+                            <option key={m.id} value={m.id}>{m.earTagCode} {m.name ? `· ${m.name}` : ''}</option>
+                          ))}
+                      </select>
+                      {!editMotherId && (
+                        <input
+                          type="text"
+                          value={editMotherExt}
+                          onChange={e => setEditMotherExt(e.target.value)}
+                          placeholder="Nombre madre externa"
+                          className="mt-1 w-full px-2.5 py-1.5 bg-[#FFFDF9] border border-[#E8E0D0] rounded-[8px]"
+                        />
+                      )}
+                    </div>
+                    <div>
+                      <label className="block font-semibold text-[#173B33] mb-1">Padre / Toro</label>
+                      <select
+                        value={editFatherId}
+                        onChange={e => setEditFatherId(e.target.value)}
+                        className="w-full px-2.5 py-2 bg-[#FFFDF9] border border-[#E8E0D0] rounded-[10px]"
+                      >
+                        <option value="">Toro / pajilla externa</option>
+                        {allAnimalsWithCurrent
+                          .filter(a => a.id !== currentAnimal.id && a.gender === 'male')
+                          .map(p => (
+                            <option key={p.id} value={p.id}>{p.earTagCode} {p.name ? `· ${p.name}` : ''}</option>
+                          ))}
+                      </select>
+                      {!editFatherId && (
+                        <input
+                          type="text"
+                          value={editFatherExt}
+                          onChange={e => setEditFatherExt(e.target.value)}
+                          placeholder="Nombre toro / pajilla"
+                          className="mt-1 w-full px-2.5 py-1.5 bg-[#FFFDF9] border border-[#E8E0D0] rounded-[8px]"
+                        />
+                      )}
+                    </div>
+                    <div>
+                      <label className="block font-semibold text-[#173B33] mb-1">Peso objetivo venta (kg)</label>
+                      <input
+                        type="number"
+                        step="1"
+                        value={editTargetWeight}
+                        onChange={e => setEditTargetWeight(e.target.value)}
+                        placeholder="ej. 480"
+                        className="w-full px-2.5 py-2 bg-[#FFFDF9] border border-[#E8E0D0] rounded-[10px]"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                      <label className="block font-semibold text-[#173B33] mb-1">Concepción</label>
+                      <select
+                        value={editConceptionMethod}
+                        onChange={e => setEditConceptionMethod(e.target.value as ConceptionMethod)}
+                        className="w-full px-2.5 py-2 bg-[#FFFDF9] border border-[#E8E0D0] rounded-[10px]"
+                      >
+                        <option value="artificial_insemination">Inseminación artificial</option>
+                        <option value="embryo_transfer">Transferencia de embriones (T.E.)</option>
+                        <option value="natural_service">Monta natural</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block font-semibold text-[#173B33] mb-1">Procedencia</label>
+                      <select
+                        value={editOriginType}
+                        onChange={e => setEditOriginType(e.target.value as AnimalOriginType)}
+                        className="w-full px-2.5 py-2 bg-[#FFFDF9] border border-[#E8E0D0] rounded-[10px]"
+                      >
+                        <option value="farm_born">Nacido en finca</option>
+                        <option value="purchased">Compra / Externo</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block font-semibold text-[#173B33] mb-1">
+                        Costo compra / Origen ({animalCurrency})
+                      </label>
+                      <input
+                        type="number"
+                        value={editAcquisitionCost}
+                        onChange={e => setEditAcquisitionCost(e.target.value)}
+                        placeholder={editOriginType === 'purchased' ? 'Valor compra' : '0'}
+                        className="w-full px-2.5 py-2 bg-[#FFFDF9] border border-[#E8E0D0] rounded-[10px]"
+                      />
                     </div>
                   </div>
 
@@ -564,37 +1133,188 @@ export const AnimalDetailModal: React.FC<AnimalDetailModalProps> = ({
                 </form>
               ) : (
                 <>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                     <div className="bg-[#FAF6EF] p-3.5 rounded-2xl border border-[#E8E0D0]">
-                      <span className="text-[#6B7A74] text-xs block font-medium">Chapeta Oficial</span>
-                      <span className="text-sm font-bold text-[#173B33]">{currentAnimal.earTagCode}</span>
+                      <span className="text-[#6B7A74] text-[11px] block font-medium">Chapeta · Tatuaje · Hierro</span>
+                      <span className="text-sm font-bold text-[#173B33] block">{currentAnimal.earTagCode}</span>
+                      {(currentAnimal.tattooCode || currentAnimal.brandMark) && (
+                        <span className="text-[11px] text-[#6B7A74] font-mono">
+                          {currentAnimal.tattooCode ? `Tat: ${currentAnimal.tattooCode}` : ''}{' '}
+                          {currentAnimal.brandMark ? `· Hierro: ${currentAnimal.brandMark}` : ''}
+                        </span>
+                      )}
                     </div>
                     <div className="bg-[#FAF6EF] p-3.5 rounded-2xl border border-[#E8E0D0]">
-                      <span className="text-[#6B7A74] text-xs block font-medium">Chip RFID / NFC</span>
+                      <span className="text-[#6B7A74] text-[11px] block font-medium">Chip RFID / NFC</span>
                       <span className="text-sm font-mono font-medium text-[#173B33] truncate block">
                         {currentAnimal.electronicId || 'No asignado'}
                       </span>
                     </div>
                     <div className="bg-[#FAF6EF] p-3.5 rounded-2xl border border-[#E8E0D0]">
-                      <span className="text-[#6B7A74] text-xs block font-medium">Fecha Nacimiento</span>
-                      <span className="text-sm font-semibold text-[#173B33]">{currentAnimal.birthDate}</span>
+                      <span className="text-[#6B7A74] text-[11px] block font-medium">
+                        Nacimiento {currentAnimal.birthDateEstimated ? '(Estimado)' : '(Exacto)'}
+                      </span>
+                      <span className="text-sm font-semibold text-[#173B33] block">
+                        {currentAnimal.birthDate}
+                      </span>
+                      {ageInfo && (
+                        <span className="text-[11px] text-[#6B7A74]">{ageInfo.months} meses</span>
+                      )}
                     </div>
                     <div className="bg-[#FAF6EF] p-3.5 rounded-2xl border border-[#E8E0D0]">
-                      <span className="text-[#6B7A74] text-xs block font-medium">Sexo y Etapa</span>
-                      <span className="text-sm font-semibold text-[#173B33] capitalize">
-                        {currentAnimal.gender === 'female' ? 'Hembra' : 'Macho'} • {currentAnimal.currentStage}
+                      <span className="text-[#6B7A74] text-[11px] block font-medium">Sexo y Etapa Vital</span>
+                      <span className="text-sm font-semibold text-[#173B33]">
+                        {currentAnimal.gender === 'female' ? 'Hembra' : currentAnimal.gender === 'male' ? 'Macho' : 'Castrado'} •{' '}
+                        {StageTransitionEngine.getStageLabel(currentAnimal.currentStage, currentAnimal.gender)}
                       </span>
                     </div>
                     <div className="bg-[#FAF6EF] p-3.5 rounded-2xl border border-[#E8E0D0]">
-                      <span className="text-[#6B7A74] text-xs block font-medium">Propósito Zootécnico</span>
-                      <span className="text-sm font-semibold text-[#173B33] capitalize">{currentAnimal.purpose}</span>
+                      <span className="text-[#6B7A74] text-[11px] block font-medium">Estados Independientes</span>
+                      <div className="flex flex-wrap gap-1 mt-1">
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#DDEBC8] text-[#2F5D3A]">
+                          {STATUS_LABELS[currentAnimal.status]}
+                        </span>
+                        {currentAnimal.gender === 'female' && currentAnimal.reproductiveStatus && currentAnimal.reproductiveStatus !== 'no_aplica' && (
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-900">
+                            {REPRO_LABELS[currentAnimal.reproductiveStatus]}
+                          </span>
+                        )}
+                        {currentAnimal.gender === 'female' && currentAnimal.lactationStatus && currentAnimal.lactationStatus !== 'no_aplica' && (
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-900">
+                            {LACT_LABELS[currentAnimal.lactationStatus]}
+                          </span>
+                        )}
+                      </div>
                     </div>
                     <div className="bg-[#FAF6EF] p-3.5 rounded-2xl border border-[#E8E0D0]">
-                      <span className="text-[#6B7A74] text-xs block font-medium">Estado del Animal</span>
-                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-[#DDEBC8] text-[#2F5D3A]">
-                        {currentAnimal.status.toUpperCase()}
+                      <span className="text-[#6B7A74] text-[11px] block font-medium">Procedencia y Valor</span>
+                      <span className="text-sm font-semibold text-[#173B33] block">
+                        {currentAnimal.originType === 'purchased' ? 'Compra externa' : 'Nacido en finca'}
+                      </span>
+                      {(currentAnimal.originSource || currentAnimal.acquisitionCost) && (
+                        <span className="text-[11px] text-[#6B7A74]">
+                          {currentAnimal.originSource || ''}
+                          {currentAnimal.acquisitionCost
+                            ? ` · ${animalCurrency} ${currentAnimal.acquisitionCost.toLocaleString('es-CO')}`
+                            : ''}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* 3-Generation Pedigree Card */}
+                  <div className="p-4 bg-[#FAF6EF] rounded-2xl border border-[#E8E0D0] space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-[#173B33] flex items-center gap-1.5">
+                        <GitBranch className="w-4 h-4 text-[#2F5D3A]" />
+                        Genealogía (hasta 3 generaciones)
+                      </span>
+                      <span className="text-[11px] text-[#6B7A74]">
+                        Concepción:{' '}
+                        {currentAnimal.conceptionMethod === 'embryo_transfer'
+                          ? 'Transferencia de Embriones (T.E.)'
+                          : currentAnimal.conceptionMethod === 'natural_service'
+                          ? 'Monta natural'
+                          : 'Inseminación artificial'}
                       </span>
                     </div>
+
+                    {!pedigreeTree.mother && !pedigreeTree.father ? (
+                      <p className="text-xs text-[#6B7A74]">
+                        Sin madre ni padre vinculados todavía. Usa &quot;Editar perfil&quot; para registrar genealogía.
+                      </p>
+                    ) : (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                        {(['mother', 'father'] as const).map((side) => {
+                          const node: PedigreeNode | undefined = pedigreeTree[side];
+                          return (
+                            <div key={side} className="p-3 rounded-xl bg-[#FFFDF9] border border-[#E8E0D0] space-y-1">
+                              <span className="text-[10px] font-bold uppercase text-[#6B7A74]">
+                                {side === 'mother' ? 'Línea Materna (Madre)' : 'Línea Paterna (Padre / Toro)'}
+                              </span>
+                              <p className="font-bold text-[#173B33]">
+                                {node ? node.displayName : 'No registrada'}
+                              </p>
+                              {node?.breedSummary && (
+                                <p className="text-[11px] text-[#6B7A74]">{node.breedSummary}</p>
+                              )}
+                              {node?.parents && (
+                                <div className="pt-1.5 mt-1.5 border-t border-[#E8E0D0] text-[11px] text-[#6B7A74] space-y-0.5">
+                                  {node.parents.mother && (
+                                    <div>
+                                      Abuela: <strong>{node.parents.mother.displayName}</strong>
+                                      {node.parents.mother.parents?.mother &&
+                                        ` · Bisabuela: ${node.parents.mother.parents.mother.displayName}`}
+                                    </div>
+                                  )}
+                                  {node.parents.father && (
+                                    <div>
+                                      Abuelo: <strong>{node.parents.father.displayName}</strong>
+                                      {node.parents.father.parents?.father &&
+                                        ` · Bisabuelo: ${node.parents.father.parents.father.displayName}`}
+                                    </div>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Local Device Attachments (Documents / Extra Photos) */}
+                  <div className="p-4 bg-[#FAF6EF] rounded-2xl border border-[#E8E0D0] space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-[#173B33] flex items-center gap-1.5">
+                        <Paperclip className="w-4 h-4 text-[#C8602F]" />
+                        Certificados y Adjuntos Locales ({currentAnimal.attachments?.length || 0})
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => attachmentInputRef.current?.click()}
+                        className="px-2.5 py-1 rounded-[8px] bg-[#FFFDF9] border border-[#E8E0D0] text-[11px] font-semibold text-[#173B33] hover:bg-[#EEF4E3]"
+                      >
+                        + Adjuntar foto / PDF
+                      </button>
+                      <input
+                        ref={attachmentInputRef}
+                        type="file"
+                        accept="image/*,application/pdf"
+                        onChange={handleAddAttachment}
+                        className="hidden"
+                      />
+                    </div>
+                    {currentAnimal.attachments && currentAnimal.attachments.length > 0 ? (
+                      <div className="flex flex-wrap gap-2 pt-1">
+                        {currentAnimal.attachments.map((att) => (
+                          <div
+                            key={att.id}
+                            className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-[10px] bg-[#FFFDF9] border border-[#E8E0D0] text-[11px]"
+                          >
+                            <button
+                              type="button"
+                              onClick={() => void handleOpenAttachment(att)}
+                              className="font-semibold text-[#0F3D36] hover:underline truncate max-w-[160px]"
+                            >
+                              {att.name}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void handleRemoveAttachment(att)}
+                              className="text-[#9B3321]"
+                              title="Retirar adjunto"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-[11px] text-[#6B7A74]">
+                        Los certificados ICA, registros genealógicos y fotos extra se guardan en el dispositivo para mantener ligera la nube.
+                      </p>
+                    )}
                   </div>
 
                   {currentAnimal.notes && (
@@ -607,6 +1327,98 @@ export const AnimalDetailModal: React.FC<AnimalDetailModalProps> = ({
               )}
             </div>
           )}
+
+          {/* 1B. UNIFIED CHRONOLOGICAL TIMELINE (TASK-017) */}
+          {activeTab === 'timeline' && (() => {
+            const linkedFin = financials.filter((f) => f.linkedAnimalId === currentAnimal.id);
+            const timelineItems: Array<{
+              key: string;
+              date: string;
+              module: string;
+              title: string;
+              detail: string;
+              colorClass: string;
+            }> = [
+              ...milkRecords.map((m) => ({
+                key: `m_${m.id}`,
+                date: m.date,
+                module: 'Lechería',
+                title: `Ordeño ${m.shift}: ${m.liters.toFixed(1)} L`,
+                detail: m.discardedLiters ? `Descartados: ${m.discardedLiters} L` : m.milkerName || 'Ordeño registrado',
+                colorClass: 'bg-blue-100 text-blue-800',
+              })),
+              ...weightRecords.map((w) => ({
+                key: `w_${w.id}`,
+                date: w.date,
+                module: 'Pesaje',
+                title: `${w.weightKg} kg (${w.milestone || 'periódico'})`,
+                detail: w.averageDailyGainKg ? `GDP: ${w.averageDailyGainKg} kg/d` : 'Registro de báscula',
+                colorClass: 'bg-emerald-100 text-emerald-800',
+              })),
+              ...reproEvents.map((r) => ({
+                key: `r_${r.id}`,
+                date: r.date,
+                module: 'Reproducción',
+                title: r.eventType.replace('_', ' '),
+                detail: r.notes || r.sireId || r.pregnancyResult || 'Evento reproductivo',
+                colorClass: 'bg-amber-100 text-amber-800',
+              })),
+              ...healthRecords.map((h) => ({
+                key: `h_${h.id}`,
+                date: h.date,
+                module: 'Sanidad',
+                title: `${h.treatmentName} (${h.type})`,
+                detail: h.diagnosis || h.veterinarianName || 'Atención veterinaria',
+                colorClass: 'bg-rose-100 text-rose-800',
+              })),
+              ...(currentAnimal.locationHistory || []).map((loc, idx) => ({
+                key: `loc_${idx}_${loc.entryDate}`,
+                date: loc.entryDate,
+                module: 'Movimiento',
+                title: loc.reason || 'Asignación de predio / lote',
+                detail: `Finca ${farms.find((f) => f.id === loc.farmId)?.name || loc.farmId}${
+                  loc.lotId ? ` · Lote ${lots.find((l) => l.id === loc.lotId)?.name || loc.lotId}` : ''
+                }`,
+                colorClass: 'bg-stone-200 text-stone-800',
+              })),
+              ...linkedFin.map((f) => ({
+                key: `fin_${f.id}`,
+                date: f.date,
+                module: 'Finanzas',
+                title: `${f.type === 'income' ? '+' : '-'}${animalCurrency} ${f.amount.toLocaleString('es-CO')}`,
+                detail: f.description,
+                colorClass: 'bg-purple-100 text-purple-800',
+              })),
+            ].sort((a, b) => b.date.localeCompare(a.date));
+
+            return timelineItems.length === 0 ? (
+              <p className="text-center py-8 text-[#6B7A74] text-xs font-medium">
+                Aún no hay eventos registrados en la historia de este animal.
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {timelineItems.map((item) => (
+                  <div
+                    key={item.key}
+                    className="p-3 bg-[#FAF6EF] rounded-xl border border-[#E8E0D0] flex items-center justify-between gap-3 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${item.colorClass}`}>
+                          {item.module}
+                        </span>
+                        <span className="font-bold text-[#173B33] capitalize">{item.title}</span>
+                      </div>
+                      <p className="text-[11px] text-[#6B7A74] mt-0.5 truncate">{item.detail}</p>
+                    </div>
+                    <span className="font-mono text-[11px] font-semibold text-[#6B7A74] shrink-0">
+                      {item.date}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            );
+          })()}
 
           {/* 2. MILK RECORDS */}
           {activeTab === 'milk' && (
@@ -730,6 +1542,7 @@ export const AnimalDetailModal: React.FC<AnimalDetailModalProps> = ({
                       >
                         <option value="pregnant">Preñada</option>
                         <option value="open">Vacía (Abierta)</option>
+                        <option value="doubtful">Dudosa / Por confirmar</option>
                       </select>
                     </div>
                   </div>

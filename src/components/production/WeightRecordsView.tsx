@@ -1,9 +1,11 @@
 import React, { useState, useMemo } from 'react';
-import { Scale, Plus, Bluetooth, Check, TrendingUp } from 'lucide-react';
-import type { WeightRecord } from '../../types/production';
+import { Scale, Plus, Bluetooth, TrendingUp, Target, FileSpreadsheet, FileText, Usb } from 'lucide-react';
+import type { WeightMilestone, WeightRecord } from '../../types/production';
 import type { Animal } from '../../types/animal';
 import { db } from '../../db';
 import { saveEntityWithOutbox } from '../../db/mutations';
+import { computeWeightMetrics } from '../../services/productionAnalytics';
+import { readWeightFromHardwareScale } from '../../services/hardwareAdapterService';
 import { generateId } from '../../utils/id';
 
 interface WeightRecordsViewProps {
@@ -11,6 +13,15 @@ interface WeightRecordsViewProps {
   animals: Animal[];
   onRefresh: () => void;
 }
+
+const MILESTONE_LABELS: Record<WeightMilestone, string> = {
+  periodico: 'Periódico',
+  inicial: 'Peso inicial (ingreso)',
+  nacimiento: 'Nacimiento',
+  destete: 'Destete',
+  ano: 'Año (12m)',
+  venta: 'Salida / Venta',
+};
 
 export const WeightRecordsView: React.FC<WeightRecordsViewProps> = ({
   weights,
@@ -21,41 +32,83 @@ export const WeightRecordsView: React.FC<WeightRecordsViewProps> = ({
   const [selectedAnimalId, setSelectedAnimalId] = useState<string>(animals[0]?.id || '');
   const [weightKg, setWeightKg] = useState<string>('420');
   const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
+  const [milestone, setMilestone] = useState<WeightMilestone>('periodico');
+  const [bcsScore, setBcsScore] = useState<string>('');
+  const [bcsScale, setBcsScale] = useState<'1-5' | '1-9'>('1-5');
+  const [evaluatorName, setEvaluatorName] = useState('');
+  const [targetSaleWeightKg, setTargetSaleWeightKg] = useState<string>('');
+  const [formError, setFormError] = useState<string | null>(null);
+  const [scaleStatusMsg, setScaleStatusMsg] = useState<string | null>(null);
   const [weightSource, setWeightSource] = useState<'manual' | 'bluetooth_scale'>('manual');
   const [isBluetoothReading, setIsBluetoothReading] = useState(false);
 
   const animalMap = useMemo(() => new Map(animals.map(a => [a.id, a])), [animals]);
 
-  const handleSimulateBluetoothScale = () => {
+  const saleProjections = useMemo(() => {
+    return animals
+      .filter((a) => a.status === 'active' && a.targetSaleWeightKg && a.targetSaleWeightKg > 0)
+      .map((a) => {
+        const wList = weights.filter((w) => w.animalId === a.id);
+        const metrics = computeWeightMetrics(wList, a.targetSaleWeightKg);
+        return { animal: a, metrics };
+      });
+  }, [animals, weights]);
+
+  const handleReadHardwareScale = async (mode: 'bluetooth' | 'serial') => {
     setIsBluetoothReading(true);
-    setTimeout(() => {
-      // Simulate stable weight read from Tru-Test / Allflex scale
-      const randomWeight = Math.round(410 + Math.random() * 40);
-      setWeightKg(String(randomWeight));
-      setWeightSource('bluetooth_scale');
+    setScaleStatusMsg(null);
+    setFormError(null);
+    try {
+      const res = await readWeightFromHardwareScale(mode);
+      if (res.ok && res.weightKg) {
+        setWeightKg(String(res.weightKg));
+        setWeightSource('bluetooth_scale');
+        setScaleStatusMsg(`Peso leído desde báscula (${res.rawFrame || mode}): ${res.weightKg} kg`);
+      } else {
+        setScaleStatusMsg(res.error || 'No se recibió lectura de la báscula.');
+      }
+    } finally {
       setIsBluetoothReading(false);
-    }, 1200);
+    }
   };
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!weightKg) return;
+    setFormError(null);
+    const parsedWeight = Number(weightKg);
+    if (!Number.isFinite(parsedWeight) || parsedWeight <= 0) {
+      setFormError('El peso debe ser un número positivo mayor a 0 kg.');
+      return;
+    }
 
-    // Calculate ADG compared to previous weight
-    const previousWeights = await db.weightRecords
-      .where('animalId')
-      .equals(selectedAnimalId)
-      .reverse()
-      .sortBy('date');
+    let parsedBcs: number | undefined;
+    if (bcsScore.trim()) {
+      parsedBcs = Number(bcsScore);
+      const maxScale = bcsScale === '1-5' ? 5 : 9;
+      if (!Number.isFinite(parsedBcs) || parsedBcs < 1 || parsedBcs > maxScale) {
+        setFormError(`La condición corporal debe estar entre 1 y ${maxScale} (escala ${bcsScale}).`);
+        return;
+      }
+    }
+
+    // Calculate ADG compared strictly to earlier dates (reject zero-day interval!)
+    const previousWeights = (
+      await db.weightRecords.where('animalId').equals(selectedAnimalId).toArray()
+    )
+      .filter((w) => w.date < date && w.weightKg > 0)
+      .sort((a, b) => b.date.localeCompare(a.date));
 
     let averageDailyGainKg: number | undefined;
     if (previousWeights.length > 0) {
       const prev = previousWeights[0];
-      const prevDate = new Date(prev.date);
-      const currDate = new Date(date);
-      const days = Math.max(1, Math.floor((currDate.getTime() - prevDate.getTime()) / (1000 * 60 * 60 * 24)));
-      const gain = Number(weightKg) - prev.weightKg;
-      averageDailyGainKg = Number((gain / days).toFixed(2));
+      const days = Math.round(
+        (new Date(`${date}T00:00:00Z`).getTime() - new Date(`${prev.date}T00:00:00Z`).getTime()) /
+          86_400_000
+      );
+      if (days > 0) {
+        const gain = parsedWeight - prev.weightKg;
+        averageDailyGainKg = Number((gain / days).toFixed(2));
+      }
     }
 
     const selectedAnimal = animalMap.get(selectedAnimalId);
@@ -65,17 +118,35 @@ export const WeightRecordsView: React.FC<WeightRecordsViewProps> = ({
       farmId: selectedAnimal?.farmId,
       animalId: selectedAnimalId,
       date,
-      weightKg: Number(weightKg),
+      weightKg: parsedWeight,
+      milestone,
       averageDailyGainKg,
+      bodyConditionScore: parsedBcs,
+      bodyConditionScale: parsedBcs !== undefined ? bcsScale : undefined,
+      evaluatorName: evaluatorName.trim() || undefined,
       source: weightSource,
       createdAt: Date.now()
     };
 
     await saveEntityWithOutbox(db.weightRecords, 'weight', 'create', newWeight);
-    // Update animal's current weight
-    await db.animals.update(selectedAnimalId, { currentWeightKg: Number(weightKg) });
+
+    if (selectedAnimal) {
+      const parsedTarget = Number(targetSaleWeightKg);
+      await saveEntityWithOutbox(db.animals, 'animal', 'update', {
+        ...selectedAnimal,
+        currentWeightKg: parsedWeight,
+        targetSaleWeightKg:
+          Number.isFinite(parsedTarget) && parsedTarget > 0
+            ? parsedTarget
+            : selectedAnimal.targetSaleWeightKg,
+        updatedAt: Date.now(),
+        version: (selectedAnimal.version || 1) + 1,
+      });
+    }
 
     setWeightSource('manual');
+    setBcsScore('');
+    setTargetSaleWeightKg('');
     setShowAddModal(false);
     onRefresh();
   };
@@ -92,14 +163,79 @@ export const WeightRecordsView: React.FC<WeightRecordsViewProps> = ({
           </p>
         </div>
 
-        <button
-          onClick={() => setShowAddModal(true)}
-          className="inline-flex items-center justify-center h-10 px-4 text-[13px] font-semibold rounded-[12px] bg-[#C8602F] hover:bg-[#B15226] text-[#FFFDF9] transition-colors shadow-2xs shrink-0"
-        >
-          <Plus className="w-4 h-4 mr-1.5" strokeWidth={2} />
-          Registrar pesaje
-        </button>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={async () => {
+              const { ExcelService } = await import('../../services/excelService');
+              await ExcelService.exportWeightRecordsToExcel(weights, animalMap);
+            }}
+            className="inline-flex items-center gap-1.5 h-10 px-3 text-xs font-semibold rounded-[12px] bg-[#FFFDF9] hover:bg-[#FAF6EF] border border-[#E8E0D0] text-[#173B33]"
+          >
+            <FileSpreadsheet className="w-3.5 h-3.5 text-[#2F5D3A]" />
+            <span>Excel</span>
+          </button>
+          <button
+            type="button"
+            onClick={async () => {
+              const { exportTableToPdf } = await import('../../services/reportExportService');
+              exportTableToPdf({
+                title: 'Pesajes y Ganancia Diaria (GDP)',
+                farmName: 'Control de Báscula',
+                columns: ['Fecha', 'Chapeta', 'Nombre', 'Peso (kg)', 'GDP (kg/día)', 'Hito', 'CC'],
+                rows: weights.map(w => {
+                  const a = animalMap.get(w.animalId);
+                  return [
+                    w.date,
+                    a?.earTagCode || w.animalId,
+                    a?.name || '—',
+                    w.weightKg,
+                    w.averageDailyGainKg ?? '—',
+                    w.milestone || 'periodico',
+                    w.bodyConditionScore ?? '—',
+                  ];
+                }),
+              });
+            }}
+            className="inline-flex items-center gap-1.5 h-10 px-3 text-xs font-semibold rounded-[12px] bg-[#FFFDF9] hover:bg-[#FAF6EF] border border-[#E8E0D0] text-[#173B33]"
+          >
+            <FileText className="w-3.5 h-3.5 text-[#C8602F]" />
+            <span>PDF</span>
+          </button>
+          <button
+            onClick={() => setShowAddModal(true)}
+            className="inline-flex items-center justify-center h-10 px-4 text-[13px] font-semibold rounded-[12px] bg-[#C8602F] hover:bg-[#B15226] text-[#FFFDF9] transition-colors shadow-2xs"
+          >
+            <Plus className="w-4 h-4 mr-1.5" strokeWidth={2} />
+            Registrar pesaje
+          </button>
+        </div>
       </div>
+
+      {/* Target Sale Weight Projections (TASK-049) */}
+      {saleProjections.length > 0 && (
+        <div className="bg-[#FFFDF9] rounded-[18px] border border-[#E8E0D0] p-4 space-y-2.5">
+          <h2 className="text-xs font-bold uppercase tracking-wider text-[#173B33] flex items-center gap-1.5">
+            <Target className="w-4 h-4 text-[#C8602F]" />
+            <span>Proyección de Venta por Peso Objetivo</span>
+          </h2>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
+            {saleProjections.map(({ animal, metrics }) => (
+              <div key={animal.id} className="p-3 rounded-xl bg-[#FAF6EF] border border-[#E8E0D0]">
+                <div className="flex items-center justify-between font-bold text-[#173B33]">
+                  <span>{animal.earTagCode} · {animal.name || 'Animal'}</span>
+                  <span className="text-[#C8602F]">Meta: {animal.targetSaleWeightKg} kg</span>
+                </div>
+                <p className="text-[11px] text-[#6B7A74] mt-1">
+                  Actual: <strong>{metrics.latestWeightKg ?? animal.currentWeightKg ?? '—'} kg</strong>
+                  {metrics.projectedSaleDate && ` · Est. salida: ${metrics.projectedSaleDate}`}
+                </p>
+                <p className="text-[10px] text-[#6B7A74] mt-0.5">{metrics.projectionNote}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Table */}
       <div className="bg-[#FFFDF9] rounded-[18px] border border-[#E8E0D0] shadow-[0_2px_8px_rgba(0,0,0,0.05)] overflow-hidden">
@@ -112,11 +248,12 @@ export const WeightRecordsView: React.FC<WeightRecordsViewProps> = ({
           <table className="w-full text-left text-[13px]">
             <thead className="bg-[#F1EADB] border-b border-[#E8E0D0] text-[11px] font-semibold text-[#6B7A74] uppercase tracking-[0.07em]">
               <tr>
-                <th className="py-3 px-5">Fecha</th>
+                <th className="py-3 px-5">Fecha / Hito</th>
                 <th className="py-3 px-4">Animal / Chapeta</th>
-                <th className="py-3 px-4 text-right">Peso registrado</th>
+                <th className="py-3 px-4 text-right">Peso</th>
                 <th className="py-3 px-4 text-right">Ganancia diaria (GDP)</th>
-                <th className="py-3 px-5">Fuente / Báscula</th>
+                <th className="py-3 px-4 text-right">Cond. Corporal</th>
+                <th className="py-3 px-5">Fuente</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E8E0D0]/70">
@@ -127,7 +264,14 @@ export const WeightRecordsView: React.FC<WeightRecordsViewProps> = ({
                 const isBluetooth = w.source === 'bluetooth_scale';
                 return (
                   <tr key={w.id} className="hover:bg-[#F7F2E7] transition-colors">
-                    <td className="py-3 px-5 font-medium text-[#173B33] tabular-nums">{w.date}</td>
+                    <td className="py-3 px-5 font-medium text-[#173B33] tabular-nums">
+                      <div>{w.date}</div>
+                      {w.milestone && (
+                        <span className="text-[10px] text-[#6B7A74]">
+                          {MILESTONE_LABELS[w.milestone] || w.milestone}
+                        </span>
+                      )}
+                    </td>
                     <td className="py-3 px-4 font-bold text-[#173B33]">
                       {a?.earTagCode} <span className="font-normal text-[#6B7A74] text-xs">({a?.name || 'Animal'})</span>
                     </td>
@@ -137,14 +281,19 @@ export const WeightRecordsView: React.FC<WeightRecordsViewProps> = ({
                     <td className="py-3 px-4 text-right">
                       {w.averageDailyGainKg !== undefined ? (
                         <span className={`inline-flex items-center font-semibold px-2.5 py-0.5 rounded-[8px] text-xs tabular-nums ${
-                          w.averageDailyGainKg >= 1.0 ? 'bg-[#DDEBC8] text-[#2F5D3A]' : 'bg-[#FDF1D6] text-[#7A5210]'
+                          w.averageDailyGainKg >= 0.8 ? 'bg-[#DDEBC8] text-[#2F5D3A]' : w.averageDailyGainKg >= 0 ? 'bg-[#FDF1D6] text-[#7A5210]' : 'bg-[#FBE4DF] text-[#9B3321]'
                         }`}>
                           <TrendingUp className="w-3 h-3 mr-1" />
-                          +{w.averageDailyGainKg} kg/día
+                          {w.averageDailyGainKg >= 0 ? `+${w.averageDailyGainKg}` : w.averageDailyGainKg} kg/día
                         </span>
                       ) : (
-                        <span className="text-[#6B7A74] text-xs">Primer pesaje</span>
+                        <span className="text-[#6B7A74] text-xs">Base / Mismo día</span>
                       )}
+                    </td>
+                    <td className="py-3 px-4 text-right text-xs font-semibold text-[#173B33] tabular-nums">
+                      {w.bodyConditionScore !== undefined
+                        ? `${w.bodyConditionScore} (${w.bodyConditionScale || '1-5'})`
+                        : '—'}
                     </td>
                     <td className="py-3 px-5">
                       {isBluetooth ? (
@@ -177,6 +326,11 @@ export const WeightRecordsView: React.FC<WeightRecordsViewProps> = ({
             </h2>
 
             <form onSubmit={handleSave} className="space-y-4 text-xs">
+              {formError && (
+                <div className="p-2.5 bg-[#FBE4DF] border border-[#F2C0B6] rounded-xl text-[#9B3321] font-semibold">
+                  {formError}
+                </div>
+              )}
               <div>
                 <label className="block font-bold text-gray-700 mb-1">Seleccionar Animal</label>
                 <select
@@ -221,16 +375,34 @@ export const WeightRecordsView: React.FC<WeightRecordsViewProps> = ({
                 </div>
 
                 {weightSource === 'bluetooth_scale' && (
-                  <button
-                    type="button"
-                    onClick={handleSimulateBluetoothScale}
-                    disabled={isBluetoothReading}
-                    className="px-2.5 py-1 rounded-lg font-semibold text-[11px] bg-[#0F3D36] hover:bg-[#164C43] text-[#FFFDF9]"
-                  >
-                    {isBluetoothReading ? 'Leyendo...' : 'Capturar'}
-                  </button>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => handleReadHardwareScale('bluetooth')}
+                      disabled={isBluetoothReading}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg font-semibold text-[11px] bg-[#0F3D36] hover:bg-[#164C43] text-[#FFFDF9]"
+                    >
+                      <Bluetooth className="w-3 h-3" />
+                      <span>{isBluetoothReading ? 'Leyendo...' : 'Bluetooth (BLE)'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleReadHardwareScale('serial')}
+                      disabled={isBluetoothReading}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg font-semibold text-[11px] bg-[#FFFDF9] border border-[#E8E0D0] text-[#173B33] hover:bg-[#FAF6EF]"
+                    >
+                      <Usb className="w-3 h-3" />
+                      <span>USB / Serial</span>
+                    </button>
+                  </div>
                 )}
               </div>
+
+              {scaleStatusMsg && (
+                <div className="p-2.5 rounded-xl bg-[#EEF4E3] border border-[#C5D9A3] text-[11px] font-semibold text-[#173B33]">
+                  {scaleStatusMsg}
+                </div>
+              )}
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
@@ -255,6 +427,71 @@ export const WeightRecordsView: React.FC<WeightRecordsViewProps> = ({
                     value={date}
                     onChange={e => setDate(e.target.value)}
                     className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl font-medium focus:ring-2 focus:ring-ranch-500"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-[#173B33] mb-1">Hito del pesaje</label>
+                  <select
+                    value={milestone}
+                    onChange={e => setMilestone(e.target.value as WeightMilestone)}
+                    className="w-full px-3 py-2 bg-[#FAF6EF] border border-[#E8E0D0] rounded-xl"
+                  >
+                    <option value="periodico">Periódico</option>
+                    <option value="inicial">Peso inicial / ingreso</option>
+                    <option value="nacimiento">Nacimiento</option>
+                    <option value="destete">Destete</option>
+                    <option value="ano">Año (12 meses)</option>
+                    <option value="venta">Salida / Venta</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-bold text-[#173B33] mb-1">Peso objetivo venta (kg)</label>
+                  <input
+                    type="number"
+                    step="1"
+                    min="1"
+                    value={targetSaleWeightKg}
+                    onChange={e => setTargetSaleWeightKg(e.target.value)}
+                    placeholder="Opcional (ej. 480)"
+                    className="w-full px-3 py-2 bg-[#FAF6EF] border border-[#E8E0D0] rounded-xl"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2 p-3 bg-[#FAF6EF] border border-[#E8E0D0] rounded-xl">
+                <div>
+                  <label className="block font-semibold text-[#173B33] mb-1">Cond. corporal</label>
+                  <input
+                    type="number"
+                    step="0.25"
+                    value={bcsScore}
+                    onChange={e => setBcsScore(e.target.value)}
+                    placeholder={bcsScale === '1-5' ? '1.0 - 5.0' : '1 - 9'}
+                    className="w-full px-2.5 py-1.5 bg-[#FFFDF9] border border-[#E8E0D0] rounded-lg"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-[#173B33] mb-1">Escala</label>
+                  <select
+                    value={bcsScale}
+                    onChange={e => setBcsScale(e.target.value as '1-5' | '1-9')}
+                    className="w-full px-2 py-1.5 bg-[#FFFDF9] border border-[#E8E0D0] rounded-lg"
+                  >
+                    <option value="1-5">1 a 5 (Lechería)</option>
+                    <option value="1-9">1 a 9 (Carne)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-semibold text-[#173B33] mb-1">Evaluador</label>
+                  <input
+                    type="text"
+                    value={evaluatorName}
+                    onChange={e => setEvaluatorName(e.target.value)}
+                    placeholder="Zootecnista..."
+                    className="w-full px-2.5 py-1.5 bg-[#FFFDF9] border border-[#E8E0D0] rounded-lg"
                   />
                 </div>
               </div>

@@ -11,31 +11,49 @@ import {
   FileText,
   MapPin,
   ExternalLink,
-  Loader2
+  Loader2,
+  FileSpreadsheet,
+  CalendarCheck,
+  ShieldBan,
+  Package,
+  Check
 } from 'lucide-react';
 import type { HealthRecord, DoseUnit } from '../../types/production';
 import type { Animal } from '../../types/animal';
+import type { HealthSchedule, InventoryItem } from '../../types/operations';
 import { db } from '../../db';
 import { saveEntityWithOutbox } from '../../db/mutations';
 import { GpsService, type GpsCoordinateResult } from '../../services/gpsService';
+import { calculateMultiDayWithdrawalDate } from '../../services/calculatorsEngine';
+import { applyInventoryMovement } from '../../services/inventoryService';
 import { generateId } from '../../utils/id';
 
 interface HealthRecordsViewProps {
   healthRecords: HealthRecord[];
   animals: Animal[];
+  inventoryItems?: InventoryItem[];
+  healthSchedules?: HealthSchedule[];
+  currentFarmId?: string;
   onRefresh: () => void;
 }
 
 export const HealthRecordsView: React.FC<HealthRecordsViewProps> = ({
   healthRecords,
   animals,
+  inventoryItems = [],
+  healthSchedules = [],
+  currentFarmId = 'farm-1',
   onRefresh
 }) => {
+  const [subTab, setSubTab] = useState<'records' | 'schedules' | 'quarantine'>('records');
   const [showAddModal, setShowAddModal] = useState(false);
   const [selectedAnimalId, setSelectedAnimalId] = useState<string>(animals[0]?.id || '');
   const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
   const [type, setType] = useState<HealthRecord['type']>('vaccine');
   const [treatmentName, setTreatmentName] = useState('Aftogan (Fiebre Aftosa)');
+  const [clinicalSigns, setClinicalSigns] = useState('');
+  const [frequencyHours, setFrequencyHours] = useState('24');
+  const [durationDays, setDurationDays] = useState('1');
   const [doseAmount, setDoseAmount] = useState('2.0');
   const [doseUnit, setDoseUnit] = useState<DoseUnit>('ml');
   const [route, setRoute] = useState<HealthRecord['administrationRoute']>('subcutaneous');
@@ -44,10 +62,35 @@ export const HealthRecordsView: React.FC<HealthRecordsViewProps> = ({
   const [vetName, setVetName] = useState('Dr. Ricardo Rivas');
   const [withdrawalMilk, setWithdrawalMilk] = useState('0');
   const [withdrawalMeat, setWithdrawalMeat] = useState('0');
+  const [withdrawalUnknown, setWithdrawalUnknown] = useState(false);
+  const [selectedInventoryId, setSelectedInventoryId] = useState('');
+  const [inventoryDeductQty, setInventoryDeductQty] = useState('1');
+  const [labSampleType, setLabSampleType] = useState('');
+  const [labResultSummary, setLabResultSummary] = useState('');
+  const [welfareScore, setWelfareScore] = useState('5');
   const [diagnosis, setDiagnosis] = useState('');
+  const [mastitisType, setMastitisType] = useState<'clinica' | 'subclinica'>('clinica');
+  const [affectedQuarters, setAffectedQuarters] = useState({
+    leftFront: false,
+    rightFront: false,
+    leftRear: false,
+    rightRear: false,
+  });
   const [cost, setCost] = useState('4.50');
   const [notes, setNotes] = useState('');
   const [filterType, setFilterType] = useState<string>('all');
+
+  // Schedule form state
+  const [schName, setSchName] = useState('');
+  const [schType, setSchType] = useState<HealthSchedule['type']>('vaccine');
+  const [schCategory, setSchCategory] = useState('Todo el hato');
+  const [schIntervalDays, setSchIntervalDays] = useState('180');
+  const [schNextDate, setSchNextDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [schProduct, setSchProduct] = useState('');
+
+  // Quarantine form state
+  const [quarAnimalId, setQuarAnimalId] = useState<string>(animals.find(a => a.status === 'active')?.id || '');
+  const [quarReason, setQuarReason] = useState('Ingreso externo / aislamiento preventivo');
 
   // GPS state
   const [gpsLoading, setGpsLoading] = useState(false);
@@ -57,14 +100,28 @@ export const HealthRecordsView: React.FC<HealthRecordsViewProps> = ({
   const animalMap = useMemo(() => new Map(animals.map(a => [a.id, a])), [animals]);
   const todayStr = useMemo(() => new Date().toISOString().split('T')[0], []);
 
-  // Calculate active withdrawal restrictions
+  // Calculate active withdrawal restrictions (including unknown withdrawal lock)
   const activeMilkWithdrawals = useMemo(() => {
-    return healthRecords.filter(r => r.safeMilkDate && r.safeMilkDate >= todayStr);
+    return healthRecords.filter(
+      r => (r.withdrawalUnknown && r.episodeStatus !== 'closed') || (r.safeMilkDate && r.safeMilkDate >= todayStr)
+    );
   }, [healthRecords, todayStr]);
 
   const activeMeatWithdrawals = useMemo(() => {
-    return healthRecords.filter(r => r.safeMeatDate && r.safeMeatDate >= todayStr);
+    return healthRecords.filter(
+      r => (r.withdrawalUnknown && r.episodeStatus !== 'closed') || (r.safeMeatDate && r.safeMeatDate >= todayStr)
+    );
   }, [healthRecords, todayStr]);
+
+  const quarantinedAnimals = useMemo(
+    () => animals.filter(a => a.status === 'quarantined'),
+    [animals]
+  );
+
+  const medicalInventoryItems = useMemo(
+    () => inventoryItems.filter(i => i.category === 'medicine' || i.category === 'vaccine' || i.category === 'supplement'),
+    [inventoryItems]
+  );
 
   const handleCaptureGps = async () => {
     setGpsLoading(true);
@@ -83,47 +140,74 @@ export const HealthRecordsView: React.FC<HealthRecordsViewProps> = ({
     e.preventDefault();
     if (!treatmentName.trim()) return;
 
-    const eventDate = new Date(date);
-    const milkDays = parseInt(withdrawalMilk, 10) || 0;
-    const meatDays = parseInt(withdrawalMeat, 10) || 0;
+    const milkDays = withdrawalUnknown ? 0 : parseInt(withdrawalMilk, 10) || 0;
+    const meatDays = withdrawalUnknown ? 0 : parseInt(withdrawalMeat, 10) || 0;
+    const parsedDuration = Math.max(1, parseInt(durationDays, 10) || 1);
+    const parsedFreq = parseInt(frequencyHours, 10) || undefined;
 
-    let safeMilkDate: string | undefined;
-    if (milkDays > 0) {
-      const d = new Date(eventDate);
-      d.setDate(d.getDate() + milkDays);
-      safeMilkDate = d.toISOString().split('T')[0];
-    }
-
-    let safeMeatDate: string | undefined;
-    if (meatDays > 0) {
-      const d = new Date(eventDate);
-      d.setDate(d.getDate() + meatDays);
-      safeMeatDate = d.toISOString().split('T')[0];
-    }
+    const safeMilkDate = withdrawalUnknown
+      ? undefined
+      : calculateMultiDayWithdrawalDate(date, parsedDuration, milkDays);
+    const safeMeatDate = withdrawalUnknown
+      ? undefined
+      : calculateMultiDayWithdrawalDate(date, parsedDuration, meatDays);
 
     const parsedDose = doseAmount ? parseFloat(doseAmount) : undefined;
-
     const selectedAnimal = animalMap.get(selectedAnimalId);
+    const recordId = generateId('hlt');
+    const parsedInvQty = Number(inventoryDeductQty) || 0;
+
+    if (selectedInventoryId && parsedInvQty > 0) {
+      const invItem = inventoryItems.find(i => i.id === selectedInventoryId);
+      if (invItem) {
+        const res = applyInventoryMovement(invItem, {
+          id: generateId('mov'),
+          date,
+          type: 'out',
+          quantity: parsedInvQty,
+          referenceId: recordId,
+          notes: `Aplicación sanitaria a ${selectedAnimal?.earTagCode || selectedAnimalId}`,
+        });
+        if (res.applied) {
+          await db.inventoryItems.put(res.item);
+        }
+      }
+    }
 
     const record: HealthRecord = {
-      id: generateId('hlt'),
+      id: recordId,
       farmId: selectedAnimal?.farmId,
       animalId: selectedAnimalId,
       date,
       type,
       treatmentName: treatmentName.trim(),
       diagnosis: diagnosis.trim() || undefined,
+      clinicalSigns: clinicalSigns.trim() || undefined,
+      episodeStatus: 'open',
       batchNumber: batchNumber.trim() || undefined,
       expirationDate: expirationDate || undefined,
       doseAmount: parsedDose,
       doseUnit,
       doseMl: doseUnit === 'ml' || doseUnit === 'cc' ? parsedDose : undefined,
+      frequencyHours: parsedFreq,
+      durationDays: parsedDuration,
       administrationRoute: route,
       veterinarianName: vetName.trim() || undefined,
+      mastitisType: type === 'mastitis' ? mastitisType : undefined,
+      affectedQuarters:
+        type === 'mastitis' && Object.values(affectedQuarters).some(Boolean)
+          ? { ...affectedQuarters }
+          : undefined,
       withdrawalDaysMilk: milkDays,
       withdrawalDaysMeat: meatDays,
+      withdrawalUnknown,
       safeMilkDate,
       safeMeatDate,
+      inventoryItemId: selectedInventoryId || undefined,
+      inventoryDeductedQty: selectedInventoryId && parsedInvQty > 0 ? parsedInvQty : undefined,
+      labSampleType: type === 'lab_exam' ? labSampleType.trim() || undefined : undefined,
+      labResultSummary: type === 'lab_exam' ? labResultSummary.trim() || undefined : undefined,
+      welfareScore: type === 'welfare' ? Number(welfareScore) || undefined : undefined,
       cost: cost ? parseFloat(cost) : undefined,
       gpsCoordinates: gpsLocation ? { latitude: gpsLocation.latitude, longitude: gpsLocation.longitude } : undefined,
       notes: notes.trim() || undefined,
@@ -133,6 +217,115 @@ export const HealthRecordsView: React.FC<HealthRecordsViewProps> = ({
     await saveEntityWithOutbox(db.healthRecords, 'health', 'create', record);
     setShowAddModal(false);
     setGpsLocation(null);
+    setWithdrawalUnknown(false);
+    setSelectedInventoryId('');
+    setClinicalSigns('');
+    onRefresh();
+  };
+
+  const handleCloseEpisode = async (record: HealthRecord) => {
+    await saveEntityWithOutbox(db.healthRecords, 'health', 'update', {
+      ...record,
+      episodeStatus: 'closed',
+      closedDate: todayStr,
+    });
+    onRefresh();
+  };
+
+  const handleCreateSchedule = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!schName.trim()) return;
+    const targetFarm = currentFarmId !== 'all' ? currentFarmId : animals[0]?.farmId || 'farm-1';
+    const item: HealthSchedule = {
+      id: generateId('sch'),
+      farmId: targetFarm,
+      name: schName.trim(),
+      type: schType,
+      targetCategory: schCategory.trim() || 'Todo el hato',
+      intervalDays: Math.max(1, parseInt(schIntervalDays, 10) || 180),
+      nextDueDate: schNextDate,
+      productSuggestion: schProduct.trim() || undefined,
+      active: true,
+      updatedAt: Date.now(),
+    };
+    await db.healthSchedules.put(item);
+    setSchName('');
+    setSchProduct('');
+    onRefresh();
+  };
+
+  const handleApplyPresetSchedule = async (preset: {
+    name: string;
+    type: HealthSchedule['type'];
+    targetCategory: string;
+    intervalDays: number;
+    productSuggestion: string;
+  }) => {
+    const targetFarm = currentFarmId !== 'all' ? currentFarmId : animals[0]?.farmId || 'farm-1';
+    const d = new Date(`${todayStr}T00:00:00Z`);
+    d.setUTCDate(d.getUTCDate() + 7);
+    await db.healthSchedules.put({
+      id: generateId('sch'),
+      farmId: targetFarm,
+      name: preset.name,
+      type: preset.type,
+      targetCategory: preset.targetCategory,
+      intervalDays: preset.intervalDays,
+      nextDueDate: d.toISOString().split('T')[0],
+      productSuggestion: preset.productSuggestion,
+      active: true,
+      updatedAt: Date.now(),
+    });
+    onRefresh();
+  };
+
+  const handleMarkScheduleDone = async (sch: HealthSchedule) => {
+    const base = new Date(`${todayStr}T00:00:00Z`);
+    base.setUTCDate(base.getUTCDate() + sch.intervalDays);
+    await db.healthSchedules.put({
+      ...sch,
+      lastAppliedDate: todayStr,
+      nextDueDate: base.toISOString().split('T')[0],
+      updatedAt: Date.now(),
+    });
+    onRefresh();
+  };
+
+  const handlePutInQuarantine = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const animal = animalMap.get(quarAnimalId);
+    if (!animal) return;
+    const updatedAnimal: Animal = {
+      ...animal,
+      status: 'quarantined',
+      updatedAt: Date.now(),
+      version: (animal.version || 1) + 1,
+    };
+    await saveEntityWithOutbox(db.animals, 'animal', 'update', updatedAnimal);
+    await saveEntityWithOutbox(db.healthRecords, 'health', 'create', {
+      id: generateId('hlt'),
+      farmId: animal.farmId,
+      animalId: animal.id,
+      date: todayStr,
+      type: 'quarantine',
+      treatmentName: 'Ingreso a Cuarentena',
+      diagnosis: quarReason.trim() || 'Aislamiento preventivo',
+      episodeStatus: 'open',
+      withdrawalDaysMilk: 0,
+      withdrawalDaysMeat: 0,
+      createdAt: Date.now(),
+    });
+    onRefresh();
+  };
+
+  const handleReleaseQuarantine = async (animal: Animal) => {
+    const updatedAnimal: Animal = {
+      ...animal,
+      status: 'active',
+      updatedAt: Date.now(),
+      version: (animal.version || 1) + 1,
+    };
+    await saveEntityWithOutbox(db.animals, 'animal', 'update', updatedAnimal);
     onRefresh();
   };
 
@@ -156,13 +349,65 @@ export const HealthRecordsView: React.FC<HealthRecordsViewProps> = ({
           </p>
         </div>
 
-        <button
-          onClick={() => setShowAddModal(true)}
-          className="inline-flex items-center justify-center h-10 px-4 text-[13px] font-semibold rounded-[12px] bg-[#C8602F] hover:bg-[#B15226] text-[#FFFDF9] shadow-2xs transition-colors whitespace-nowrap shrink-0"
-        >
-          <Plus className="w-4 h-4 mr-1.5" strokeWidth={2} />
-          Registrar tratamiento
-        </button>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={async () => {
+              const { ExcelService } = await import('../../services/excelService');
+              await ExcelService.exportHealthRecordsToExcel(filteredRecords, animalMap);
+            }}
+            className="inline-flex items-center gap-1.5 h-10 px-3 text-xs font-semibold rounded-[12px] bg-[#FFFDF9] hover:bg-[#FAF6EF] border border-[#E8E0D0] text-[#173B33]"
+          >
+            <FileSpreadsheet className="w-3.5 h-3.5 text-[#2F5D3A]" />
+            <span>Excel</span>
+          </button>
+          <button
+            type="button"
+            onClick={async () => {
+              const { exportTableToPdf } = await import('../../services/reportExportService');
+              exportTableToPdf({
+                title: 'Sanidad, Mastitis y Tiempos de Retiro',
+                farmName: 'Historial Sanitario',
+                columns: ['Fecha', 'Chapeta', 'Tipo', 'Producto', 'Dosis', 'Cuartos', 'Retiro Leche', 'Retiro Carne'],
+                rows: filteredRecords.map(h => {
+                  const a = animalMap.get(h.animalId);
+                  const qList = [
+                    h.affectedQuarters?.leftFront && 'AI',
+                    h.affectedQuarters?.rightFront && 'AD',
+                    h.affectedQuarters?.leftRear && 'PI',
+                    h.affectedQuarters?.rightRear && 'PD',
+                  ].filter(Boolean);
+                  const doseText = h.doseAmount
+                    ? `${h.doseAmount} ${h.doseUnit || 'ml'}`
+                    : h.doseMl
+                    ? `${h.doseMl} ml`
+                    : '—';
+                  return [
+                    h.date,
+                    a?.earTagCode || h.animalId,
+                    h.type,
+                    h.treatmentName,
+                    doseText,
+                    qList.join(', ') || '—',
+                    h.safeMilkDate || 'Libre',
+                    h.safeMeatDate || 'Libre',
+                  ];
+                }),
+              });
+            }}
+            className="inline-flex items-center gap-1.5 h-10 px-3 text-xs font-semibold rounded-[12px] bg-[#FFFDF9] hover:bg-[#FAF6EF] border border-[#E8E0D0] text-[#173B33]"
+          >
+            <FileText className="w-3.5 h-3.5 text-[#C8602F]" />
+            <span>PDF</span>
+          </button>
+          <button
+            onClick={() => setShowAddModal(true)}
+            className="inline-flex items-center justify-center h-10 px-4 text-[13px] font-semibold rounded-[12px] bg-[#C8602F] hover:bg-[#B15226] text-[#FFFDF9] shadow-2xs transition-colors whitespace-nowrap"
+          >
+            <Plus className="w-4 h-4 mr-1.5" strokeWidth={2} />
+            Registrar tratamiento
+          </button>
+        </div>
       </div>
 
       {/* Warning Banners for Active Withdrawals */}
@@ -183,7 +428,8 @@ export const HealthRecordsView: React.FC<HealthRecordsViewProps> = ({
                     const cow = animalMap.get(w.animalId);
                     return (
                       <span key={w.id} className="text-xs bg-rose-200 text-rose-800 font-bold px-2 py-0.5 rounded">
-                        {cow?.earTagCode || w.animalId}: libre el {w.safeMilkDate}
+                        {cow?.earTagCode || w.animalId}:{' '}
+                        {w.withdrawalUnknown ? 'Retiro desconocido (Bloqueada)' : `libre el ${w.safeMilkDate}`}
                       </span>
                     );
                   })}
@@ -207,7 +453,8 @@ export const HealthRecordsView: React.FC<HealthRecordsViewProps> = ({
                     const cow = animalMap.get(w.animalId);
                     return (
                       <span key={w.id} className="text-xs bg-amber-200 text-amber-800 font-bold px-2 py-0.5 rounded">
-                        {cow?.earTagCode || w.animalId}: apto el {w.safeMeatDate}
+                        {cow?.earTagCode || w.animalId}:{' '}
+                        {w.withdrawalUnknown ? 'Retiro desconocido (Bloqueada)' : `apto el ${w.safeMeatDate}`}
                       </span>
                     );
                   })}
@@ -252,14 +499,227 @@ export const HealthRecordsView: React.FC<HealthRecordsViewProps> = ({
         </div>
       </div>
 
+      {/* Primary Phase 3 Sub-Tabs */}
+      <div className="flex flex-wrap items-center gap-2">
+        {[
+          { id: 'records' as const, label: 'Historia Clínica y Retiros', icon: HeartPulse },
+          { id: 'schedules' as const, label: `Calendario Sanitario (${healthSchedules.length})`, icon: CalendarCheck },
+          { id: 'quarantine' as const, label: `Cuarentena (${quarantinedAnimals.length})`, icon: ShieldBan },
+        ].map(t => {
+          const Icon = t.icon;
+          return (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setSubTab(t.id)}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold rounded-[11px] border transition-colors ${
+                subTab === t.id
+                  ? 'bg-[#0F3D36] text-[#FFFDF9] border-[#0F3D36]'
+                  : 'bg-[#FFFDF9] text-[#173B33] border-[#E8E0D0] hover:bg-[#FAF6EF]'
+              }`}
+            >
+              <Icon className="w-3.5 h-3.5" />
+              <span>{t.label}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {subTab === 'schedules' && (
+        <div className="space-y-4 text-xs">
+          <div className="bg-[#FFFDF9] border border-[#E8E0D0] rounded-[18px] p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="font-display text-sm font-bold text-[#173B33]">
+                Protocolos Cundiboyacenses (1 clic)
+              </h3>
+              <div className="flex flex-wrap gap-1.5">
+                {[
+                  {
+                    name: 'Ciclo Aftosa + Brucelosis ICA',
+                    type: 'vaccine' as const,
+                    targetCategory: 'Todo el hato',
+                    intervalDays: 180,
+                    productSuggestion: 'Aftogan + Cepa 19',
+                  },
+                  {
+                    name: 'Clostridiales / Carbón Sintomático',
+                    type: 'vaccine' as const,
+                    targetCategory: 'Cría y Levante',
+                    intervalDays: 180,
+                    productSuggestion: 'Polivalente 8 vías',
+                  },
+                  {
+                    name: 'Desparasitación Levante',
+                    type: 'antiparasitic' as const,
+                    targetCategory: 'Levante y Ceba',
+                    intervalDays: 90,
+                    productSuggestion: 'Ivermectina / Albendazol',
+                  },
+                ].map(p => (
+                  <button
+                    key={p.name}
+                    type="button"
+                    onClick={() => handleApplyPresetSchedule(p)}
+                    className="px-2.5 py-1.5 rounded-[9px] bg-[#EEF4E3] text-[#2F5D3A] font-bold hover:bg-[#DDEBC8]"
+                  >
+                    + {p.name}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <form onSubmit={handleCreateSchedule} className="grid grid-cols-1 sm:grid-cols-6 gap-2.5 pt-2 border-t border-[#E8E0D0]">
+              <input
+                type="text"
+                value={schName}
+                onChange={e => setSchName(e.target.value)}
+                placeholder="Nombre jornada (ej. Aftosa Ciclo II)"
+                className="sm:col-span-2 px-2.5 py-2 bg-[#FAF6EF] border border-[#E8E0D0] rounded-[10px]"
+                required
+              />
+              <select
+                value={schType}
+                onChange={e => setSchType(e.target.value as HealthSchedule['type'])}
+                className="px-2.5 py-2 bg-[#FAF6EF] border border-[#E8E0D0] rounded-[10px]"
+              >
+                <option value="vaccine">Vacuna</option>
+                <option value="antiparasitic">Desparasitación</option>
+                <option value="checkup">Chequeo / CMT</option>
+              </select>
+              <input
+                type="text"
+                value={schCategory}
+                onChange={e => setSchCategory(e.target.value)}
+                placeholder="Categoría (ej. Terneras)"
+                className="px-2.5 py-2 bg-[#FAF6EF] border border-[#E8E0D0] rounded-[10px]"
+              />
+              <input
+                type="date"
+                value={schNextDate}
+                onChange={e => setSchNextDate(e.target.value)}
+                className="px-2.5 py-2 bg-[#FAF6EF] border border-[#E8E0D0] rounded-[10px]"
+              />
+              <div className="flex gap-1.5">
+                <input
+                  type="number"
+                  min="1"
+                  value={schIntervalDays}
+                  onChange={e => setSchIntervalDays(e.target.value)}
+                  title="Frecuencia en días"
+                  className="w-16 px-2 py-2 bg-[#FAF6EF] border border-[#E8E0D0] rounded-[10px] tabular-nums"
+                />
+                <button
+                  type="submit"
+                  className="flex-1 px-3 py-2 rounded-[10px] bg-[#C8602F] text-[#FFFDF9] font-bold"
+                >
+                  Programar
+                </button>
+              </div>
+            </form>
+          </div>
+
+          <div className="bg-[#FFFDF9] border border-[#E8E0D0] rounded-[18px] p-4 space-y-2">
+            {healthSchedules.length === 0 ? (
+              <p className="text-[#6B7A74] italic text-center py-6">
+                No hay jornadas sanitarias programadas aún. Usa un protocolo rápido arriba.
+              </p>
+            ) : (
+              healthSchedules.map(sch => (
+                <div
+                  key={sch.id}
+                  className="p-3 rounded-[12px] bg-[#FAF6EF] border border-[#E8E0D0] flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                >
+                  <div>
+                    <span className="font-bold text-[#173B33]">{sch.name}</span>
+                    <span className="text-[11px] text-[#6B7A74] block">
+                      {sch.targetCategory} · Cada {sch.intervalDays} días · Próxima: <strong>{sch.nextDueDate}</strong>
+                      {sch.lastAppliedDate ? ` · Última: ${sch.lastAppliedDate}` : ''}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleMarkScheduleDone(sch)}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-[9px] bg-[#0F3D36] text-[#FFFDF9] font-bold self-start sm:self-auto"
+                  >
+                    <Check className="w-3.5 h-3.5" /> Marcar aplicada (+{sch.intervalDays}d)
+                  </button>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      )}
+
+      {subTab === 'quarantine' && (
+        <div className="space-y-4 text-xs">
+          <form onSubmit={handlePutInQuarantine} className="bg-[#FFFDF9] border border-[#E8E0D0] rounded-[18px] p-4 grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+            <select
+              value={quarAnimalId}
+              onChange={e => setQuarAnimalId(e.target.value)}
+              className="px-2.5 py-2 bg-[#FAF6EF] border border-[#E8E0D0] rounded-[10px]"
+            >
+              {animals.filter(a => a.status === 'active').map(a => (
+                <option key={a.id} value={a.id}>
+                  {a.earTagCode} · {a.name || a.currentStage}
+                </option>
+              ))}
+            </select>
+            <input
+              type="text"
+              value={quarReason}
+              onChange={e => setQuarReason(e.target.value)}
+              placeholder="Motivo de aislamiento o cuarentena..."
+              className="sm:col-span-2 px-2.5 py-2 bg-[#FAF6EF] border border-[#E8E0D0] rounded-[10px]"
+            />
+            <button
+              type="submit"
+              className="px-3 py-2 rounded-[10px] bg-[#C8602F] text-[#FFFDF9] font-bold"
+            >
+              Ingresar a Cuarentena
+            </button>
+          </form>
+
+          <div className="bg-[#FFFDF9] border border-[#E8E0D0] rounded-[18px] p-4 space-y-2">
+            <h3 className="font-bold text-[#173B33]">Animales actualmente en cuarentena ({quarantinedAnimals.length})</h3>
+            {quarantinedAnimals.length === 0 ? (
+              <p className="text-[#6B7A74] italic py-4">No hay animales aislados en cuarentena.</p>
+            ) : (
+              quarantinedAnimals.map(a => (
+                <div key={a.id} className="p-3 rounded-[12px] bg-[#FBE4DF]/50 border border-[#F2C0B6] flex items-center justify-between gap-2">
+                  <div>
+                    <span className="font-mono font-bold text-[#9B3321]">{a.earTagCode}</span>{' '}
+                    <span className="font-semibold text-[#173B33]">{a.name || ''}</span>
+                    <span className="text-[11px] text-[#6B7A74] block">Estado sanitario: En observación / aislamiento</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleReleaseQuarantine(a)}
+                    className="px-3 py-1.5 rounded-[9px] bg-[#0F3D36] text-[#FFFDF9] font-bold"
+                  >
+                    Dar de alta (Activo)
+                  </button>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      )}
+
+      {subTab === 'records' && (
+      <>
       {/* Filter Tabs */}
-      <div className="flex items-center space-x-2 border-b border-gray-200 pb-2">
+      <div className="flex flex-wrap items-center gap-1.5 border-b border-gray-200 pb-2">
         {[
           { id: 'all', label: 'Todos los Registros' },
           { id: 'vaccine', label: 'Vacunas y Biológicos' },
           { id: 'treatment', label: 'Tratamientos Clínicos' },
           { id: 'antiparasitic', label: 'Desparasitaciones' },
-          { id: 'mastitis', label: 'Mastitis' }
+          { id: 'mastitis', label: 'Mastitis / Ubre' },
+          { id: 'lactotropin', label: 'Lactotropina' },
+          { id: 'hoof_care', label: 'Podales' },
+          { id: 'lab_exam', label: 'Laboratorio' },
+          { id: 'surgery', label: 'Cirugías' },
+          { id: 'welfare', label: 'Bienestar' }
         ].map(tab => (
           <button
             key={tab.id}
@@ -308,7 +768,14 @@ export const HealthRecordsView: React.FC<HealthRecordsViewProps> = ({
                     antiparasitic: 'Desparasitante',
                     mastitis: 'Mastitis',
                     castration: 'Castración',
-                    checkup: 'Chequeo'
+                    checkup: 'Chequeo',
+                    lactotropin: 'Lactotropina (bST)',
+                    surgery: 'Cirugía',
+                    lab_exam: 'Laboratorio',
+                    hoof_care: 'Podal / Cojera',
+                    metabolic: 'Metabólica',
+                    quarantine: 'Cuarentena',
+                    welfare: 'Bienestar',
                   };
                   const routeLabel: Record<string, string> = {
                     subcutaneous: 'Subcutánea',
@@ -331,6 +798,23 @@ export const HealthRecordsView: React.FC<HealthRecordsViewProps> = ({
                         <span className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-gray-100 text-gray-700 border border-gray-200">
                           {typeLabel[r.type] || r.type}
                         </span>
+                        {r.mastitisType && (
+                          <span className="block text-[10px] text-rose-700 font-semibold mt-0.5 capitalize">
+                            {r.mastitisType}
+                          </span>
+                        )}
+                        {r.affectedQuarters && (
+                          <span className="block text-[10px] text-[#6B7A74] font-mono mt-0.5">
+                            {[
+                              r.affectedQuarters.leftFront && 'AI',
+                              r.affectedQuarters.rightFront && 'AD',
+                              r.affectedQuarters.leftRear && 'PI',
+                              r.affectedQuarters.rightRear && 'PD',
+                            ]
+                              .filter(Boolean)
+                              .join(' · ')}
+                          </span>
+                        )}
                       </td>
                       <td className="px-2 py-3 font-semibold text-gray-900">
                         <div>{r.treatmentName}</div>
@@ -360,6 +844,11 @@ export const HealthRecordsView: React.FC<HealthRecordsViewProps> = ({
                         )}
                       </td>
                       <td className="px-2 py-3 whitespace-nowrap">
+                        {r.withdrawalUnknown ? (
+                          <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-bold bg-rose-100 text-rose-800">
+                            Retiro desconocido (Bloqueada)
+                          </span>
+                        ) : (
                         <div className="space-y-1">
                           <div>
                             <span className="text-gray-400 mr-1">Leche:</span>
@@ -390,8 +879,31 @@ export const HealthRecordsView: React.FC<HealthRecordsViewProps> = ({
                             )}
                           </div>
                         </div>
+                        )}
                       </td>
-                      <td className="px-4 py-3 text-gray-600">{r.veterinarianName || '-'}</td>
+                      <td className="px-4 py-3 text-gray-600">
+                        <div>{r.veterinarianName || '-'}</div>
+                        <div className="mt-1 flex items-center gap-1.5">
+                          <span
+                            className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                              r.episodeStatus === 'closed'
+                                ? 'bg-emerald-50 text-emerald-700'
+                                : 'bg-amber-50 text-amber-800'
+                            }`}
+                          >
+                            {r.episodeStatus === 'closed' ? `Cerrado (${r.closedDate || ''})` : 'Abierto'}
+                          </span>
+                          {r.episodeStatus !== 'closed' && (
+                            <button
+                              type="button"
+                              onClick={() => handleCloseEpisode(r)}
+                              className="text-[10px] font-bold text-[#0F3D36] underline"
+                            >
+                              Cerrar
+                            </button>
+                          )}
+                        </div>
+                      </td>
                     </tr>
                   );
                 })
@@ -400,6 +912,8 @@ export const HealthRecordsView: React.FC<HealthRecordsViewProps> = ({
           </table>
         </div>
       </div>
+      </>
+      )}
 
       {/* Add Treatment Modal */}
       {showAddModal && (
@@ -455,8 +969,15 @@ export const HealthRecordsView: React.FC<HealthRecordsViewProps> = ({
                     <option value="vaccine">Vacunación / Biológico</option>
                     <option value="treatment">Tratamiento Clínico / Antibiótico</option>
                     <option value="antiparasitic">Desparasitante / Purgante</option>
-                    <option value="mastitis">Tratamiento de Mastitis</option>
-                    <option value="castration">Castración / Cirugía</option>
+                    <option value="mastitis">Sanidad de Ubre / Mastitis</option>
+                    <option value="lactotropin">Uso de Lactotropina (bST)</option>
+                    <option value="hoof_care">Enfermedad Podal / Pezuñas</option>
+                    <option value="metabolic">Trastorno Metabólico</option>
+                    <option value="surgery">Procedimiento Quirúrgico</option>
+                    <option value="lab_exam">Examen de Laboratorio</option>
+                    <option value="welfare">Evaluación de Bienestar</option>
+                    <option value="quarantine">Cuarentena / Aislamiento</option>
+                    <option value="castration">Castración</option>
                     <option value="checkup">Chequeo General</option>
                   </select>
                 </div>
@@ -477,6 +998,124 @@ export const HealthRecordsView: React.FC<HealthRecordsViewProps> = ({
                 </div>
               </div>
 
+              {type === 'mastitis' && (
+                <div className="p-3 bg-rose-50/70 rounded-xl border border-rose-200 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-rose-900">Sanidad de Ubre · Cuartos Afectados</span>
+                    <select
+                      value={mastitisType}
+                      onChange={e => setMastitisType(e.target.value as 'clinica' | 'subclinica')}
+                      className="px-2 py-1 bg-white border border-rose-200 rounded-lg text-[11px] font-semibold"
+                    >
+                      <option value="clinica">Mastitis clínica</option>
+                      <option value="subclinica">Mastitis subclínica (CMT)</option>
+                    </select>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    {[
+                      { key: 'leftFront' as const, label: 'AI (Ant. Izq)' },
+                      { key: 'rightFront' as const, label: 'AD (Ant. Der)' },
+                      { key: 'leftRear' as const, label: 'PI (Post. Izq)' },
+                      { key: 'rightRear' as const, label: 'PD (Post. Der)' },
+                    ].map((q) => (
+                      <button
+                        key={q.key}
+                        type="button"
+                        onClick={() =>
+                          setAffectedQuarters(prev => ({ ...prev, [q.key]: !prev[q.key] }))
+                        }
+                        className={`px-2 py-1.5 rounded-lg text-[11px] font-bold border transition-colors ${
+                          affectedQuarters[q.key]
+                            ? 'bg-rose-600 text-white border-rose-600'
+                            : 'bg-white text-gray-700 border-rose-200'
+                        }`}
+                      >
+                        {q.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {type === 'lactotropin' && (
+                <div className="p-2.5 bg-amber-50 border border-amber-200 rounded-xl text-[11px] text-amber-900">
+                  Registro documental de uso de somatotropina/lactotropina (producto, fecha, responsable y restricciones aplicables). No prescribe dosis automática.
+                </div>
+              )}
+
+              {type === 'lab_exam' && (
+                <div className="grid grid-cols-2 gap-2.5 p-3 bg-indigo-50/70 border border-indigo-200 rounded-xl">
+                  <input
+                    type="text"
+                    value={labSampleType}
+                    onChange={e => setLabSampleType(e.target.value)}
+                    placeholder="Muestra (sangre, leche, heces...)"
+                    className="px-2.5 py-1.5 bg-white border border-indigo-200 rounded-lg text-xs"
+                  />
+                  <input
+                    type="text"
+                    value={labResultSummary}
+                    onChange={e => setLabResultSummary(e.target.value)}
+                    placeholder="Resultado / Hallazgo"
+                    className="px-2.5 py-1.5 bg-white border border-indigo-200 rounded-lg text-xs"
+                  />
+                </div>
+              )}
+
+              {type === 'welfare' && (
+                <div className="p-3 bg-emerald-50/70 border border-emerald-200 rounded-xl flex items-center justify-between">
+                  <span className="font-bold text-emerald-900">Puntaje de Bienestar Animal (1-5)</span>
+                  <input
+                    type="number"
+                    min="1"
+                    max="5"
+                    value={welfareScore}
+                    onChange={e => setWelfareScore(e.target.value)}
+                    className="w-20 px-2.5 py-1.5 bg-white border border-emerald-200 rounded-lg text-xs font-bold"
+                  />
+                </div>
+              )}
+
+              {medicalInventoryItems.length > 0 && (
+                <div className="p-3 bg-[#FAF6EF] border border-[#E8E0D0] rounded-xl grid grid-cols-3 gap-2">
+                  <div className="col-span-2">
+                    <label className="block font-semibold text-[#173B33] mb-0.5 flex items-center gap-1">
+                      <Package className="w-3.5 h-3.5 text-[#2F5D3A]" /> Descontar de Almacén (opcional)
+                    </label>
+                    <select
+                      value={selectedInventoryId}
+                      onChange={e => {
+                        setSelectedInventoryId(e.target.value);
+                        const found = medicalInventoryItems.find(i => i.id === e.target.value);
+                        if (found) {
+                          setTreatmentName(found.name);
+                          if (found.batchNumber) setBatchNumber(found.batchNumber);
+                        }
+                      }}
+                      className="w-full px-2.5 py-1.5 bg-white border border-[#E8E0D0] rounded-lg text-xs"
+                    >
+                      <option value="">No descontar de almacén</option>
+                      {medicalInventoryItems.map(i => (
+                        <option key={i.id} value={i.id}>
+                          {i.name} (Disp: {i.stock} {i.unit})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-[#173B33] mb-0.5">Cant. salida</label>
+                    <input
+                      type="number"
+                      step="0.5"
+                      min="0"
+                      value={inventoryDeductQty}
+                      onChange={e => setInventoryDeductQty(e.target.value)}
+                      className="w-full px-2.5 py-1.5 bg-white border border-[#E8E0D0] rounded-lg text-xs tabular-nums"
+                    />
+                  </div>
+                </div>
+              )}
+
               <div>
                 <label className="block font-semibold text-gray-700 mb-1">Nombre del Medicamento / Tratamiento</label>
                 <input
@@ -487,6 +1126,41 @@ export const HealthRecordsView: React.FC<HealthRecordsViewProps> = ({
                   className="w-full px-3 py-2 border border-gray-300 rounded-lg text-xs"
                   required
                 />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <div>
+                  <label className="block text-[11px] font-semibold text-gray-700 mb-0.5">Signos clínicos</label>
+                  <input
+                    type="text"
+                    value={clinicalSigns}
+                    onChange={e => setClinicalSigns(e.target.value)}
+                    placeholder="Ej: Fiebre, tos..."
+                    className="w-full px-2.5 py-1.5 border border-gray-300 rounded-lg text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-gray-700 mb-0.5">Frecuencia (horas)</label>
+                  <input
+                    type="number"
+                    min="1"
+                    value={frequencyHours}
+                    onChange={e => setFrequencyHours(e.target.value)}
+                    placeholder="Ej: 24"
+                    className="w-full px-2.5 py-1.5 border border-gray-300 rounded-lg text-xs tabular-nums"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-gray-700 mb-0.5">Duración (días)</label>
+                  <input
+                    type="number"
+                    min="1"
+                    value={durationDays}
+                    onChange={e => setDurationDays(e.target.value)}
+                    placeholder="Ej: 3"
+                    className="w-full px-2.5 py-1.5 border border-gray-300 rounded-lg text-xs tabular-nums"
+                  />
+                </div>
               </div>
 
               {/* Dosis Exacta y Unidad (Mejora solicitada de Control Ganadero) */}
@@ -609,10 +1283,21 @@ export const HealthRecordsView: React.FC<HealthRecordsViewProps> = ({
               </div>
 
               <div className="p-3 bg-amber-50 rounded-xl border border-amber-200 space-y-2">
-                <div className="font-bold text-amber-900 flex items-center space-x-1.5">
-                  <ShieldAlert className="w-4 h-4 text-amber-600" />
-                  <span>Tiempos de Retiro (Días de Inocuidad)</span>
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <div className="font-bold text-amber-900 flex items-center space-x-1.5">
+                    <ShieldAlert className="w-4 h-4 text-amber-600" />
+                    <span>Tiempos de Retiro (desde última dosis)</span>
+                  </div>
+                  <label className="inline-flex items-center gap-1.5 text-[11px] font-bold text-rose-800 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={withdrawalUnknown}
+                      onChange={e => setWithdrawalUnknown(e.target.checked)}
+                    />
+                    <span>Retiro desconocido (bloquear leche/carne)</span>
+                  </label>
                 </div>
+                {!withdrawalUnknown && (
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label className="block font-medium text-amber-900 mb-0.5">Retiro en Leche (Días)</label>
@@ -635,6 +1320,7 @@ export const HealthRecordsView: React.FC<HealthRecordsViewProps> = ({
                     />
                   </div>
                 </div>
+                )}
               </div>
 
               <div className="grid grid-cols-2 gap-3">

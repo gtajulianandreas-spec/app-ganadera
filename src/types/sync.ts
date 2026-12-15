@@ -10,6 +10,10 @@ export interface SyncOutboxAction {
   status: 'pending' | 'in_flight' | 'synced' | 'failed';
   retryCount: number;
   conflictDetails?: string;
+  baseVersion?: number;
+  clientHlc?: string;
+  fieldClocks?: Record<string, string>;
+  forceResolution?: boolean;
 }
 
 export interface SyncPeer {
@@ -28,4 +32,50 @@ export interface BackupMetadata {
   fileSizeBytes: number;
   appVersion: string;
   description: string;
+}
+
+export interface SyncCursorRecord {
+  id: string; // `${userId}::${farmId}`
+  userId: string;
+  farmId: string;
+  lastSeq: number;
+  updatedAt: number;
+}
+
+export interface SyncConflictRecord {
+  id: string;
+  farmId: string;
+  entityType: 'animal' | 'farm' | 'lot' | 'pasture';
+  entityId: string;
+  field: string;
+  localValue: unknown;
+  serverValue: unknown;
+  localRecordSnapshot: Record<string, unknown>;
+  serverRecordSnapshot: Record<string, unknown>;
+  status: 'open' | 'resolved';
+  detectedAt: number;
+  resolvedAt?: number;
+  resolution?: 'keep_local' | 'keep_server';
+}
+
+export interface PendingReviewRecord {
+  id: string;
+  farmId: string;
+  entityType: SyncOutboxAction['entityType'];
+  actionType: SyncOutboxAction['actionType'];
+  entityId: string;
+  reason: string;
+  payload: Record<string, unknown>;
+  status: 'pending' | 'dismissed';
+  createdAt: number;
+}
+
+export interface LocalMediaRecord {
+  id: string; // e.g. `animal:${animalId}`
+  farmId: string;
+  entityType: string;
+  entityId: string;
+  dataUrl: string;
+  byteLength: number;
+  updatedAt: number;
 }

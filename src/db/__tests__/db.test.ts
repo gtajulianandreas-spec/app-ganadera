@@ -3,7 +3,7 @@ import 'fake-indexeddb/auto';
 import { AppGanaderaDatabase, db, switchDatabaseTenant } from '../index';
 import type { MilkingRecord } from '../../types/production';
 
-describe('Dexie v3 Database Schema (src/db/index.ts)', () => {
+describe('Dexie v5 Database Schema (src/db/index.ts)', () => {
   let testDb: AppGanaderaDatabase;
 
   beforeEach(async () => {
@@ -11,11 +11,11 @@ describe('Dexie v3 Database Schema (src/db/index.ts)', () => {
     await testDb.open();
   });
 
-  it('initializes database with version 3', () => {
-    expect(testDb.verno).toBe(3);
+  it('initializes database with version 5', () => {
+    expect(testDb.verno).toBe(5);
   });
 
-  it('has all core entities registered', () => {
+  it('has all core, Phase 0 sync/media, and Phase 3 operational tables registered', () => {
     const tableNames = testDb.tables.map(t => t.name);
     expect(tableNames).toContain('farms');
     expect(tableNames).toContain('animals');
@@ -23,6 +23,14 @@ describe('Dexie v3 Database Schema (src/db/index.ts)', () => {
     expect(tableNames).toContain('milkingRecords');
     expect(tableNames).toContain('weightRecords');
     expect(tableNames).toContain('healthRecords');
+    expect(tableNames).toContain('syncCursors');
+    expect(tableNames).toContain('syncConflicts');
+    expect(tableNames).toContain('pendingReviews');
+    expect(tableNames).toContain('localMedia');
+    expect(tableNames).toContain('inventoryItems');
+    expect(tableNames).toContain('nutritionPlans');
+    expect(tableNames).toContain('staffTasks');
+    expect(tableNames).toContain('healthSchedules');
   });
 
   it('supports direct querying by indexed farmId', async () => {

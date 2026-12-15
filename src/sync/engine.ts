@@ -1,14 +1,27 @@
 import { db } from '../db';
 import type { EffectiveEntitlementDTO } from '../services/billingService';
-import type { SyncOutboxAction, SyncStatus } from '../types/sync';
+import type {
+  PendingReviewRecord,
+  SyncConflictRecord,
+  SyncOutboxAction,
+  SyncStatus,
+} from '../types/sync';
 import type { Animal } from '../types/animal';
 import { generateId } from '../utils/id';
+
+export interface FarmMembershipSummary {
+  farmId: string;
+  role: string;
+  deviceLabel?: string | null;
+}
 
 export class SyncEngine {
   private static instance: SyncEngine;
   private statusListeners: ((status: SyncStatus, pendingCount: number) => void)[] = [];
   private entitlementListeners: ((ent: EffectiveEntitlementDTO, leaseToken?: string | null) => void)[] = [];
   private billingReadOnlyListeners: (() => void)[] = [];
+  private membershipListeners: ((memberships: FarmMembershipSummary[]) => void)[] = [];
+  private currentMemberships: FarmMembershipSummary[] = [];
   private currentStatus: SyncStatus = 'idle';
   private isSyncing: boolean = false;
   private cloudUserId: string | null = null;
@@ -23,10 +36,23 @@ export class SyncEngine {
     this.cloudApiFetch = options.apiFetch;
   }
 
-  public resetSyncCursor(): void {
+  public getMemberships(): FarmMembershipSummary[] {
+    return this.currentMemberships;
+  }
+
+  public subscribeMemberships(listener: (memberships: FarmMembershipSummary[]) => void) {
+    this.membershipListeners.push(listener);
+    listener(this.currentMemberships);
+    return () => {
+      this.membershipListeners = this.membershipListeners.filter((l) => l !== listener);
+    };
+  }
+
+  public async resetSyncCursor(): Promise<void> {
     if (this.cloudUserId) {
       try {
         localStorage.removeItem(`ag_sync_seq_${this.cloudUserId}`);
+        await db.syncCursors.where('userId').equals(this.cloudUserId).delete();
       } catch {
         // ignore storage errors
       }
@@ -188,20 +214,24 @@ export class SyncEngine {
     }
   }
 
-  // Field-level LWW conflict resolver for Animals
+  // Field-level LWW conflict resolver for Animals (preserves local heavy photo if cloud stripped it)
   public static resolveAnimalConflict(local: Animal, incoming: Animal): Animal {
-    // If incoming is strictly newer
+    const preservedPhoto =
+      incoming.photoUrl || local.photoUrl;
+
     if (incoming.updatedAt > local.updatedAt) {
       return {
         ...incoming,
-        // Preserve local notes if incoming left them blank
+        photoUrl: preservedPhoto,
+        photoFeatures: incoming.photoFeatures || local.photoFeatures,
         notes: incoming.notes || local.notes,
-        // Ensure version increases
         version: Math.max(local.version, incoming.version) + 1
       };
     }
-    // Local is newer
-    return local;
+    return {
+      ...local,
+      photoUrl: local.photoUrl || incoming.photoUrl,
+    };
   }
 
   /**
@@ -307,11 +337,20 @@ export class SyncEngine {
           ok: boolean;
           appliedIds?: string[];
           rejected?: Array<{ id: string; reason: string }>;
+          conflicts?: Array<{
+            entityType: 'animal' | 'farm' | 'lot' | 'pasture';
+            entityId: string;
+            field: string;
+            localValue: unknown;
+            serverValue: unknown;
+          }>;
         };
 
         const appliedSet = new Set(pushJson.appliedIds || []);
         const rejectedMap = new Map((pushJson.rejected || []).map(r => [r.id, r.reason]));
         let hitBillingReadOnly = false;
+        const pendingReviewItems: PendingReviewRecord[] = [];
+        const batchActionByEntity = new Map(batch.map(a => [`${a.entityType}:${a.entityId}`, a]));
 
         await db.syncOutbox.bulkPut(
           batch.map(a => {
@@ -322,15 +361,61 @@ export class SyncEngine {
             const rejectReason = rejectedMap.get(a.id);
             if (rejectReason === 'BILLING_READ_ONLY') {
               hitBillingReadOnly = true;
-              // Preserve local mutations as pending so renewal syncs them cleanly
               return { ...a, status: 'pending' as const, conflictDetails: 'Modo solo lectura hasta renovar licencia' };
             }
             if (rejectReason) {
+              const farmId =
+                a.entityType === 'farm'
+                  ? a.entityId
+                  : typeof a.payload?.farmId === 'string'
+                  ? a.payload.farmId
+                  : 'unknown';
+              pendingReviewItems.push({
+                id: generateId('rev'),
+                farmId,
+                entityType: a.entityType,
+                actionType: a.actionType,
+                entityId: a.entityId,
+                reason: rejectReason,
+                payload: a.payload || {},
+                status: 'pending',
+                createdAt: Date.now(),
+              });
               return { ...a, status: 'failed' as const, conflictDetails: rejectReason };
             }
             return { ...a, status: 'pending' as const, retryCount: a.retryCount + 1 };
           })
         );
+
+        if (pendingReviewItems.length > 0) {
+          await db.pendingReviews.bulkPut(pendingReviewItems);
+        }
+
+        if (pushJson.conflicts && pushJson.conflicts.length > 0) {
+          const conflictRows: SyncConflictRecord[] = pushJson.conflicts.map(c => {
+            const matchedAction = batchActionByEntity.get(`${c.entityType}:${c.entityId}`);
+            const farmId =
+              c.entityType === 'farm'
+                ? c.entityId
+                : typeof matchedAction?.payload?.farmId === 'string'
+                ? matchedAction.payload.farmId
+                : 'unknown';
+            return {
+              id: `${c.entityType}:${c.entityId}:${c.field}`,
+              farmId,
+              entityType: c.entityType,
+              entityId: c.entityId,
+              field: c.field,
+              localValue: c.localValue,
+              serverValue: c.serverValue,
+              localRecordSnapshot: (matchedAction?.payload || {}) as Record<string, unknown>,
+              serverRecordSnapshot: {},
+              status: 'open',
+              detectedAt: Date.now(),
+            };
+          });
+          await db.syncConflicts.bulkPut(conflictRows);
+        }
 
         if (hitBillingReadOnly) {
           this.billingReadOnlyListeners.forEach(l => l());
@@ -339,11 +424,18 @@ export class SyncEngine {
 
       await this.pruneSyncedActions();
 
-      // 2. Pull incremental server changes using monotonic server_seq
-      const seqKey = `ag_sync_seq_${this.cloudUserId}`;
-      let sinceSeq = Number.parseInt(localStorage.getItem(seqKey) || '0', 10) || 0;
+      // 2. Pull incremental server changes using per-farm & global monotonic server_seq in Dexie
+      const userId = this.cloudUserId;
+      const legacySeqKey = `ag_sync_seq_${userId}`;
+      const existingCursors = await db.syncCursors.where('userId').equals(userId).toArray();
+      const cursorMap = new Map(existingCursors.map(c => [c.farmId, c.lastSeq]));
+      let sinceSeq =
+        cursorMap.get('__global__') ??
+        (Number.parseInt(localStorage.getItem(legacySeqKey) || '0', 10) || 0);
+
       let pulledCount = 0;
       let hasMore = true;
+      let discoveredMemberships: FarmMembershipSummary[] = [];
 
       while (hasMore) {
         const pullRes = await this.cloudApiFetch(`/api/sync/pull?since_seq=${sinceSeq}&limit=100`);
@@ -354,6 +446,7 @@ export class SyncEngine {
         const pullJson = (await pullRes.json()) as {
           ok: boolean;
           changes?: Array<{
+            farmId?: string;
             entityType: SyncOutboxAction['entityType'];
             entityId: string;
             payload: Record<string, unknown>;
@@ -361,12 +454,16 @@ export class SyncEngine {
           }>;
           latestSeq?: number;
           hasMore?: boolean;
+          memberships?: FarmMembershipSummary[];
           entitlement?: EffectiveEntitlementDTO | null;
           leaseToken?: string | null;
         };
 
         if (pullJson.entitlement) {
           this.entitlementListeners.forEach(l => l(pullJson.entitlement!, pullJson.leaseToken));
+        }
+        if (pullJson.memberships) {
+          discoveredMemberships = pullJson.memberships;
         }
 
         const changes = pullJson.changes || [];
@@ -377,10 +474,70 @@ export class SyncEngine {
 
         if (typeof pullJson.latestSeq === 'number' && pullJson.latestSeq > sinceSeq) {
           sinceSeq = pullJson.latestSeq;
-          localStorage.setItem(seqKey, String(sinceSeq));
+          localStorage.setItem(legacySeqKey, String(sinceSeq));
+          await db.syncCursors.put({
+            id: `${userId}::__global__`,
+            userId,
+            farmId: '__global__',
+            lastSeq: sinceSeq,
+            updatedAt: Date.now(),
+          });
         }
 
         hasMore = Boolean(pullJson.hasMore);
+      }
+
+      // Bootstrap newly joined farms whose server_seq <= global cursor from seq 0
+      for (const m of discoveredMemberships) {
+        if (!cursorMap.has(m.farmId)) {
+          let farmCursor = 0;
+          let farmMore = true;
+          while (farmMore) {
+            const farmPull = await this.cloudApiFetch(
+              `/api/sync/pull?farm_id=${encodeURIComponent(m.farmId)}&since_seq=${farmCursor}&limit=200`
+            );
+            if (!farmPull.ok) break;
+            const farmJson = (await farmPull.json()) as {
+              changes?: Array<{
+                entityType: SyncOutboxAction['entityType'];
+                entityId: string;
+                payload: Record<string, unknown>;
+                deleted: boolean;
+              }>;
+              latestSeq?: number;
+              hasMore?: boolean;
+            };
+            const farmChanges = farmJson.changes || [];
+            if (farmChanges.length > 0) {
+              await this.applyPulledChanges(farmChanges);
+              pulledCount += farmChanges.length;
+            }
+            if (typeof farmJson.latestSeq === 'number' && farmJson.latestSeq > farmCursor) {
+              farmCursor = farmJson.latestSeq;
+            }
+            farmMore = Boolean(farmJson.hasMore);
+          }
+          await db.syncCursors.put({
+            id: `${userId}::${m.farmId}`,
+            userId,
+            farmId: m.farmId,
+            lastSeq: Math.max(farmCursor, sinceSeq),
+            updatedAt: Date.now(),
+          });
+        } else if (sinceSeq > (cursorMap.get(m.farmId) || 0)) {
+          await db.syncCursors.put({
+            id: `${userId}::${m.farmId}`,
+            userId,
+            farmId: m.farmId,
+            lastSeq: sinceSeq,
+            updatedAt: Date.now(),
+          });
+        }
+      }
+
+      if (discoveredMemberships.length > 0) {
+        this.currentMemberships = discoveredMemberships;
+        this.membershipListeners.forEach(l => l(discoveredMemberships));
       }
 
       this.currentStatus = 'success';
@@ -424,7 +581,7 @@ export class SyncEngine {
       finance: db.financialRecords,
     } as const;
 
-    const tables = [...Object.values(tableMap), db.syncOutbox];
+    const tables = [...Object.values(tableMap), db.syncOutbox, db.localMedia];
     await db.transaction('rw', tables, async () => {
       const pendingEntityIds = new Set(
         (await db.syncOutbox.where('status').anyOf(['pending', 'in_flight']).toArray()).map(
@@ -440,16 +597,35 @@ export class SyncEngine {
         const table = tableMap[change.entityType];
         if (!table) continue;
         if (change.deleted) {
-          await table.delete(change.entityId);
+          const existingLocal = await (table as any).get(change.entityId);
+          if (existingLocal) {
+            await (table as any).put({
+              ...existingLocal,
+              deletedAt: Date.now(),
+            });
+          }
         } else if (change.entityType === 'animal') {
           const localAnimal = await db.animals.get(change.entityId);
-          const incomingAnimal = change.payload as unknown as Animal;
+          const localMedia = await db.localMedia.get(`animal:${change.entityId}`);
+          const incomingRaw = change.payload as unknown as Animal;
+          const incomingAnimal: Animal = {
+            ...incomingRaw,
+            photoUrl: incomingRaw.photoUrl || localAnimal?.photoUrl || localMedia?.dataUrl,
+          };
           const merged = localAnimal
             ? SyncEngine.resolveAnimalConflict(localAnimal, incomingAnimal)
             : incomingAnimal;
           await db.animals.put(merged);
         } else {
-          await (table as any).put(change.payload);
+          const existingLocal = await (table as any).get(change.entityId);
+          const localMedia = await db.localMedia.get(`${change.entityType}:${change.entityId}`);
+          const nextRecord = {
+            ...change.payload,
+            ...(localMedia?.dataUrl && !change.payload.photoUrl ? { photoUrl: localMedia.dataUrl } : {}),
+            ...(existingLocal?.photoUrl && !change.payload.photoUrl ? { photoUrl: existingLocal.photoUrl } : {}),
+            deletedAt: undefined,
+          };
+          await (table as any).put(nextRecord);
         }
       }
     });

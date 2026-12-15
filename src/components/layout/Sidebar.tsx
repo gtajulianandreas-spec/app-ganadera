@@ -20,22 +20,38 @@ import {
   PawPrint,
   Pencil,
   ShieldCheck,
-  Crown
+  Crown,
+  Users,
+  Home,
+  Sprout,
+  Package,
+  Wheat,
+  Calculator,
+  FileCheck2,
+  Leaf
 } from 'lucide-react';
 import { syncEngine } from '../../sync/engine';
 import type { SyncStatus } from '../../types/sync';
 import type { Farm } from '../../types/animal';
 import { useFarmContext } from '../../context/FarmContext';
 import { useOptionalAuth } from '../../context/AuthContext';
+import { canRoleViewFinances, resolveFarmProfileCapabilities } from '../../services/farmProfileService';
 
 export type AppTab =
+  | 'home'
   | 'animals'
+  | 'pastures'
   | 'reproduction'
   | 'milking'
   | 'weights'
   | 'zootechnician'
   | 'finance'
   | 'health'
+  | 'inventory'
+  | 'nutrition'
+  | 'calculators'
+  | 'compliance'
+  | 'ecosystem'
   | 'bulk'
   | 'ai'
   | 'backup'
@@ -47,10 +63,13 @@ interface SidebarProps {
   onOpenCreateFarm?: () => void;
   onEditFarm?: (farm: Farm) => void;
   onOpenBilling?: () => void;
+  onOpenTeamSync?: () => void;
+  conflictAlertCount?: number;
   counts?: {
     animals: number;
     pregnant: number;
     milking: number;
+    pastures?: number;
   };
   isMobileOpen?: boolean;
   onCloseMobile?: () => void;
@@ -62,11 +81,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onOpenCreateFarm,
   onEditFarm,
   onOpenBilling,
+  onOpenTeamSync,
+  conflictAlertCount = 0,
   counts,
   isMobileOpen = false,
   onCloseMobile
 }) => {
   const [isFarmOpen, setIsFarmOpen] = useState(false);
+  const [showAllModules, setShowAllModules] = useState(false);
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('idle');
   const [pendingCount, setPendingCount] = useState(0);
   const [lastSyncLabel, setLastSyncLabel] = useState<string>(() => {
@@ -87,6 +109,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const onSelectFarm = farmContext?.setSelectedFarmId || (() => {});
   const isGlobalView = selectedFarmId === 'all';
   const currentFarm = farms.find((f) => f.id === selectedFarmId);
+  const currentRole = farmContext?.currentRole || 'owner';
+  const farmProfile = !isGlobalView ? resolveFarmProfileCapabilities(currentFarm) : null;
+  const allowFinanceTab = canRoleViewFinances(currentRole);
   const authState = useOptionalAuth();
   const isSuperAdmin = Boolean(authState?.user?.isAdmin);
 
@@ -138,37 +163,62 @@ export const Sidebar: React.FC<SidebarProps> = ({
       title: 'OPERACIÓN DEL HATO',
       items: [
         {
-          id: 'animals',
+          id: 'home' as AppTab,
+          label: 'Inicio',
+          icon: Home,
+          description: 'Resumen diario y tareas en campo',
+        },
+        {
+          id: 'animals' as AppTab,
           label: 'Inventario de ganado',
           icon: PawPrint,
           badge: counts?.animals,
           description: 'Fichas, chapetas, razas y lotes',
         },
         {
-          id: 'milking',
-          label: 'Producción de leche',
-          icon: Milk,
-          badge: counts?.milking,
-          description: 'Ordeños AM/PM y curvas',
+          id: 'pastures' as AppTab,
+          label: 'Potreros y praderas',
+          icon: Sprout,
+          badge: counts?.pastures,
+          description: 'Aforos, rotaciones y cerca eléctrica',
         },
-        {
-          id: 'weights',
-          label: 'Pesaje y ceba',
-          icon: Scale,
-          description: 'Básculas y ganancia diaria (GDP)',
-        },
+        ...(showAllModules || !farmProfile || farmProfile.showMilk
+          ? [
+              {
+                id: 'milking' as AppTab,
+                label: 'Producción de leche',
+                icon: Milk,
+                badge: counts?.milking,
+                description: 'Ordeños AM/PM y curvas',
+              },
+            ]
+          : []),
+        ...(showAllModules || !farmProfile || farmProfile.showBeef
+          ? [
+              {
+                id: 'weights' as AppTab,
+                label: 'Pesaje y ceba',
+                icon: Scale,
+                description: 'Básculas y ganancia diaria (GDP)',
+              },
+            ]
+          : []),
       ],
     },
     {
       title: 'SALUD Y GENÉTICA',
       items: [
-        {
-          id: 'reproduction',
-          label: 'Reproducción',
-          icon: GitBranch,
-          badge: counts?.pregnant,
-          description: 'Gestación, partos y secado',
-        },
+        ...(showAllModules || !farmProfile || farmProfile.showBreeding
+          ? [
+              {
+                id: 'reproduction' as AppTab,
+                label: 'Reproducción',
+                icon: GitBranch,
+                badge: counts?.pregnant,
+                description: 'Gestación, partos y secado',
+              },
+            ]
+          : []),
         {
           id: 'health',
           label: 'Sanidad y mastitis',
@@ -186,11 +236,45 @@ export const Sidebar: React.FC<SidebarProps> = ({
     {
       title: 'GESTIÓN',
       items: [
+        ...(allowFinanceTab
+          ? [
+              {
+                id: 'finance' as AppTab,
+                label: 'Finanzas',
+                icon: DollarSign,
+                description: 'Costo por litro, costo/kg y margen',
+              },
+            ]
+          : []),
         {
-          id: 'finance',
-          label: 'Finanzas',
-          icon: DollarSign,
-          description: 'Costo por litro, costo/kg y margen',
+          id: 'inventory',
+          label: 'Almacén y genética',
+          icon: Package,
+          description: 'Insumos, vacunas y pajillas',
+        },
+        {
+          id: 'nutrition',
+          label: 'Nutrición y tareas',
+          icon: Wheat,
+          description: 'Dietas, reservas y personal',
+        },
+        {
+          id: 'calculators',
+          label: 'Calculadoras',
+          icon: Calculator,
+          description: 'Cinta, parto 285d, THI y UGG',
+        },
+        {
+          id: 'compliance',
+          label: 'ICA y Movilización',
+          icon: FileCheck2,
+          description: 'Código SINIGAN y guías GSMI',
+        },
+        {
+          id: 'ecosystem',
+          label: 'IoT y Sostenibilidad',
+          icon: Leaf,
+          description: 'Carbono, NDVI, collares y WA',
         },
         {
           id: 'bulk',
@@ -434,10 +518,44 @@ export const Sidebar: React.FC<SidebarProps> = ({
             })}
           </div>
         ))}
+        {farmProfile && (!farmProfile.showMilk || !farmProfile.showBeef || !farmProfile.showBreeding) && (
+          <div className="px-3 pt-2">
+            <button
+              type="button"
+              onClick={() => setShowAllModules((v) => !v)}
+              className="w-full px-3 py-1.5 rounded-lg border border-white/15 text-[11px] font-medium text-[#C9DDD3] hover:bg-white/10 transition-colors"
+            >
+              {showAllModules
+                ? `Adaptar a ${farmProfile.purposeLabel}`
+                : 'Mostrar todos los módulos'}
+            </button>
+          </div>
+        )}
       </nav>
 
-      {/* Bottom Plan, Sync & Online Status */}
+      {/* Bottom Plan, Team, Sync & Online Status */}
       <div className="px-5 py-3.5 border-t border-white/10 text-[11px] space-y-2 shrink-0">
+        {onOpenTeamSync && (
+          <button
+            type="button"
+            onClick={() => {
+              onOpenTeamSync();
+              onCloseMobile?.();
+            }}
+            className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-[10px] bg-white/10 hover:bg-white/15 text-[#F6F1E7] font-semibold transition-colors"
+          >
+            <span className="flex items-center gap-2">
+              <Users className="w-3.5 h-3.5 text-[#C5D9A3]" strokeWidth={1.7} />
+              <span>Equipo y Códigos</span>
+            </span>
+            {conflictAlertCount > 0 && (
+              <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-[#C8602F] text-[#FFFDF9] tabular-nums">
+                {conflictAlertCount}
+              </span>
+            )}
+          </button>
+        )}
+
         {onOpenBilling && (
           <button
             type="button"

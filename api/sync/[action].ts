@@ -1,11 +1,21 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import pullHandler from '../_handlers/sync/pull.js';
 import pushHandler from '../_handlers/sync/push.js';
+import {
+  handleAuditLog,
+  handleInvites,
+  handleJoinCode,
+  handleMembers,
+} from '../_handlers/sync/team.js';
 import { sendJson } from '../_lib/http.js';
 
 const ROUTES: Record<string, (req: VercelRequest, res: VercelResponse) => Promise<void>> = {
   pull: pullHandler,
   push: pushHandler,
+  members: handleMembers,
+  invites: handleInvites,
+  'join-code': handleJoinCode,
+  'audit-log': handleAuditLog,
 };
 
 function resolveAction(req: VercelRequest): string {

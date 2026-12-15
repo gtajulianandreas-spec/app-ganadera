@@ -1,8 +1,19 @@
 import React, { useState, useMemo } from 'react';
 import type { Animal, Lot } from '../../types/animal';
 import type { WeightRecord, MilkingRecord } from '../../types/production';
-import { 
-  TrendingUp, Activity, Scale, Award, 
+import type { ReproductionEvent } from '../../types/reproduction';
+import { buildLactationSummaries } from '../../services/productionAnalytics';
+import {
+  ResponsiveContainer,
+  LineChart,
+  Line,
+  XAxis,
+  YAxis,
+  Tooltip,
+  CartesianGrid,
+} from 'recharts';
+import {
+  TrendingUp, Activity, Scale, Award,
   Sparkles, CheckCircle, ChevronRight, Apple, ArrowUpRight, BarChart3
 } from 'lucide-react';
 
@@ -10,6 +21,7 @@ interface ZootechnicianDashboardProps {
   animals: Animal[];
   weights: WeightRecord[];
   milkings: MilkingRecord[];
+  reproEvents?: ReproductionEvent[];
   lots: Lot[];
   onOpenStageConfig: () => void;
   onSelectAnimal?: (animal: Animal) => void;
@@ -19,6 +31,7 @@ export const ZootechnicianDashboard: React.FC<ZootechnicianDashboardProps> = ({
   animals,
   weights,
   milkings,
+  reproEvents = [],
   lots,
   onOpenStageConfig,
   onSelectAnimal
@@ -90,17 +103,35 @@ export const ZootechnicianDashboard: React.FC<ZootechnicianDashboardProps> = ({
     };
   }, [filteredAnimals, weights]);
 
+  // Real per-cow lactation curves, DEL, persistence and 305-day projection
+  const lactationSummaries = useMemo(
+    () => buildLactationSummaries(filteredAnimals, milkings, reproEvents),
+    [filteredAnimals, milkings, reproEvents]
+  );
+
+  const [selectedLactationId, setSelectedLactationId] = useState<string>('');
+  const activeLactation =
+    lactationSummaries.find((l) => l.id === selectedLactationId) || lactationSummaries[0];
+
+  const bcsRecords = useMemo(() => {
+    const map = new Map(animals.map((a) => [a.id, a]));
+    return weights
+      .filter((w) => w.bodyConditionScore !== undefined)
+      .sort((a, b) => b.date.localeCompare(a.date))
+      .map((w) => ({ record: w, animal: map.get(w.animalId) }));
+  }, [weights, animals]);
+
   // Lactation analysis for milking cows
   const lactationStats = useMemo(() => {
     const milkingCows = animals.filter(a => a.purpose === 'milk' || a.gender === 'female');
     const totalDailyLiters = milkings.reduce((sum, m) => sum + m.liters, 0);
-    const avgPerRecord = milkings.length > 0 ? Number((totalDailyLiters / milkings.length).toFixed(1)) : 14.5;
+    const avgPerRecord = milkings.length > 0 ? Number((totalDailyLiters / milkings.length).toFixed(1)) : 0;
 
     return {
       activeCows: milkingCows.length,
       averageDailyLiters: avgPerRecord,
       estimatedPeakLiters: Number((avgPerRecord * 1.35).toFixed(1)),
-      milkingTotalRecords: milkings.length
+      milkingTotalRecords: milkings.length,
     };
   }, [animals, milkings]);
 
@@ -336,40 +367,115 @@ export const ZootechnicianDashboard: React.FC<ZootechnicianDashboardProps> = ({
         </div>
       )}
 
-      {/* SUBTAB 2: LACTANCIA & PERSISTENCIA */}
+      {/* SUBTAB 2: LACTANCIA & PERSISTENCIA REAL + 305 DÍAS */}
       {activeSubTab === 'lactation' && (
         <div className="bg-white rounded-3xl p-6 border border-gray-200 shadow-xs space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
-              <h3 className="font-black text-gray-900 text-base">Curva y Persistencia de Producción Lechera</h3>
-              <p className="text-xs text-gray-500">Evaluación del declive productivo mensual post-pico (ideal 7-9% mensual)</p>
+              <h3 className="font-black text-gray-900 text-base">
+                Curvas de Lactancia Reales y Proyección a 305 Días
+              </h3>
+              <p className="text-xs text-gray-500">
+                Calculadas con pesajes de leche registrados · Distingue producción observada vs proyección estimada a 305 DEL
+              </p>
             </div>
             <div className="flex gap-2">
               <span className="text-xs bg-blue-50 text-blue-700 font-bold px-3 py-1 rounded-xl border border-blue-200">
-                {lactationStats.activeCows} Vacas en Ordeño
+                {lactationSummaries.length} Lactancias · {lactationStats.activeCows} Hembras
               </span>
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div className="p-4 bg-gray-50 rounded-2xl border border-gray-200 text-center">
-              <div className="text-xs text-gray-500 font-medium">Lactancia Temprana (1 - 60 Días)</div>
-              <div className="text-2xl font-black text-gray-900 mt-1">18.4 <span className="text-xs font-normal">L/día</span></div>
-              <div className="text-[10px] text-emerald-600 font-bold mt-1">Fase de ascenso al pico</div>
+          {lactationSummaries.length === 0 ? (
+            <div className="p-8 text-center text-xs text-gray-500 bg-gray-50 rounded-2xl border border-gray-200">
+              Registra partos u ordeños diarios para construir la curva real de lactancia y la proyección a 305 días.
             </div>
+          ) : (
+            <>
+              {activeLactation && activeLactation.curve.length > 0 && (
+                <div className="p-4 bg-[#FAF6EF] rounded-2xl border border-[#E8E0D0] space-y-3">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                    <div>
+                      <span className="font-bold text-[#173B33]">
+                        {activeLactation.animalTag} {activeLactation.animalName ? `· ${activeLactation.animalName}` : ''} (Lactancia #{activeLactation.lactationNumber})
+                      </span>
+                      <p className="text-[11px] text-[#6B7A74]">{activeLactation.projectionNote}</p>
+                    </div>
+                    <select
+                      value={activeLactation.id}
+                      onChange={(e) => setSelectedLactationId(e.target.value)}
+                      className="px-3 py-1.5 bg-[#FFFDF9] border border-[#E8E0D0] rounded-xl text-xs font-semibold"
+                    >
+                      {lactationSummaries.map((l) => (
+                        <option key={l.id} value={l.id}>
+                          {l.animalTag} · Lact #{l.lactationNumber} ({l.daysInMilk} DEL)
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="h-52 w-full">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <LineChart data={activeLactation.curve}>
+                        <CartesianGrid strokeDasharray="3 3" stroke="#E8E0D0" />
+                        <XAxis dataKey="daysInMilk" tick={{ fontSize: 11 }} label={{ value: 'DEL', position: 'insideBottomRight', offset: -4, fontSize: 10 }} />
+                        <YAxis tick={{ fontSize: 11 }} />
+                        <Tooltip formatter={(v: any) => [`${v} L/día`, 'Producción']} />
+                        <Line type="monotone" dataKey="totalLiters" stroke="#0F3D36" strokeWidth={2.5} dot={{ r: 3 }} isAnimationActive={false} />
+                      </LineChart>
+                    </ResponsiveContainer>
+                  </div>
+                </div>
+              )}
 
-            <div className="p-4 bg-gray-50 rounded-2xl border border-gray-200 text-center">
-              <div className="text-xs text-gray-500 font-medium">Lactancia Media (61 - 180 Días)</div>
-              <div className="text-2xl font-black text-gray-900 mt-1">15.2 <span className="text-xs font-normal">L/día</span></div>
-              <div className="text-[10px] text-blue-600 font-bold mt-1">Meseta de producción</div>
-            </div>
-
-            <div className="p-4 bg-gray-50 rounded-2xl border border-gray-200 text-center">
-              <div className="text-xs text-gray-500 font-medium">Lactancia Tardía (181 - 305 Días)</div>
-              <div className="text-2xl font-black text-gray-900 mt-1">10.8 <span className="text-xs font-normal">L/día</span></div>
-              <div className="text-[10px] text-amber-600 font-bold mt-1">Preparación para secado</div>
-            </div>
-          </div>
+              <div className="overflow-x-auto border border-gray-200 rounded-2xl">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-gray-50 border-b border-gray-200 text-gray-600 uppercase text-[10px]">
+                    <tr>
+                      <th className="py-2.5 px-3">Vaca / Lact.</th>
+                      <th className="py-2.5 px-3">Estado</th>
+                      <th className="py-2.5 px-3 text-right">DEL</th>
+                      <th className="py-2.5 px-3 text-right">Observado</th>
+                      <th className="py-2.5 px-3 text-right">Pico (L/d)</th>
+                      <th className="py-2.5 px-3 text-right">Persistencia</th>
+                      <th className="py-2.5 px-3 text-right">Proy. 305d (Est.)</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-100">
+                    {lactationSummaries.map((l) => (
+                      <tr
+                        key={l.id}
+                        onClick={() => setSelectedLactationId(l.id)}
+                        className="hover:bg-[#FAF6EF] cursor-pointer"
+                      >
+                        <td className="py-2.5 px-3 font-bold text-[#173B33]">
+                          {l.animalTag} {l.animalName ? `· ${l.animalName}` : ''}
+                          <span className="block text-[10px] text-gray-500 font-normal">
+                            Lactancia #{l.lactationNumber} ({l.startDate})
+                          </span>
+                        </td>
+                        <td className="py-2.5 px-3">
+                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${l.status === 'active' ? 'bg-emerald-100 text-emerald-800' : 'bg-gray-100 text-gray-700'}`}>
+                            {l.status === 'active' ? 'En ordeño' : `Secada (${l.endDate})`}
+                          </span>
+                        </td>
+                        <td className="py-2.5 px-3 text-right font-semibold tabular-nums">{l.daysInMilk} d</td>
+                        <td className="py-2.5 px-3 text-right font-bold text-blue-700 tabular-nums">
+                          {l.observedTotalLiters} L
+                        </td>
+                        <td className="py-2.5 px-3 text-right tabular-nums">{l.peakDailyLiters} L</td>
+                        <td className="py-2.5 px-3 text-right tabular-nums">
+                          {l.persistencePercent !== null ? `${l.persistencePercent}%` : '—'}
+                        </td>
+                        <td className="py-2.5 px-3 text-right font-bold text-[#0F3D36] tabular-nums">
+                          {l.projected305Liters !== null ? `${l.projected305Liters} L` : 'Datos insuficientes'}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
 
           <div className="p-4 bg-emerald-50 rounded-2xl border border-emerald-200 text-xs text-emerald-900 space-y-1">
             <div className="font-bold flex items-center space-x-1.5">
@@ -385,11 +491,11 @@ export const ZootechnicianDashboard: React.FC<ZootechnicianDashboardProps> = ({
 
       {/* SUBTAB 3: CONDICIÓN CORPORAL */}
       {activeSubTab === 'nutrition' && (
-        <div className="bg-white rounded-3xl p-6 border border-gray-200 shadow-xs space-y-4">
+        <div className="bg-white rounded-3xl p-6 border border-gray-200 shadow-xs space-y-5">
           <div className="flex items-center justify-between">
             <div>
               <h3 className="font-black text-gray-900 text-base">Escala de Condición Corporal (1 a 5)</h3>
-              <p className="text-xs text-gray-500">Evaluación visual de reservas energéticas en costillas, ancas e isquion</p>
+              <p className="text-xs text-gray-500">Evaluación visual de reservas energéticas y mediciones registradas en pesajes</p>
             </div>
           </div>
 
@@ -423,6 +529,35 @@ export const ZootechnicianDashboard: React.FC<ZootechnicianDashboardProps> = ({
               <div className="text-xs font-bold text-purple-900 mt-0.5">Obesa</div>
               <div className="text-[10px] text-purple-600 mt-1">Hígado graso e inercia uterina.</div>
             </div>
+          </div>
+
+          <div className="border-t border-gray-100 pt-4 space-y-2">
+            <h4 className="font-bold text-xs text-[#173B33]">
+              Evaluaciones de Condición Corporal Registradas ({bcsRecords.length})
+            </h4>
+            {bcsRecords.length === 0 ? (
+              <p className="text-xs text-gray-500">
+                Registra puntuaciones de condición corporal desde &quot;Pesaje y ceba&quot; para seguir la evolución de cada vaca.
+              </p>
+            ) : (
+              <div className="divide-y divide-gray-100 border border-gray-200 rounded-xl overflow-hidden text-xs">
+                {bcsRecords.slice(0, 12).map(({ record, animal }) => (
+                  <div key={record.id} className="p-2.5 bg-gray-50/70 flex items-center justify-between">
+                    <div>
+                      <span className="font-bold text-[#173B33]">
+                        {animal?.earTagCode || record.animalId} {animal?.name ? `· ${animal.name}` : ''}
+                      </span>
+                      <span className="text-[11px] text-gray-500 ml-2">
+                        {record.date}{record.evaluatorName ? ` · Eval: ${record.evaluatorName}` : ''}
+                      </span>
+                    </div>
+                    <span className="font-bold text-[#0F3D36] tabular-nums">
+                      CC {record.bodyConditionScore} ({record.bodyConditionScale || '1-5'})
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       )}

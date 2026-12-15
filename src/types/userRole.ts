@@ -1,9 +1,10 @@
-export type UserRole = 
-  | 'admin'         // Administrador / Dueño: acceso completo y configuración
+export type UserRole =
+  | 'owner'         // Propietario: control total, incluso borrar finca, transferir y gestionar miembros
+  | 'admin'         // Administrador: control operativo completo excepto eliminar/transferir la finca
   | 'zootechnician' // Zootecnista: curvas de crecimiento, ganancia diaria (GDP), transición de etapas y genética
   | 'investor'      // Inversionista: valoración del hato, patrimonio, ingresos/costos consolidados y KPIs
-  | 'veterinarian'  // Veterinario: tratamientos, sanidad, dosis, retiros farmacológicos y reproducción
-  | 'worker';       // Mayordomo / Trabajador: registro rápido de campo, ordeño y pesaje
+  | 'veterinarian'  // Veterinario: tratamientos, sanidad, dosis, retiros farmacológicos y reproducción (sin finanzas)
+  | 'worker';       // Mayordomo / Trabajador: registro rápido de campo, ordeño y pesaje (sin finanzas ni borrado)
 
 export interface UserRoleInfo {
   id: UserRole;
@@ -15,13 +16,21 @@ export interface UserRoleInfo {
 }
 
 export const USER_ROLES: Record<UserRole, UserRoleInfo> = {
+  owner: {
+    id: 'owner',
+    title: 'Propietario / Titular',
+    shortLabel: 'Propietario',
+    badgeColor: 'bg-emerald-900/10 text-[#0F3D36] border-[#0F3D36]/30',
+    description: 'Control absoluto de la finca, transferencia, borrado, miembros y finanzas.',
+    primaryFocus: 'Propiedad, Equipo y Estrategia'
+  },
   admin: {
     id: 'admin',
-    title: 'Administrador / Propietario',
+    title: 'Administrador de Finca',
     shortLabel: 'Admin',
     badgeColor: 'bg-ranch-100 text-ranch-800 border-ranch-300',
-    description: 'Control total de fincas, finanzas, inventarios, configuraciones y sincronización.',
-    primaryFocus: 'Gestión Integral y Configuración'
+    description: 'Gestión operativa, finanzas, inventarios y configuraciones (sin eliminar ni transferir finca).',
+    primaryFocus: 'Gestión Integral y Operación'
   },
   zootechnician: {
     id: 'zootechnician',

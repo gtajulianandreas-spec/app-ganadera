@@ -24,9 +24,18 @@ import { WelcomePilotModal } from './components/onboarding/WelcomePilotModal';
 import { UniversalChipScannerModal } from './components/scanner/UniversalChipScannerModal';
 import { ZootechnicianDashboard } from './components/zootechnician/ZootechnicianDashboard';
 import { AdminPanelView } from './components/admin/AdminPanelView';
+import { DailyOperationsDashboard } from './components/dashboard/DailyOperationsDashboard';
+import { PasturesDashboard } from './components/pastures/PasturesDashboard';
+import { InventoryDashboard } from './components/inventory/InventoryDashboard';
+import { NutritionAndStaffDashboard } from './components/operations/NutritionAndStaffDashboard';
+import { CalculatorsHub } from './components/calculators/CalculatorsHub';
+import { IcaTraceabilityView } from './components/compliance/IcaTraceabilityView';
+import { EcosystemDashboard } from './components/ecosystem/EcosystemDashboard';
 
 import { db } from './db';
+import { runAutoBackupIfDue } from './db/backup';
 import { saveEntityWithOutbox } from './db/mutations';
+import { canRoleViewFinances } from './services/farmProfileService';
 import { clearAllDatabaseForFreshStart, ensureCleanDefaultFarm, seedDemoDataIfEmpty } from './db/seed';
 import { resolveAnimalPhoto } from './services/samplePhotos';
 import { syncEngine } from './sync/engine';
@@ -38,6 +47,12 @@ import type { ReproductionEvent } from './types/reproduction';
 import type { MilkingRecord, WeightRecord, HealthRecord } from './types/production';
 import type { FinancialRecord } from './types/finance';
 import type { UserRole } from './types/userRole';
+import type {
+  FarmTask,
+  HealthSchedule,
+  InventoryItem,
+  NutritionPlan,
+} from './types/operations';
 import { FarmProvider, type FarmContextValue } from './context/FarmContext';
 import { useOptionalAuth } from './context/AuthContext';
 import { useOptionalEntitlement } from './context/EntitlementContext';
@@ -70,6 +85,11 @@ const PricingPlansModal = React.lazy(() =>
 const OfflineLicenseReminderModal = React.lazy(() =>
   import('./components/billing/OfflineLicenseReminderModal').then(m => ({
     default: m.OfflineLicenseReminderModal,
+  }))
+);
+const TeamAndSyncModal = React.lazy(() =>
+  import('./components/farms/TeamAndSyncModal').then(m => ({
+    default: m.TeamAndSyncModal,
   }))
 );
 
@@ -109,7 +129,7 @@ export const App: React.FC = () => {
 };
 
 const MainApp: React.FC = () => {
-  const [currentTab, setCurrentTab] = useState<AppTab>('animals');
+  const [currentTab, setCurrentTab] = useState<AppTab>('home');
   const [isLoading, setIsLoading] = useState(true);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [globalSearch, setGlobalSearch] = useState('');
@@ -136,47 +156,107 @@ const MainApp: React.FC = () => {
   const isTenantReady = authState ? authState.isTenantReady : true;
   const tenantVersion = authState ? authState.tenantVersion : 0;
 
-  // Reactive Dexie live queries (indexed by farmId in Dexie v3, rebound after tenant switch)
-  const farms = useLiveQuery(() => db.farms.toArray(), [tenantKey, tenantVersion], [] as Farm[]);
+  // Reactive Dexie live queries (indexed by farmId in Dexie v3, excluding soft-deleted tombstones)
+  const farms = useLiveQuery(
+    () => db.farms.toArray().then(rows => rows.filter(r => !r.deletedAt)),
+    [tenantKey, tenantVersion],
+    [] as Farm[]
+  );
   const displayedAnimals = useLiveQuery(
-    () => (isGlobal ? db.animals.toArray() : db.animals.where('farmId').equals(selectedFarmId).toArray()),
+    () =>
+      (isGlobal ? db.animals.toArray() : db.animals.where('farmId').equals(selectedFarmId).toArray()).then(
+        rows => rows.filter(r => !r.deletedAt)
+      ),
     [isGlobal, selectedFarmId, tenantKey, tenantVersion],
     [] as Animal[]
   );
   const displayedLots = useLiveQuery(
-    () => (isGlobal ? db.lots.toArray() : db.lots.where('farmId').equals(selectedFarmId).toArray()),
+    () =>
+      (isGlobal ? db.lots.toArray() : db.lots.where('farmId').equals(selectedFarmId).toArray()).then(
+        rows => rows.filter(r => !r.deletedAt)
+      ),
     [isGlobal, selectedFarmId, tenantKey, tenantVersion],
     [] as Lot[]
   );
   const displayedPastures = useLiveQuery(
-    () => (isGlobal ? db.pastures.toArray() : db.pastures.where('farmId').equals(selectedFarmId).toArray()),
+    () =>
+      (isGlobal ? db.pastures.toArray() : db.pastures.where('farmId').equals(selectedFarmId).toArray()).then(
+        rows => rows.filter(r => !r.deletedAt)
+      ),
     [isGlobal, selectedFarmId, tenantKey, tenantVersion],
     [] as Pasture[]
   );
   const displayedReproEvents = useLiveQuery(
-    () => (isGlobal ? db.reproductionEvents.reverse().toArray() : db.reproductionEvents.where('farmId').equals(selectedFarmId).reverse().toArray()),
+    () =>
+      (isGlobal ? db.reproductionEvents.reverse().toArray() : db.reproductionEvents.where('farmId').equals(selectedFarmId).reverse().toArray()).then(
+        rows => rows.filter((r: any) => !r.deletedAt)
+      ),
     [isGlobal, selectedFarmId, tenantKey, tenantVersion],
     [] as ReproductionEvent[]
   );
   const displayedMilking = useLiveQuery(
-    () => (isGlobal ? db.milkingRecords.reverse().toArray() : db.milkingRecords.where('farmId').equals(selectedFarmId).reverse().toArray()),
+    () =>
+      (isGlobal ? db.milkingRecords.reverse().toArray() : db.milkingRecords.where('farmId').equals(selectedFarmId).reverse().toArray()).then(
+        rows => rows.filter((r: any) => !r.deletedAt)
+      ),
     [isGlobal, selectedFarmId, tenantKey, tenantVersion],
     [] as MilkingRecord[]
   );
   const displayedWeights = useLiveQuery(
-    () => (isGlobal ? db.weightRecords.reverse().toArray() : db.weightRecords.where('farmId').equals(selectedFarmId).reverse().toArray()),
+    () =>
+      (isGlobal ? db.weightRecords.reverse().toArray() : db.weightRecords.where('farmId').equals(selectedFarmId).reverse().toArray()).then(
+        rows => rows.filter((r: any) => !r.deletedAt)
+      ),
     [isGlobal, selectedFarmId, tenantKey, tenantVersion],
     [] as WeightRecord[]
   );
   const displayedHealth = useLiveQuery(
-    () => (isGlobal ? db.healthRecords.reverse().toArray() : db.healthRecords.where('farmId').equals(selectedFarmId).reverse().toArray()),
+    () =>
+      (isGlobal ? db.healthRecords.reverse().toArray() : db.healthRecords.where('farmId').equals(selectedFarmId).reverse().toArray()).then(
+        rows => rows.filter((r: any) => !r.deletedAt)
+      ),
     [isGlobal, selectedFarmId, tenantKey, tenantVersion],
     [] as HealthRecord[]
   );
   const displayedFinances = useLiveQuery(
-    () => (isGlobal ? db.financialRecords.reverse().toArray() : db.financialRecords.where('farmId').equals(selectedFarmId).reverse().toArray()),
+    () =>
+      (isGlobal ? db.financialRecords.reverse().toArray() : db.financialRecords.where('farmId').equals(selectedFarmId).reverse().toArray()).then(
+        rows => rows.filter((r: any) => !r.deletedAt)
+      ),
     [isGlobal, selectedFarmId, tenantKey, tenantVersion],
     [] as FinancialRecord[]
+  );
+  const displayedInventory = useLiveQuery(
+    () =>
+      isGlobal
+        ? db.inventoryItems.toArray()
+        : db.inventoryItems.where('farmId').equals(selectedFarmId).toArray(),
+    [isGlobal, selectedFarmId, tenantKey, tenantVersion],
+    [] as InventoryItem[]
+  );
+  const displayedNutrition = useLiveQuery(
+    () =>
+      isGlobal
+        ? db.nutritionPlans.toArray()
+        : db.nutritionPlans.where('farmId').equals(selectedFarmId).toArray(),
+    [isGlobal, selectedFarmId, tenantKey, tenantVersion],
+    [] as NutritionPlan[]
+  );
+  const displayedTasks = useLiveQuery(
+    () =>
+      isGlobal
+        ? db.staffTasks.toArray()
+        : db.staffTasks.where('farmId').equals(selectedFarmId).toArray(),
+    [isGlobal, selectedFarmId, tenantKey, tenantVersion],
+    [] as FarmTask[]
+  );
+  const displayedHealthSchedules = useLiveQuery(
+    () =>
+      isGlobal
+        ? db.healthSchedules.toArray()
+        : db.healthSchedules.where('farmId').equals(selectedFarmId).toArray(),
+    [isGlobal, selectedFarmId, tenantKey, tenantVersion],
+    [] as HealthSchedule[]
   );
 
   // Modals & Sheets
@@ -195,6 +275,33 @@ const MainApp: React.FC = () => {
   const [isChipScannerOpen, setIsChipScannerOpen] = useState(false);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [isAccountModalOpen, setIsAccountModalOpen] = useState(false);
+  const [isTeamSyncOpen, setIsTeamSyncOpen] = useState(false);
+  const [teamSyncInitialTab, setTeamSyncInitialTab] = useState<'team' | 'join' | 'conflicts' | 'reviews' | 'audit'>('team');
+  const [serverMemberships, setServerMemberships] = useState(() => syncEngine.getMemberships());
+
+  const conflictAlertCount = useLiveQuery(
+    async () => {
+      const [c, r] = await Promise.all([
+        db.syncConflicts.where('status').equals('open').count(),
+        db.pendingReviews.where('status').equals('pending').count(),
+      ]);
+      return c + r;
+    },
+    [tenantKey, tenantVersion],
+    0
+  );
+
+  useEffect(() => {
+    return syncEngine.subscribeMemberships(setServerMemberships);
+  }, []);
+
+  useEffect(() => {
+    if (!authState?.isAuthenticated) return;
+    const match = serverMemberships.find(m => m.farmId === selectedFarmId);
+    if (match && match.role !== currentRole) {
+      setCurrentRole(match.role as UserRole);
+    }
+  }, [authState?.isAuthenticated, serverMemberships, selectedFarmId, currentRole]);
   const [chipScanCallback, setChipScanCallback] = useState<((code: string) => void) | null>(null);
   const [activeDevice, setActiveDevice] = useState<SimulatedDevice>('none');
 
@@ -253,6 +360,8 @@ const MainApp: React.FC = () => {
           if (!hasSeen) {
             setIsWelcomeOpen(true);
           }
+          // Non-blocking scheduled local auto-backup check
+          void runAutoBackupIfDue().catch(() => {});
         }
       }
     }
@@ -309,9 +418,24 @@ const MainApp: React.FC = () => {
         healthRecords: displayedHealth,
         reproEvents: displayedReproEvents,
         stageCandidates,
-        animalMap
+        animalMap,
+        pastures: displayedPastures,
+        inventoryItems: displayedInventory,
+        healthSchedules: displayedHealthSchedules,
+        milkings: displayedMilking,
+        rainfallLogs: currentFarmObj?.rainfallLogs
       }),
-    [displayedHealth, displayedReproEvents, stageCandidates, animalMap]
+    [
+      displayedHealth,
+      displayedReproEvents,
+      stageCandidates,
+      animalMap,
+      displayedPastures,
+      displayedInventory,
+      displayedHealthSchedules,
+      displayedMilking,
+      currentFarmObj?.rainfallLogs
+    ]
   );
 
   // Tab switching from sidebar or shortcuts
@@ -395,12 +519,18 @@ const MainApp: React.FC = () => {
             setIsCreateFarmOpen(true);
           }}
           onOpenBilling={() => entitlementState?.openPricingModal()}
+          onOpenTeamSync={() => {
+            setTeamSyncInitialTab(conflictAlertCount > 0 ? 'conflicts' : 'team');
+            setIsTeamSyncOpen(true);
+          }}
+          conflictAlertCount={conflictAlertCount}
           isMobileOpen={isMobileMenuOpen}
           onCloseMobile={() => setIsMobileMenuOpen(false)}
           counts={{
             animals: displayedAnimals.length,
             pregnant: pregnantCount,
-            milking: milkingCount
+            milking: milkingCount,
+            pastures: displayedPastures.length
           }}
         />
 
@@ -483,6 +613,16 @@ const MainApp: React.FC = () => {
               <div className="flex items-center gap-2 shrink-0">
                 <button
                   type="button"
+                  onClick={() => {
+                    setTeamSyncInitialTab('join');
+                    setIsTeamSyncOpen(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 h-8 px-3 rounded-[10px] border border-[#D4CBB8] bg-[#FAF6EF] hover:bg-[#F1EADB] text-[#173B33] text-xs font-semibold transition-colors"
+                >
+                  <span>Tengo código</span>
+                </button>
+                <button
+                  type="button"
                   onClick={() => setIsAuthModalOpen(true)}
                   className="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-[10px] bg-[#C8602F] hover:bg-[#B15226] text-[#FFFDF9] text-xs font-semibold transition-colors"
                 >
@@ -537,6 +677,60 @@ const MainApp: React.FC = () => {
             />
           ) : (
             <>
+              {currentTab === 'home' && (
+                <DailyOperationsDashboard
+                  farm={currentFarmObj}
+                  isGlobal={isGlobal}
+                  currentRole={currentRole}
+                  animals={displayedAnimals}
+                  lots={displayedLots}
+                  pastures={displayedPastures}
+                  milkingRecords={displayedMilking}
+                  weightRecords={displayedWeights}
+                  reproEvents={displayedReproEvents}
+                  healthRecords={displayedHealth}
+                  financialRecords={displayedFinances}
+                  smartAlerts={smartAlerts}
+                  onNavigateTab={handleSelectTab}
+                  onOpenCreateAnimal={() => setIsCreateAnimalOpen(true)}
+                  onOpenBulk={() => setIsBulkOpen(true)}
+                  onOpenScanner={() => setIsChipScannerOpen(true)}
+                  onOpenBackup={() => setIsBackupOpen(true)}
+                  onOpenAlerts={() => setIsAlertsOpen(true)}
+                />
+              )}
+
+              {currentTab === 'pastures' && (
+                <PasturesDashboard
+                  pastures={displayedPastures}
+                  lots={displayedLots}
+                  animals={displayedAnimals}
+                  farm={currentFarmObj}
+                  currentFarmId={selectedFarmId}
+                  onRefresh={loadDatabaseState}
+                  onExportExcel={async () => {
+                    const { ExcelService } = await import('./services/excelService');
+                    await ExcelService.exportPasturesToExcel(displayedPastures);
+                  }}
+                  onExportPdf={async () => {
+                    const { exportTableToPdf } = await import('./services/reportExportService');
+                    exportTableToPdf({
+                      title: 'Potreros, Praderas y Rotaciones',
+                      farmName: isGlobal ? 'Todas las Fincas' : currentFarmObj?.name || 'Hacienda',
+                      columns: ['Potrero', 'Área (ha)', 'Cerca', 'Forraje', 'Capacidad (UGG)', 'Estado'],
+                      rows: displayedPastures.map(p => [
+                        p.name,
+                        p.areaHectares,
+                        p.fencingType || 'fixed',
+                        p.grassType,
+                        p.capacityAnimalUnits,
+                        p.status,
+                      ]),
+                    });
+                  }}
+                />
+              )}
+
               {currentTab === 'animals' && (
                 <AnimalList
                   animals={displayedAnimals}
@@ -556,6 +750,7 @@ const MainApp: React.FC = () => {
                 <ReproductionDashboard
                   animals={displayedAnimals}
                   reproEvents={displayedReproEvents}
+                  inventoryItems={displayedInventory}
                   onRefresh={loadDatabaseState}
                 />
               )}
@@ -576,11 +771,13 @@ const MainApp: React.FC = () => {
                 />
               )}
 
-              {currentTab === 'finance' && (
+              {currentTab === 'finance' && canRoleViewFinances(currentRole) && (
                 <FinancialDashboard
                   financials={displayedFinances}
                   milkings={displayedMilking}
                   weights={displayedWeights}
+                  animals={displayedAnimals}
+                  reproEvents={displayedReproEvents}
                   onRefresh={loadDatabaseState}
                 />
               )}
@@ -589,6 +786,59 @@ const MainApp: React.FC = () => {
                 <HealthRecordsView
                   healthRecords={displayedHealth}
                   animals={displayedAnimals}
+                  inventoryItems={displayedInventory}
+                  healthSchedules={displayedHealthSchedules}
+                  currentFarmId={selectedFarmId}
+                  onRefresh={loadDatabaseState}
+                />
+              )}
+
+              {currentTab === 'inventory' && (
+                <InventoryDashboard
+                  items={displayedInventory}
+                  farm={currentFarmObj}
+                  currentFarmId={selectedFarmId}
+                  onRefresh={loadDatabaseState}
+                />
+              )}
+
+              {currentTab === 'nutrition' && (
+                <NutritionAndStaffDashboard
+                  farm={currentFarmObj}
+                  currentFarmId={selectedFarmId}
+                  lots={displayedLots}
+                  nutritionPlans={displayedNutrition}
+                  staffTasks={displayedTasks}
+                  smartAlerts={smartAlerts}
+                  onRefresh={loadDatabaseState}
+                />
+              )}
+
+              {currentTab === 'calculators' && (
+                <CalculatorsHub
+                  animals={displayedAnimals}
+                  pastures={displayedPastures}
+                  farm={currentFarmObj}
+                  onRefresh={loadDatabaseState}
+                />
+              )}
+
+              {currentTab === 'compliance' && (
+                <IcaTraceabilityView
+                  farm={currentFarmObj}
+                  animals={displayedAnimals}
+                  onRefresh={loadDatabaseState}
+                />
+              )}
+
+              {currentTab === 'ecosystem' && (
+                <EcosystemDashboard
+                  farm={currentFarmObj}
+                  animals={displayedAnimals}
+                  pastures={displayedPastures}
+                  milkings={displayedMilking}
+                  weights={displayedWeights}
+                  smartAlerts={smartAlerts}
                   onRefresh={loadDatabaseState}
                 />
               )}
@@ -598,6 +848,7 @@ const MainApp: React.FC = () => {
                   animals={displayedAnimals}
                   weights={displayedWeights}
                   milkings={displayedMilking}
+                  reproEvents={displayedReproEvents}
                   lots={displayedLots}
                   onOpenStageConfig={() => setIsStageConfigOpen(true)}
                   onSelectAnimal={animal => setSelectedAnimalForDetail(animal)}
@@ -646,9 +897,11 @@ const MainApp: React.FC = () => {
       {selectedAnimalForDetail && (
         <AnimalDetailModal
           animal={selectedAnimalForDetail}
+          animals={displayedAnimals}
           lot={displayedLots.find(l => l.id === selectedAnimalForDetail.lotId)}
           lots={displayedLots}
           farms={farms}
+          financials={displayedFinances}
           onClose={() => setSelectedAnimalForDetail(null)}
           onRefresh={loadDatabaseState}
         />
@@ -658,6 +911,7 @@ const MainApp: React.FC = () => {
         <CreateAnimalModal
           lots={displayedLots}
           farms={farms}
+          animals={displayedAnimals}
           currentFarmId={selectedFarmId}
           onClose={() => setIsCreateAnimalOpen(false)}
           onCreated={() => {
@@ -710,12 +964,15 @@ const MainApp: React.FC = () => {
         <React.Suspense fallback={null}>
           <BulkManagerModal
             lots={displayedLots}
+            animals={displayedAnimals}
+            pastures={displayedPastures}
             currentFarmId={selectedFarmId}
             onClose={() => setIsBulkOpen(false)}
             onImportCompleted={() => {
               setIsBulkOpen(false);
               loadDatabaseState();
             }}
+            onBatchCompleted={loadDatabaseState}
           />
         </React.Suspense>
       )}
@@ -732,7 +989,7 @@ const MainApp: React.FC = () => {
             onNavigateToTab={(tab: string) => {
               setIsAiOpen(false);
               setAiInitialPrompt(undefined);
-              if (['animals', 'reproduction', 'milking', 'weights', 'finance', 'health'].includes(tab)) {
+              if (['home', 'pastures', 'animals', 'reproduction', 'milking', 'weights', 'finance', 'health', 'inventory', 'nutrition', 'calculators', 'compliance', 'ecosystem'].includes(tab)) {
                 setCurrentTab(tab as AppTab);
               }
             }}
@@ -768,7 +1025,7 @@ const MainApp: React.FC = () => {
           onClose={() => setIsAlertsOpen(false)}
           onNavigateTab={tab => {
             setIsAlertsOpen(false);
-            if (['animals', 'reproduction', 'milking', 'weights', 'finance', 'health'].includes(tab)) {
+            if (['home', 'pastures', 'animals', 'reproduction', 'milking', 'weights', 'finance', 'health', 'inventory', 'nutrition', 'calculators', 'compliance', 'ecosystem'].includes(tab)) {
               setCurrentTab(tab as AppTab);
             }
           }}
@@ -828,6 +1085,16 @@ const MainApp: React.FC = () => {
       {isAccountModalOpen && (
         <React.Suspense fallback={null}>
           <AccountSecurityModal onClose={() => setIsAccountModalOpen(false)} />
+        </React.Suspense>
+      )}
+
+      {isTeamSyncOpen && (
+        <React.Suspense fallback={null}>
+          <TeamAndSyncModal
+            isOpen={isTeamSyncOpen}
+            initialTab={teamSyncInitialTab}
+            onClose={() => setIsTeamSyncOpen(false)}
+          />
         </React.Suspense>
       )}
 

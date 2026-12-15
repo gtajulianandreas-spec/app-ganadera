@@ -1,6 +1,9 @@
-import { db } from './index';
+import { db, type FarmSettings } from './index';
 import { syncEngine } from '../sync/engine';
 import type { BackupMetadata } from '../types/sync';
+
+export const AUTO_BACKUP_RETENTION_LIMIT = 5;
+const SETTINGS_ID = 'farm_settings';
 
 export async function createFullBackup(description: string = 'Respaldo manual'): Promise<Blob> {
   const [
@@ -13,7 +16,11 @@ export async function createFullBackup(description: string = 'Respaldo manual'):
     weightRecords,
     healthRecords,
     financialRecords,
-    settings
+    settings,
+    inventoryItems,
+    nutritionPlans,
+    staffTasks,
+    healthSchedules
   ] = await Promise.all([
     db.farms.toArray(),
     db.animals.toArray(),
@@ -24,12 +31,16 @@ export async function createFullBackup(description: string = 'Respaldo manual'):
     db.weightRecords.toArray(),
     db.healthRecords.toArray(),
     db.financialRecords.toArray(),
-    db.settings.toArray()
+    db.settings.toArray(),
+    db.inventoryItems.toArray(),
+    db.nutritionPlans.toArray(),
+    db.staffTasks.toArray(),
+    db.healthSchedules.toArray()
   ]);
 
   const backupData = {
     metadata: {
-      version: '1.1.0',
+      version: '1.2.0',
       exportedAt: new Date().toISOString(),
       timestamp: Date.now(),
       description,
@@ -45,7 +56,11 @@ export async function createFullBackup(description: string = 'Respaldo manual'):
       weightRecords,
       healthRecords,
       financialRecords,
-      settings
+      settings,
+      inventoryItems,
+      nutritionPlans,
+      staffTasks,
+      healthSchedules
     }
   };
 
@@ -106,7 +121,14 @@ export async function restoreFromBackup(file: File): Promise<{ success: boolean;
       db.healthRecords,
       db.financialRecords,
       db.settings,
-      db.syncOutbox
+      db.syncOutbox,
+      db.syncCursors,
+      db.syncConflicts,
+      db.pendingReviews,
+      db.inventoryItems,
+      db.nutritionPlans,
+      db.staffTasks,
+      db.healthSchedules
     ], async () => {
       // Clear existing
       await Promise.all([
@@ -119,7 +141,14 @@ export async function restoreFromBackup(file: File): Promise<{ success: boolean;
         db.weightRecords.clear(),
         db.healthRecords.clear(),
         db.financialRecords.clear(),
-        db.syncOutbox.clear()
+        db.syncOutbox.clear(),
+        db.syncCursors.clear(),
+        db.syncConflicts.clear(),
+        db.pendingReviews.clear(),
+        db.inventoryItems.clear(),
+        db.nutritionPlans.clear(),
+        db.staffTasks.clear(),
+        db.healthSchedules.clear()
       ]);
 
       // Bulk restore
@@ -133,9 +162,13 @@ export async function restoreFromBackup(file: File): Promise<{ success: boolean;
       if (data.tables.healthRecords?.length) await db.healthRecords.bulkPut(data.tables.healthRecords);
       if (data.tables.financialRecords?.length) await db.financialRecords.bulkPut(data.tables.financialRecords);
       if (data.tables.settings?.length) await db.settings.bulkPut(data.tables.settings);
+      if (data.tables.inventoryItems?.length) await db.inventoryItems.bulkPut(data.tables.inventoryItems);
+      if (data.tables.nutritionPlans?.length) await db.nutritionPlans.bulkPut(data.tables.nutritionPlans);
+      if (data.tables.staffTasks?.length) await db.staffTasks.bulkPut(data.tables.staffTasks);
+      if (data.tables.healthSchedules?.length) await db.healthSchedules.bulkPut(data.tables.healthSchedules);
     });
 
-    syncEngine.resetSyncCursor();
+    await syncEngine.resetSyncCursor();
 
     return {
       success: true,
@@ -147,4 +180,103 @@ export async function restoreFromBackup(file: File): Promise<{ success: boolean;
       message: err.message || 'Error al procesar el archivo de respaldo'
     };
   }
+}
+
+export async function getAutoBackupConfig(): Promise<{
+  intervalHours: number;
+  lastBackupTimestamp?: number;
+}> {
+  const settings = await db.settings.get(SETTINGS_ID);
+  return {
+    intervalHours: settings?.autoBackupIntervalHours ?? 0,
+    lastBackupTimestamp: settings?.lastBackupTimestamp,
+  };
+}
+
+export async function saveAutoBackupConfig(intervalHours: number): Promise<void> {
+  const existing = await db.settings.get(SETTINGS_ID);
+  const next: FarmSettings = existing
+    ? { ...existing, autoBackupIntervalHours: Math.max(0, intervalHours) }
+    : {
+        id: SETTINGS_ID,
+        farmName: 'Mi Hacienda',
+        ownerName: 'Propietario',
+        country: 'Colombia',
+        currency: 'COP',
+        areaHectares: 0,
+        cattleBreedDefault: 'Holstein',
+        autoBackupIntervalHours: Math.max(0, intervalHours),
+        lanSyncEnabled: true,
+      };
+  await db.settings.put(next);
+}
+
+/**
+ * Automatically creates an offline JSON snapshot in `db.localMedia` when due,
+ * enforcing retention of at most `AUTO_BACKUP_RETENTION_LIMIT` local copies.
+ */
+export async function runAutoBackupIfDue(farmName: string = 'Hacienda'): Promise<boolean> {
+  const settings = await db.settings.get(SETTINGS_ID);
+  if (!settings || !settings.autoBackupIntervalHours || settings.autoBackupIntervalHours <= 0) {
+    return false;
+  }
+
+  const now = Date.now();
+  const intervalMs = settings.autoBackupIntervalHours * 3_600_000;
+  if (settings.lastBackupTimestamp && now - settings.lastBackupTimestamp < intervalMs) {
+    return false;
+  }
+
+  const blob = await createFullBackup(`Copia automática (${farmName})`);
+  const jsonText = await blob.text();
+
+  const recentBackups = await db.backups.orderBy('timestamp').reverse().toArray();
+  const latestMeta = recentBackups[0];
+  if (latestMeta) {
+    await db.localMedia.put({
+      id: `auto_backup:${latestMeta.id}`,
+      farmId: 'global',
+      entityType: 'auto_backup',
+      entityId: latestMeta.id,
+      dataUrl: jsonText,
+      byteLength: blob.size,
+      updatedAt: now,
+    });
+  }
+
+  await db.settings.put({ ...settings, lastBackupTimestamp: now });
+
+  // Prune stored automatic backup payloads beyond retention limit
+  const storedSnapshots = (await db.localMedia.where('entityType').equals('auto_backup').toArray())
+    .sort((a, b) => b.updatedAt - a.updatedAt);
+
+  if (storedSnapshots.length > AUTO_BACKUP_RETENTION_LIMIT) {
+    const excess = storedSnapshots.slice(AUTO_BACKUP_RETENTION_LIMIT);
+    await db.localMedia.bulkDelete(excess.map(s => s.id));
+  }
+
+  return true;
+}
+
+export async function listStoredAutoBackupIds(): Promise<Set<string>> {
+  const rows = await db.localMedia.where('entityType').equals('auto_backup').toArray();
+  return new Set(rows.map(r => r.entityId));
+}
+
+export async function downloadStoredBackup(backupId: string, farmName: string = 'Hacienda'): Promise<boolean> {
+  const row = await db.localMedia.get(`auto_backup:${backupId}`);
+  if (!row) return false;
+  const blob = new Blob([row.dataUrl], { type: 'application/json' });
+  downloadBackupFile(blob, farmName);
+  return true;
+}
+
+export async function restoreStoredBackup(backupId: string): Promise<{ success: boolean; message: string }> {
+  const row = await db.localMedia.get(`auto_backup:${backupId}`);
+  if (!row) {
+    return { success: false, message: 'No se encontró el archivo local de esta copia.' };
+  }
+  const blob = new Blob([row.dataUrl], { type: 'application/json' });
+  const file = new File([blob], `${backupId}.ganado.backup`, { type: 'application/json' });
+  return restoreFromBackup(file);
 }

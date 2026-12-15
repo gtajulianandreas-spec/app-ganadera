@@ -19,12 +19,20 @@ import {
   Settings2,
   Share2,
   Radio,
-  Dna
+  Dna,
+  Home,
+  Sprout,
+  Package,
+  Wheat,
+  Calculator,
+  FileCheck2,
+  Leaf
 } from 'lucide-react';
 import type { AppTab } from './Sidebar';
 import type { UserRole } from '../../types/userRole';
 import { USER_ROLES } from '../../types/userRole';
 import { useFarmContext } from '../../context/FarmContext';
+import { resolveFarmProfileCapabilities } from '../../services/farmProfileService';
 
 interface MobileTabBarProps {
   currentTab: AppTab;
@@ -77,12 +85,34 @@ export const MobileTabBar: React.FC<MobileTabBarProps> = ({
 
   const effectiveRole = currentRole || farmContext?.currentRole || 'admin';
   const effectiveOnChangeRole = onChangeRole || farmContext?.setCurrentRole;
+  const farmProfile =
+    farmContext && !farmContext.isGlobalView
+      ? resolveFarmProfileCapabilities(farmContext.currentFarm)
+      : null;
+  const showMilkTab = !farmProfile || farmProfile.showMilk;
 
   return (
     <>
       {/* Bottom Bar: Visible only on mobile screens (hidden on md+) */}
-      <nav aria-label="Navegación móvil" className="fixed bottom-0 left-0 right-0 z-40 bg-[#FFFDF9]/95 backdrop-blur-md border-t border-[#E8E0D0] px-2 pt-1.5 pb-1.5 flex items-end justify-around md:hidden shadow-lg safe-bottom">
-        {/* Tab 1: Ganado */}
+      <nav aria-label="Navegación móvil" className="fixed bottom-0 left-0 right-0 z-30 bg-[#FFFDF9]/95 backdrop-blur-md border-t border-[#E8E0D0] px-2 pt-1.5 pb-1.5 flex items-end justify-around md:hidden shadow-lg safe-bottom">
+        {/* Tab 1: Inicio */}
+        <button
+          onClick={() => {
+            onSelectTab('home');
+            setIsActionSheetOpen(false);
+            setIsMoreMenuOpen(false);
+          }}
+          className={`flex flex-col items-center justify-end flex-1 py-1 min-h-[44px] transition-colors relative ${
+            currentTab === 'home' ? 'text-[#0F3D36] font-semibold' : 'text-[#6B7A74]'
+          }`}
+        >
+          <div className="relative inline-flex items-center justify-center w-6 h-6">
+            <Home className="w-5 h-5" strokeWidth={1.6} />
+          </div>
+          <span className="text-[10px] mt-1 leading-none">Inicio</span>
+        </button>
+
+        {/* Tab 2: Ganado */}
         <button
           onClick={() => {
             onSelectTab('animals');
@@ -104,28 +134,6 @@ export const MobileTabBar: React.FC<MobileTabBarProps> = ({
           <span className="text-[10px] mt-1 leading-none">Ganado</span>
         </button>
 
-        {/* Tab 2: Reproducción */}
-        <button
-          onClick={() => {
-            onSelectTab('reproduction');
-            setIsActionSheetOpen(false);
-            setIsMoreMenuOpen(false);
-          }}
-          className={`flex flex-col items-center justify-end flex-1 py-1 min-h-[44px] transition-colors relative ${
-            currentTab === 'reproduction' ? 'text-[#0F3D36] font-semibold' : 'text-[#6B7A74]'
-          }`}
-        >
-          <div className="relative inline-flex items-center justify-center w-6 h-6">
-            <GitBranch className="w-5 h-5" strokeWidth={1.6} />
-            {counts?.pregnant ? (
-              <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 flex items-center justify-center text-[9px] font-bold bg-[#F1EADB] text-[#173B33] rounded-full ring-2 ring-[#FFFDF9] tabular-nums">
-                {counts.pregnant}
-              </span>
-            ) : null}
-          </div>
-          <span className="text-[10px] mt-1 leading-none">Preñez</span>
-        </button>
-
         {/* Center Quick Action Button */}
         <div className="flex flex-col items-center justify-end flex-1 py-1">
           <button
@@ -142,26 +150,34 @@ export const MobileTabBar: React.FC<MobileTabBarProps> = ({
           <span className="text-[10px] text-[#6B7A74] font-semibold mt-1 leading-none">Acción</span>
         </div>
 
-        {/* Tab 3: Ordeño */}
+        {/* Tab 3: Ordeño o Pesaje según sistema productivo */}
         <button
           onClick={() => {
-            onSelectTab('milking');
+            onSelectTab(showMilkTab ? 'milking' : 'weights');
             setIsActionSheetOpen(false);
             setIsMoreMenuOpen(false);
           }}
-          className={`flex flex-col items-center justify-end flex-1 py-1 transition-colors relative ${
-            currentTab === 'milking' ? 'text-[#0F3D36] font-semibold' : 'text-[#6B7A74]'
+          className={`flex flex-col items-center justify-end flex-1 py-1 min-h-[44px] transition-colors relative ${
+            (showMilkTab ? currentTab === 'milking' : currentTab === 'weights')
+              ? 'text-[#0F3D36] font-semibold'
+              : 'text-[#6B7A74]'
           }`}
         >
           <div className="relative inline-flex items-center justify-center w-6 h-6">
-            <Milk className="w-5 h-5" strokeWidth={1.6} />
-            {counts?.milking ? (
-              <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 flex items-center justify-center text-[9px] font-bold bg-[#C9DDA8] text-[#173B33] rounded-full ring-2 ring-[#FFFDF9] tabular-nums">
-                {counts.milking}
-              </span>
-            ) : null}
+            {showMilkTab ? (
+              <>
+                <Milk className="w-5 h-5" strokeWidth={1.6} />
+                {counts?.milking ? (
+                  <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 flex items-center justify-center text-[9px] font-bold bg-[#C9DDA8] text-[#173B33] rounded-full ring-2 ring-[#FFFDF9] tabular-nums">
+                    {counts.milking}
+                  </span>
+                ) : null}
+              </>
+            ) : (
+              <Scale className="w-5 h-5" strokeWidth={1.6} />
+            )}
           </div>
-          <span className="text-[10px] mt-1 leading-none">Ordeño</span>
+          <span className="text-[10px] mt-1 leading-none">{showMilkTab ? 'Ordeño' : 'Pesaje'}</span>
         </button>
 
         {/* Tab 4: Menú Más */}
@@ -425,6 +441,28 @@ export const MobileTabBar: React.FC<MobileTabBarProps> = ({
               <button
                 onClick={() => {
                   setIsMoreMenuOpen(false);
+                  onSelectTab('pastures');
+                }}
+                className="flex items-center space-x-2.5 p-3 rounded-xl bg-gray-50 hover:bg-gray-100 border border-gray-200 text-gray-800 font-semibold text-left"
+              >
+                <Sprout className="w-4 h-4 text-emerald-700 shrink-0" />
+                <span>Potreros y Praderas</span>
+              </button>
+
+              <button
+                onClick={() => {
+                  setIsMoreMenuOpen(false);
+                  onSelectTab('reproduction');
+                }}
+                className="flex items-center space-x-2.5 p-3 rounded-xl bg-gray-50 hover:bg-gray-100 border border-gray-200 text-gray-800 font-semibold text-left"
+              >
+                <GitBranch className="w-4 h-4 text-teal-700 shrink-0" />
+                <span>Reproducción</span>
+              </button>
+
+              <button
+                onClick={() => {
+                  setIsMoreMenuOpen(false);
                   onSelectTab('finance');
                 }}
                 className="flex items-center space-x-2.5 p-3 rounded-xl bg-gray-50 hover:bg-gray-100 border border-gray-200 text-gray-800 font-semibold text-left"
@@ -453,6 +491,61 @@ export const MobileTabBar: React.FC<MobileTabBarProps> = ({
               >
                 <Scale className="w-4 h-4 text-amber-600 shrink-0" />
                 <span>Pesaje y Ceba</span>
+              </button>
+
+              <button
+                onClick={() => {
+                  setIsMoreMenuOpen(false);
+                  onSelectTab('inventory');
+                }}
+                className="flex items-center space-x-2.5 p-3 rounded-xl bg-gray-50 hover:bg-gray-100 border border-gray-200 text-gray-800 font-semibold text-left"
+              >
+                <Package className="w-4 h-4 text-emerald-700 shrink-0" />
+                <span>Almacén y Genética</span>
+              </button>
+
+              <button
+                onClick={() => {
+                  setIsMoreMenuOpen(false);
+                  onSelectTab('nutrition');
+                }}
+                className="flex items-center space-x-2.5 p-3 rounded-xl bg-gray-50 hover:bg-gray-100 border border-gray-200 text-gray-800 font-semibold text-left"
+              >
+                <Wheat className="w-4 h-4 text-amber-700 shrink-0" />
+                <span>Nutrición y Tareas</span>
+              </button>
+
+              <button
+                onClick={() => {
+                  setIsMoreMenuOpen(false);
+                  onSelectTab('calculators');
+                }}
+                className="flex items-center space-x-2.5 p-3 rounded-xl bg-gray-50 hover:bg-gray-100 border border-gray-200 text-gray-800 font-semibold text-left"
+              >
+                <Calculator className="w-4 h-4 text-teal-700 shrink-0" />
+                <span>Calculadoras</span>
+              </button>
+
+              <button
+                onClick={() => {
+                  setIsMoreMenuOpen(false);
+                  onSelectTab('compliance');
+                }}
+                className="flex items-center space-x-2.5 p-3 rounded-xl bg-gray-50 hover:bg-gray-100 border border-gray-200 text-gray-800 font-semibold text-left"
+              >
+                <FileCheck2 className="w-4 h-4 text-emerald-700 shrink-0" />
+                <span>ICA y Movilización</span>
+              </button>
+
+              <button
+                onClick={() => {
+                  setIsMoreMenuOpen(false);
+                  onSelectTab('ecosystem');
+                }}
+                className="flex items-center space-x-2.5 p-3 rounded-xl bg-gray-50 hover:bg-gray-100 border border-gray-200 text-gray-800 font-semibold text-left"
+              >
+                <Leaf className="w-4 h-4 text-emerald-700 shrink-0" />
+                <span>IoT y Sostenibilidad</span>
               </button>
 
               <button

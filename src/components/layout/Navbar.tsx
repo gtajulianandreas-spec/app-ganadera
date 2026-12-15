@@ -57,13 +57,20 @@ interface NavbarProps {
 }
 
 const TAB_BREADCRUMBS: Record<string, string> = {
+  home: 'Inicio operativo',
   animals: 'Inventario',
+  pastures: 'Potreros y praderas',
   milking: 'Producción de leche',
   weights: 'Pesaje y ceba',
   reproduction: 'Reproducción',
   health: 'Sanidad y mastitis',
   zootechnician: 'Zootecnia y curvas',
   finance: 'Finanzas',
+  inventory: 'Almacén y genética',
+  nutrition: 'Nutrición y tareas',
+  calculators: 'Calculadoras ganaderas',
+  compliance: 'ICA / SINIGAN',
+  ecosystem: 'IoT y Sostenibilidad',
   admin: 'Panel de administración',
 };
 

@@ -11,7 +11,12 @@ import {
   ArrowRight, 
   CheckCircle2, 
   Clock, 
-  ExternalLink 
+  ExternalLink,
+  Sprout,
+  Package,
+  CalendarCheck,
+  Milk,
+  CloudRain
 } from 'lucide-react';
 import type { Animal, Farm } from '../../types/animal';
 import type { HealthRecord } from '../../types/production';
@@ -20,7 +25,17 @@ import type { StageTransitionCandidate } from '../../services/stageTransitionEng
 
 export interface SmartAlertItem {
   id: string;
-  category: 'withdrawal' | 'dry_off' | 'calving' | 'heat' | 'transition';
+  category:
+    | 'withdrawal'
+    | 'dry_off'
+    | 'calving'
+    | 'heat'
+    | 'transition'
+    | 'pasture'
+    | 'inventory'
+    | 'schedule'
+    | 'production'
+    | 'climate';
   severity: 'critical' | 'warning' | 'info';
   title: string;
   subtitle: string;
@@ -144,6 +159,42 @@ export const SmartAlertsModal: React.FC<SmartAlertsModalProps> = ({
             <Dna className="w-3.5 h-3.5" />
             <span>Etapas ({alerts.filter(a => a.category === 'transition').length})</span>
           </button>
+
+          <button
+            onClick={() => setSelectedCategory('pasture')}
+            className={`px-3 py-1.5 rounded-xl whitespace-nowrap transition-colors flex items-center space-x-1 ${
+              selectedCategory === 'pasture'
+                ? 'bg-teal-700 text-white'
+                : 'bg-white text-teal-800 hover:bg-teal-50 border border-teal-200'
+            }`}
+          >
+            <Sprout className="w-3.5 h-3.5" />
+            <span>Potreros ({alerts.filter(a => a.category === 'pasture').length})</span>
+          </button>
+
+          <button
+            onClick={() => setSelectedCategory('inventory')}
+            className={`px-3 py-1.5 rounded-xl whitespace-nowrap transition-colors flex items-center space-x-1 ${
+              selectedCategory === 'inventory'
+                ? 'bg-amber-700 text-white'
+                : 'bg-white text-amber-800 hover:bg-amber-50 border border-amber-200'
+            }`}
+          >
+            <Package className="w-3.5 h-3.5" />
+            <span>Almacén ({alerts.filter(a => a.category === 'inventory').length})</span>
+          </button>
+
+          <button
+            onClick={() => setSelectedCategory('schedule')}
+            className={`px-3 py-1.5 rounded-xl whitespace-nowrap transition-colors flex items-center space-x-1 ${
+              selectedCategory === 'schedule'
+                ? 'bg-indigo-700 text-white'
+                : 'bg-white text-indigo-800 hover:bg-indigo-50 border border-indigo-200'
+            }`}
+          >
+            <CalendarCheck className="w-3.5 h-3.5" />
+            <span>Calendario ({alerts.filter(a => a.category === 'schedule').length})</span>
+          </button>
         </div>
 
         {/* Alerts List */}
@@ -179,6 +230,11 @@ export const SmartAlertsModal: React.FC<SmartAlertsModalProps> = ({
                       {alert.category === 'calving' && <Baby className="w-5 h-5 text-blue-600" />}
                       {alert.category === 'heat' && <Flame className="w-5 h-5 text-rose-500" />}
                       {alert.category === 'transition' && <Dna className="w-5 h-5 text-emerald-600" />}
+                      {alert.category === 'pasture' && <Sprout className="w-5 h-5 text-teal-700" />}
+                      {alert.category === 'inventory' && <Package className="w-5 h-5 text-amber-700" />}
+                      {alert.category === 'schedule' && <CalendarCheck className="w-5 h-5 text-indigo-700" />}
+                      {alert.category === 'production' && <Milk className="w-5 h-5 text-rose-600" />}
+                      {alert.category === 'climate' && <CloudRain className="w-5 h-5 text-sky-600" />}
                     </div>
 
                     <div>

@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { Milk, Plus, Calendar, TrendingUp } from 'lucide-react';
+import { Milk, Plus, Calendar, TrendingUp, FileSpreadsheet, FileText } from 'lucide-react';
 import { 
   ResponsiveContainer, 
   AreaChart, 
@@ -9,7 +9,7 @@ import {
   Tooltip, 
   CartesianGrid 
 } from 'recharts';
-import type { MilkingRecord } from '../../types/production';
+import type { MilkingRecord, MilkDiscardReason } from '../../types/production';
 import type { Animal } from '../../types/animal';
 import { db } from '../../db';
 import { saveEntityWithOutbox } from '../../db/mutations';
@@ -29,20 +29,28 @@ export const MilkRecordsView: React.FC<MilkRecordsViewProps> = ({
   const [showAddModal, setShowAddModal] = useState(false);
   const [selectedAnimalId, setSelectedAnimalId] = useState<string>(animals[0]?.id || '');
   const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
-  const [shift, setShift] = useState<'AM' | 'PM'>('AM');
+  const [shift, setShift] = useState<'AM' | 'NOON' | 'PM'>('AM');
   const [liters, setLiters] = useState<string>('14.5');
+  const [discardedLiters, setDiscardedLiters] = useState<string>('0');
+  const [discardReason, setDiscardReason] = useState<MilkDiscardReason>('retiro_medicamento');
   const [fat, setFat] = useState<string>('3.8');
+  const [protein, setProtein] = useState<string>('3.2');
+  const [somaticCells, setSomaticCells] = useState<string>('');
+  const [sampleOrigin, setSampleOrigin] = useState<'animal' | 'tanque'>('animal');
   const [calfLiters, setCalfLiters] = useState<string>('2.0');
 
   const animalMap = useMemo(() => new Map(animals.map(a => [a.id, a])), [animals]);
 
   // Aggregate milk by date for charts (sorted chronologically)
-  const { chartData, sortedMilkings, totalLiters, avgPerShift } = useMemo(() => {
+  const { chartData, sortedMilkings, totalLiters, discardedTotal, marketableTotal, avgPerShift } = useMemo(() => {
     const dateMap = new Map<string, number>();
     let sumLiters = 0;
+    let sumDiscarded = 0;
     for (const m of milkings) {
+      const disc = Math.max(0, Math.min(m.liters, m.discardedLiters || 0));
       dateMap.set(m.date, (dateMap.get(m.date) || 0) + m.liters);
       sumLiters += m.liters;
+      sumDiscarded += disc;
     }
     const data = Array.from(dateMap.entries())
       .sort(([dateA], [dateB]) => dateA.localeCompare(dateB))
@@ -54,14 +62,23 @@ export const MilkRecordsView: React.FC<MilkRecordsViewProps> = ({
       return a.shift === 'PM' && b.shift === 'AM' ? -1 : a.shift === 'AM' && b.shift === 'PM' ? 1 : 0;
     });
     const avg = milkings.length > 0 ? (sumLiters / milkings.length).toFixed(1) : '0';
-    return { chartData: data, sortedMilkings: sorted, totalLiters: sumLiters, avgPerShift: avg };
+    return {
+      chartData: data,
+      sortedMilkings: sorted,
+      totalLiters: sumLiters,
+      discardedTotal: sumDiscarded,
+      marketableTotal: Math.max(0, sumLiters - sumDiscarded),
+      avgPerShift: avg,
+    };
   }, [milkings]);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!liters) return;
+    const parsedLiters = Number(liters);
+    if (!Number.isFinite(parsedLiters) || parsedLiters <= 0) return;
 
     const selectedAnimal = animalMap.get(selectedAnimalId);
+    const parsedDiscarded = Math.max(0, Math.min(parsedLiters, Number(discardedLiters) || 0));
 
     const newMilking: MilkingRecord = {
       id: generateId('milk'),
@@ -69,8 +86,13 @@ export const MilkRecordsView: React.FC<MilkRecordsViewProps> = ({
       animalId: selectedAnimalId,
       date,
       shift,
-      liters: Number(liters),
+      liters: parsedLiters,
+      discardedLiters: parsedDiscarded > 0 ? parsedDiscarded : undefined,
+      discardReason: parsedDiscarded > 0 ? discardReason : undefined,
       fatPercentage: fat ? Number(fat) : undefined,
+      proteinPercentage: protein ? Number(protein) : undefined,
+      somaticCellCount: somaticCells ? Number(somaticCells) : undefined,
+      sampleOrigin,
       calfConsumptionLiters: calfLiters ? Number(calfLiters) : undefined,
       milkerName: 'Carlos M.',
       createdAt: Date.now()
@@ -78,6 +100,7 @@ export const MilkRecordsView: React.FC<MilkRecordsViewProps> = ({
 
     await saveEntityWithOutbox(db.milkingRecords, 'milking', 'create', newMilking);
 
+    setDiscardedLiters('0');
     setShowAddModal(false);
     onRefresh();
   };
@@ -90,17 +113,64 @@ export const MilkRecordsView: React.FC<MilkRecordsViewProps> = ({
             Producción de leche
           </h1>
           <p className="text-[13px] sm:text-sm text-[#6B7A74] mt-1 font-medium">
-            {totalLiters.toFixed(0)} L totales registrados · Turnos AM/PM, curvas de lactancia y reserva para terneros
+            {totalLiters.toFixed(0)} L totales · {marketableTotal.toFixed(0)} L comercializables ·{' '}
+            {discardedTotal.toFixed(1)} L descartados (retiro/calostro)
           </p>
         </div>
 
-        <button
-          onClick={() => setShowAddModal(true)}
-          className="inline-flex items-center justify-center h-10 px-4 text-[13px] font-semibold rounded-[12px] bg-[#C8602F] hover:bg-[#B15226] text-[#FFFDF9] transition-colors shadow-2xs shrink-0"
-        >
-          <Plus className="w-4 h-4 mr-1.5" strokeWidth={2} />
-          Registrar ordeño
-        </button>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={async () => {
+              const { ExcelService } = await import('../../services/excelService');
+              await ExcelService.exportMilkRecordsToExcel(milkings, animalMap);
+            }}
+            className="inline-flex items-center gap-1.5 h-10 px-3 text-xs font-semibold rounded-[12px] bg-[#FFFDF9] hover:bg-[#FAF6EF] border border-[#E8E0D0] text-[#173B33]"
+          >
+            <FileSpreadsheet className="w-3.5 h-3.5 text-[#2F5D3A]" />
+            <span>Excel</span>
+          </button>
+          <button
+            type="button"
+            onClick={async () => {
+              const { exportTableToPdf } = await import('../../services/reportExportService');
+              exportTableToPdf({
+                title: 'Producción y Calidad de Leche',
+                farmName: 'Registro de Ordeño',
+                kpis: [
+                  { label: 'Total ordeñado', value: `${totalLiters.toFixed(1)} L` },
+                  { label: 'Comercializable', value: `${marketableTotal.toFixed(1)} L` },
+                  { label: 'Descartada', value: `${discardedTotal.toFixed(1)} L` },
+                ],
+                columns: ['Fecha', 'Turno', 'Chapeta', 'Litros', 'Descartada (L)', 'Grasa %', 'Prot %', 'RCS'],
+                rows: milkings.map(m => {
+                  const a = animalMap.get(m.animalId);
+                  return [
+                    m.date,
+                    m.shift,
+                    a?.earTagCode || m.animalId,
+                    m.liters,
+                    m.discardedLiters || 0,
+                    m.fatPercentage ?? '—',
+                    m.proteinPercentage ?? '—',
+                    m.somaticCellCount ?? '—',
+                  ];
+                }),
+              });
+            }}
+            className="inline-flex items-center gap-1.5 h-10 px-3 text-xs font-semibold rounded-[12px] bg-[#FFFDF9] hover:bg-[#FAF6EF] border border-[#E8E0D0] text-[#173B33]"
+          >
+            <FileText className="w-3.5 h-3.5 text-[#C8602F]" />
+            <span>PDF</span>
+          </button>
+          <button
+            onClick={() => setShowAddModal(true)}
+            className="inline-flex items-center justify-center h-10 px-4 text-[13px] font-semibold rounded-[12px] bg-[#C8602F] hover:bg-[#B15226] text-[#FFFDF9] transition-colors shadow-2xs"
+          >
+            <Plus className="w-4 h-4 mr-1.5" strokeWidth={2} />
+            Registrar ordeño
+          </button>
+        </div>
       </div>
 
       {/* Chart */}
@@ -147,9 +217,10 @@ export const MilkRecordsView: React.FC<MilkRecordsViewProps> = ({
                 <th className="py-3 px-5">Fecha</th>
                 <th className="py-3 px-4">Animal</th>
                 <th className="py-3 px-4">Turno</th>
-                <th className="py-3 px-4 text-right">Litros</th>
-                <th className="py-3 px-4 text-right">Grasa %</th>
-                <th className="py-3 px-4 text-right">Consumo ternero</th>
+                <th className="py-3 px-4 text-right">Total (L)</th>
+                <th className="py-3 px-4 text-right">Descartada</th>
+                <th className="py-3 px-4 text-right">Grasa / Prot / RCS</th>
+                <th className="py-3 px-4 text-right">Ternero</th>
                 <th className="py-3 px-5">Operador</th>
               </tr>
             </thead>
@@ -171,7 +242,13 @@ export const MilkRecordsView: React.FC<MilkRecordsViewProps> = ({
                       </span>
                     </td>
                     <td className="py-2.5 px-4 text-right font-extrabold text-blue-600 tabular-nums whitespace-nowrap">{m.liters.toFixed(1)} L</td>
-                    <td className="py-2.5 px-4 text-right text-gray-600 tabular-nums whitespace-nowrap">{m.fatPercentage ? `${m.fatPercentage}%` : '—'}</td>
+                    <td className="py-2.5 px-4 text-right text-rose-700 font-semibold tabular-nums whitespace-nowrap">
+                      {m.discardedLiters ? `${m.discardedLiters.toFixed(1)} L` : '—'}
+                    </td>
+                    <td className="py-2.5 px-4 text-right text-gray-600 tabular-nums whitespace-nowrap">
+                      {m.fatPercentage ? `${m.fatPercentage}%` : '—'} / {m.proteinPercentage ? `${m.proteinPercentage}%` : '—'}
+                      {m.somaticCellCount ? ` · ${m.somaticCellCount}k` : ''}
+                    </td>
                     <td className="py-2.5 px-4 text-right text-gray-500 tabular-nums whitespace-nowrap">{m.calfConsumptionLiters ? `${m.calfConsumptionLiters} L` : '0 L'}</td>
                     <td className="py-2.5 px-4 text-gray-500">{m.milkerName || '—'}</td>
                   </tr>
@@ -226,6 +303,7 @@ export const MilkRecordsView: React.FC<MilkRecordsViewProps> = ({
                     className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl font-medium focus:ring-2 focus:ring-ranch-500"
                   >
                     <option value="AM">Mañana (AM)</option>
+                    <option value="NOON">Mediodía</option>
                     <option value="PM">Tarde (PM)</option>
                   </select>
                 </div>
@@ -233,10 +311,11 @@ export const MilkRecordsView: React.FC<MilkRecordsViewProps> = ({
 
               <div className="grid grid-cols-3 gap-3">
                 <div>
-                  <label className="block font-bold text-gray-700 mb-1">Litros</label>
+                  <label className="block font-bold text-gray-700 mb-1">Litros totales</label>
                   <input
                     type="number"
                     step="0.1"
+                    min="0.1"
                     required
                     value={liters}
                     onChange={e => setLiters(e.target.value)}
@@ -245,13 +324,14 @@ export const MilkRecordsView: React.FC<MilkRecordsViewProps> = ({
                 </div>
 
                 <div>
-                  <label className="block font-bold text-gray-700 mb-1">Grasa %</label>
+                  <label className="block font-bold text-gray-700 mb-1">Descartada (L)</label>
                   <input
                     type="number"
                     step="0.1"
-                    value={fat}
-                    onChange={e => setFat(e.target.value)}
-                    className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl font-medium focus:ring-2 focus:ring-ranch-500"
+                    min="0"
+                    value={discardedLiters}
+                    onChange={e => setDiscardedLiters(e.target.value)}
+                    className="w-full px-3 py-2 bg-rose-50/70 border border-rose-200 rounded-xl font-semibold"
                   />
                 </div>
 
@@ -260,10 +340,71 @@ export const MilkRecordsView: React.FC<MilkRecordsViewProps> = ({
                   <input
                     type="number"
                     step="0.1"
+                    min="0"
                     value={calfLiters}
                     onChange={e => setCalfLiters(e.target.value)}
-                    className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl font-medium focus:ring-2 focus:ring-ranch-500"
+                    className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl font-medium"
                   />
+                </div>
+              </div>
+
+              {Number(discardedLiters) > 0 && (
+                <div>
+                  <label className="block font-bold text-rose-800 mb-1">Motivo de descarte</label>
+                  <select
+                    value={discardReason}
+                    onChange={e => setDiscardReason(e.target.value as MilkDiscardReason)}
+                    className="w-full px-3 py-2 bg-rose-50 border border-rose-200 rounded-xl font-medium"
+                  >
+                    <option value="retiro_medicamento">Retiro farmacológico / antibiótico</option>
+                    <option value="mastitis">Mastitis activa</option>
+                    <option value="calostro">Calostro (cría)</option>
+                    <option value="otro">Otro motivo</option>
+                  </select>
+                </div>
+              )}
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <div>
+                  <label className="block font-semibold text-gray-700 mb-1">Grasa %</label>
+                  <input
+                    type="number"
+                    step="0.1"
+                    value={fat}
+                    onChange={e => setFat(e.target.value)}
+                    className="w-full px-2.5 py-1.5 bg-gray-50 border border-gray-200 rounded-xl"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-gray-700 mb-1">Proteína %</label>
+                  <input
+                    type="number"
+                    step="0.1"
+                    value={protein}
+                    onChange={e => setProtein(e.target.value)}
+                    className="w-full px-2.5 py-1.5 bg-gray-50 border border-gray-200 rounded-xl"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-gray-700 mb-1">RCS (x1000)</label>
+                  <input
+                    type="number"
+                    value={somaticCells}
+                    onChange={e => setSomaticCells(e.target.value)}
+                    placeholder="ej. 180"
+                    className="w-full px-2.5 py-1.5 bg-gray-50 border border-gray-200 rounded-xl"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-gray-700 mb-1">Muestra</label>
+                  <select
+                    value={sampleOrigin}
+                    onChange={e => setSampleOrigin(e.target.value as 'animal' | 'tanque')}
+                    className="w-full px-2 py-1.5 bg-gray-50 border border-gray-200 rounded-xl"
+                  >
+                    <option value="animal">Individual</option>
+                    <option value="tanque">Tanque</option>
+                  </select>
                 </div>
               </div>
 
