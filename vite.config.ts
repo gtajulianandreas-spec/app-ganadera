@@ -26,7 +26,7 @@ export default defineConfig({
         manualChunks(id) {
           if (id.includes('node_modules')) {
             if (id.includes('recharts') || id.includes('d3')) return 'vendor-charts';
-            if (id.includes('xlsx')) return 'vendor-excel';
+            if (id.includes('read-excel-file') || id.includes('write-excel-file')) return 'vendor-excel';
             if (id.includes('dexie')) return 'vendor-db';
             if (id.includes('lucide-react')) return 'vendor-icons';
           }

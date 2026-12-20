@@ -1,3 +1,4 @@
+import type { Row } from 'write-excel-file/browser';
 import type { Animal, LifeStage, Gender, Species, AnimalPurpose, Pasture } from '../types/animal';
 import type { MilkingRecord, WeightRecord, HealthRecord } from '../types/production';
 import type { FinancialRecord } from '../types/finance';
@@ -11,7 +12,93 @@ import {
 import { syncEngine } from '../sync/engine';
 import { generateId } from '../utils/id';
 
-const loadXlsx = () => import('xlsx');
+const loadReadExcel = () => import('read-excel-file/browser');
+const loadWriteExcel = () => import('write-excel-file/browser');
+
+export const MAX_SPREADSHEET_BYTES = 10 * 1024 * 1024; // 10 MB
+export const MAX_SPREADSHEET_ROWS = 10_000;
+
+/**
+ * Neutralizes Excel / CSV Formula Injection (DDE / CWE-1236) on text cells.
+ * Preserves numeric and boolean primitives as typed spreadsheet values.
+ */
+export function sanitizeExcelCell(value: unknown): string | number | boolean | null {
+  if (value === null || value === undefined || value === '') return null;
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value === 'boolean') return value;
+  const str = String(value);
+  if (/^\s*[=+\-@\t\r]/.test(str)) {
+    return `'${str}`;
+  }
+  return str;
+}
+
+function parseCsvLine(line: string, delimiter: string): string[] {
+  const result: string[] = [];
+  let current = '';
+  let inQuotes = false;
+
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === '"') {
+      if (inQuotes && line[i + 1] === '"') {
+        current += '"';
+        i++;
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if (ch === delimiter && !inQuotes) {
+      result.push(current.trim());
+      current = '';
+    } else {
+      current += ch;
+    }
+  }
+  result.push(current.trim());
+  return result;
+}
+
+function parseCsvRows(text: string): string[][] {
+  const lines = text.split(/\r?\n/).filter(l => l.trim().length > 0);
+  if (lines.length === 0) return [];
+  const delimiter = lines[0].includes(';') && !lines[0].includes(',') ? ';' : ',';
+  return lines.slice(0, MAX_SPREADSHEET_ROWS + 1).map(l => parseCsvLine(l, delimiter));
+}
+
+async function readSpreadsheetRows(file: File): Promise<unknown[][]> {
+  if (file.size > MAX_SPREADSHEET_BYTES) {
+    throw new Error('El archivo supera el límite máximo permitido de 10 MB.');
+  }
+  const lowerName = (file.name || '').toLowerCase();
+  if (lowerName.endsWith('.csv') || file.type === 'text/csv') {
+    const text = await file.text();
+    return parseCsvRows(text);
+  }
+  const { readSheet } = await loadReadExcel();
+  const rows = await readSheet(file);
+  if (rows.length > MAX_SPREADSHEET_ROWS + 1) {
+    throw new Error(`El archivo supera el límite máximo de ${MAX_SPREADSHEET_ROWS} filas.`);
+  }
+  return rows as unknown[][];
+}
+
+async function buildXlsxBlob(
+  sheetName: string,
+  headers: string[],
+  rows: unknown[][],
+  columnWidths?: number[]
+): Promise<Blob> {
+  const { default: writeXlsxFile } = await loadWriteExcel();
+  const data: Row[] = [
+    headers.map(h => sanitizeExcelCell(h)),
+    ...rows.map(r => r.map(cell => sanitizeExcelCell(cell))),
+  ];
+  const columns = columnWidths?.map(width => ({ width }));
+  return writeXlsxFile(data, {
+    sheet: sheetName.slice(0, 31),
+    ...(columns ? { columns } : {}),
+  }).toBlob();
+}
 
 export interface ImportPreviewRow {
   earTagCode: string;
@@ -29,6 +116,9 @@ export interface ImportPreviewRow {
 }
 
 export function parseExcelDate(raw: unknown): string {
+  if (raw instanceof Date && !isNaN(raw.getTime())) {
+    return raw.toISOString().split('T')[0];
+  }
   if (typeof raw === 'number') {
     // Número de serie Excel (días desde 1899-12-30)
     const date = new Date(Math.round((raw - 25569) * 86400 * 1000));
@@ -55,54 +145,41 @@ export function parseExcelDate(raw: unknown): string {
 export class ExcelService {
   // Generate a starter template Excel file for farmers
   public static async generateTemplate(): Promise<Blob> {
-    const XLSX = await loadXlsx();
     const headers = [
-      ['Chapeta / Codigo (Obligatorio)', 'Nombre', 'Chip / RFID', 'Especie (bovine/buffalo/equine/porcine/ovine)', 'Sexo (female/male/castrated)', 'Fecha Nacimiento (AAAA-MM-DD)', 'Peso Actual (Kg)', 'Etapa (calf/weaned/juvenile/adult)', 'Proposito (milk/beef/dual_purpose/breeding)', 'Raza Principal']
+      'Chapeta / Codigo (Obligatorio)',
+      'Nombre',
+      'Chip / RFID',
+      'Especie (bovine/buffalo/equine/porcine/ovine)',
+      'Sexo (female/male/castrated)',
+      'Fecha Nacimiento (AAAA-MM-DD)',
+      'Peso Actual (Kg)',
+      'Etapa (calf/weaned/juvenile/adult)',
+      'Proposito (milk/beef/dual_purpose/breeding)',
+      'Raza Principal',
     ];
 
     const sampleRows = [
-      ['HLP-501', 'Estrella', '982000412891501', 'bovine', 'female', '2022-04-10', '510', 'adult', 'milk', 'Holstein'],
-      ['HLP-502', 'Gitano', '982000412891502', 'bovine', 'male', '2021-08-15', '750', 'adult', 'breeding', 'Brahman'],
-      ['HLP-503', 'Novillo 503', '', 'bovine', 'castrated', '2025-01-20', '390', 'juvenile', 'beef', 'Angus Cross'],
-      ['HLP-504', 'Princesa', '', 'bovine', 'female', '2023-02-12', '460', 'adult', 'dual_purpose', 'Girolando']
+      ['HLP-501', 'Estrella', '982000412891501', 'bovine', 'female', '2022-04-10', 510, 'adult', 'milk', 'Holstein'],
+      ['HLP-502', 'Gitano', '982000412891502', 'bovine', 'male', '2021-08-15', 750, 'adult', 'breeding', 'Brahman'],
+      ['HLP-503', 'Novillo 503', '', 'bovine', 'castrated', '2025-01-20', 390, 'juvenile', 'beef', 'Angus Cross'],
+      ['HLP-504', 'Princesa', '', 'bovine', 'female', '2023-02-12', 460, 'adult', 'dual_purpose', 'Girolando'],
     ];
 
-    const wb = XLSX.utils.book_new();
-    const ws = XLSX.utils.aoa_to_sheet([...headers, ...sampleRows]);
-
-    // Set column widths
-    ws['!cols'] = [
-      { wch: 25 },
-      { wch: 18 },
-      { wch: 20 },
-      { wch: 22 },
-      { wch: 18 },
-      { wch: 25 },
-      { wch: 16 },
-      { wch: 18 },
-      { wch: 24 },
-      { wch: 20 }
-    ];
-
-    XLSX.utils.book_append_sheet(wb, ws, 'Plantilla Ganado');
-    const wbout = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
-    return new Blob([wbout], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    return buildXlsxBlob(
+      'Plantilla Ganado',
+      headers,
+      sampleRows,
+      [25, 18, 20, 22, 18, 25, 16, 18, 24, 20]
+    );
   }
 
   // Parse uploaded Excel or CSV file
   public static async parseSpreadsheet(file: File, farmId?: string): Promise<ImportPreviewRow[]> {
-    const XLSX = await loadXlsx();
-    const arrayBuffer = await file.arrayBuffer();
-    const wb = XLSX.read(arrayBuffer, { type: 'array' });
-    const wsName = wb.SheetNames[0];
-    const ws = wb.Sheets[wsName];
-
-    // Read as 2D array
-    const rawData = XLSX.utils.sheet_to_json<any[]>(ws, { header: 1 });
+    const rawData = await readSpreadsheetRows(file);
     if (rawData.length < 2) return [];
 
     const allAnimals = await db.animals.toArray();
-    const farmAnimals = farmId && farmId !== 'all' 
+    const farmAnimals = farmId && farmId !== 'all'
       ? allAnimals.filter(a => a.farmId === farmId)
       : allAnimals;
 
@@ -124,7 +201,7 @@ export class ExcelService {
       const speciesRaw = String(row[3] || 'bovine').toLowerCase().trim();
       const genderRaw = String(row[4] || 'female').toLowerCase().trim();
       const birthDateRaw = row[5];
-      const weightRaw = row[6] ? Number(row[6]) : undefined;
+      const weightRaw = row[6] !== null && row[6] !== undefined && row[6] !== '' ? Number(row[6]) : undefined;
       const stageRaw = String(row[7] || 'adult').toLowerCase().trim();
       const purposeRaw = String(row[8] || 'dual_purpose').toLowerCase().trim();
       const breedName = row[9] ? String(row[9]).trim() : 'Mestizo';
@@ -181,7 +258,7 @@ export class ExcelService {
         purpose,
         breedName,
         isValid: errors.length === 0,
-        errors
+        errors,
       });
     }
 
@@ -214,7 +291,7 @@ export class ExcelService {
       status: 'active',
       createdAt: Date.now(),
       updatedAt: Date.now(),
-      version: 1
+      version: 1,
     }));
 
     await db.animals.bulkPut(animals);
@@ -225,7 +302,7 @@ export class ExcelService {
         entityType: 'animal' as const,
         actionType: 'create' as const,
         entityId: a.id,
-        payload: a
+        payload: a,
       }))
     );
 
@@ -234,27 +311,35 @@ export class ExcelService {
 
   // Export current animal database to Excel
   public static async exportAnimalsToExcel(animals: Animal[]): Promise<Blob> {
-    const XLSX = await loadXlsx();
-    const rows = animals.map(a => ({
-      'Chapeta / Código': a.earTagCode,
-      'Nombre': a.name || '',
-      'Chip / RFID': a.electronicId || '',
-      'Especie': a.species,
-      'Sexo': a.gender,
-      'Fecha Nacimiento': a.birthDate,
-      'Peso Actual (Kg)': a.currentWeightKg || '',
-      'Etapa': a.currentStage,
-      'Propósito': a.purpose,
-      'Raza': a.breedComposition.map(b => `${b.percentage}% ${b.breedName}`).join(', '),
-      'Estado': a.status,
-      'Notas': a.notes || ''
-    }));
-
-    const wb = XLSX.utils.book_new();
-    const ws = XLSX.utils.json_to_sheet(rows);
-    XLSX.utils.book_append_sheet(wb, ws, 'Inventario Ganado');
-    const wbout = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
-    return new Blob([wbout], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    const headers = [
+      'Chapeta / Código',
+      'Nombre',
+      'Chip / RFID',
+      'Especie',
+      'Sexo',
+      'Fecha Nacimiento',
+      'Peso Actual (Kg)',
+      'Etapa',
+      'Propósito',
+      'Raza',
+      'Estado',
+      'Notas',
+    ];
+    const rows = animals.map(a => [
+      a.earTagCode,
+      a.name || '',
+      a.electronicId || '',
+      a.species,
+      a.gender,
+      a.birthDate,
+      a.currentWeightKg ?? '',
+      a.currentStage,
+      a.purpose,
+      a.breedComposition.map(b => `${b.percentage}% ${b.breedName}`).join(', '),
+      a.status,
+      a.notes || '',
+    ]);
+    return buildXlsxBlob('Inventario Ganado', headers, rows);
   }
 
   public static async downloadExcelSheet(
@@ -262,14 +347,9 @@ export class ExcelService {
     sheetName: string,
     fileName: string
   ): Promise<void> {
-    const XLSX = await loadXlsx();
-    const wb = XLSX.utils.book_new();
-    const ws = XLSX.utils.json_to_sheet(rows);
-    XLSX.utils.book_append_sheet(wb, ws, sheetName.slice(0, 31));
-    const wbout = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
-    const blob = new Blob([wbout], {
-      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-    });
+    const headers = rows.length > 0 ? Object.keys(rows[0]) : ['Datos'];
+    const matrix = rows.map(r => headers.map(h => r[h]));
+    const blob = await buildXlsxBlob(sheetName, headers, matrix);
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -410,23 +490,20 @@ export class ExcelService {
   public static async generateHistoricalEventsTemplate(
     kind: 'weights' | 'milkings'
   ): Promise<Blob> {
-    const XLSX = await loadXlsx();
     const headers =
       kind === 'weights'
-        ? [['Chapeta (Obligatorio)', 'Fecha (AAAA-MM-DD)', 'Peso (Kg)', 'Hito (periodico/destete/inicial)', 'CC (1-5)']]
-        : [['Chapeta (Obligatorio)', 'Fecha (AAAA-MM-DD)', 'Turno (AM/NOON/PM)', 'Litros totales', 'Descartada (L)', 'Grasa (%)']];
+        ? ['Chapeta (Obligatorio)', 'Fecha (AAAA-MM-DD)', 'Peso (Kg)', 'Hito (periodico/destete/inicial)', 'CC (1-5)']
+        : ['Chapeta (Obligatorio)', 'Fecha (AAAA-MM-DD)', 'Turno (AM/NOON/PM)', 'Litros totales', 'Descartada (L)', 'Grasa (%)'];
     const samples =
       kind === 'weights'
-        ? [['HLP-101', '2026-12-01', '505', 'periodico', '3.5']]
-        : [['HLP-101', '2026-12-01', 'AM', '16.5', '0', '3.9']];
+        ? [['HLP-101', '2026-12-01', 505, 'periodico', 3.5]]
+        : [['HLP-101', '2026-12-01', 'AM', 16.5, 0, 3.9]];
 
-    const wb = XLSX.utils.book_new();
-    const ws = XLSX.utils.aoa_to_sheet([...headers, ...samples]);
-    XLSX.utils.book_append_sheet(wb, ws, kind === 'weights' ? 'Plantilla Pesajes' : 'Plantilla Leche');
-    const wbout = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
-    return new Blob([wbout], {
-      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-    });
+    return buildXlsxBlob(
+      kind === 'weights' ? 'Plantilla Pesajes' : 'Plantilla Leche',
+      headers,
+      samples
+    );
   }
 
   public static async parseHistoricalEventsSpreadsheet(
@@ -445,11 +522,7 @@ export class ExcelService {
       error?: string;
     }>
   > {
-    const XLSX = await loadXlsx();
-    const buf = await file.arrayBuffer();
-    const wb = XLSX.read(buf, { type: 'array' });
-    const ws = wb.Sheets[wb.SheetNames[0]];
-    const rawData = XLSX.utils.sheet_to_json<any[]>(ws, { header: 1 });
+    const rawData = await readSpreadsheetRows(file);
     if (rawData.length < 2) return [];
 
     const byTag = new Map(animals.map(a => [a.earTagCode.toLowerCase(), a]));
