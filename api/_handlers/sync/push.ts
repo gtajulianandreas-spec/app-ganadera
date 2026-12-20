@@ -16,6 +16,7 @@ import {
 import { getAuthenticatedSession } from '../../_lib/session.js';
 
 const MAX_INLINE_IMAGE_DATA_URL_LENGTH = 35_000;
+const MAX_ACTION_PAYLOAD_BYTES = 65_536;
 
 const SyncActionSchema = z.object({
   id: z.string().min(1).max(128),
@@ -172,6 +173,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
         }
 
         const cleanIncomingPayload = sanitizeLightCloudPayload(action.payload);
+        if (Buffer.byteLength(JSON.stringify(cleanIncomingPayload), 'utf8') > MAX_ACTION_PAYLOAD_BYTES) {
+          await client.query(`DELETE FROM sync_applied_events WHERE event_id = $1`, [action.id]);
+          rejected.push({ id: action.id, reason: 'PAYLOAD_TOO_LARGE' });
+          continue;
+        }
+        const isFarmManager = role === 'owner' || role === 'admin';
+        const canForceRestore = Boolean(action.forceResolution && isFarmManager);
         const version =
           typeof cleanIncomingPayload.version === 'number' && Number.isFinite(cleanIncomingPayload.version)
             ? Math.max(1, Math.floor(cleanIncomingPayload.version))
@@ -195,8 +203,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
         let nextVersion = version;
         let changedFields = diffChangedFields(existing?.payload || null, cleanIncomingPayload);
 
-        // Soft-delete resurrection protection on stale updates
-        if (existing?.deleted_at && action.actionType === 'update' && !action.forceResolution) {
+        // Soft-delete resurrection protection on stale updates or create collisions
+        if (
+          existing?.deleted_at &&
+          (action.actionType === 'update' || action.actionType === 'create') &&
+          !canForceRestore
+        ) {
           await client.query(`DELETE FROM sync_applied_events WHERE event_id = $1`, [action.id]);
           rejected.push({ id: action.id, reason: 'ENTITY_SOFT_DELETED_RESTORE_REQUIRED' });
           continue;
@@ -219,8 +231,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
             incomingClocks: action.fieldClocks || (cleanIncomingPayload.fieldClocks as Record<string, string> | undefined),
             incomingClientHlc: action.clientHlc || (typeof cleanIncomingPayload.clientHlc === 'string' ? cleanIncomingPayload.clientHlc : undefined),
             baseVersion: action.baseVersion ?? version - 1,
-            forceResolution: Boolean(action.forceResolution),
-            canResolveCritical: role === 'owner' || role === 'admin',
+            forceResolution: canForceRestore,
+            canResolveCritical: isFarmManager,
           });
 
           payloadToStore = mergeRes.mergedPayload;
@@ -234,7 +246,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
           }
         }
 
-        // If this event replaces/corrects a voided event (`replacesEventId`), mark the older event voided
+        // If this event replaces/corrects a voided event (`replacesEventId`), verify caller may supersede it
         if (
           APPEND_ONLY_EVENT_TYPES.has(action.entityType as SyncEntityType) &&
           action.actionType === 'create' &&
@@ -242,15 +254,33 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
           cleanIncomingPayload.replacesEventId.trim()
         ) {
           const oldId = cleanIncomingPayload.replacesEventId.trim();
-          await client.query(
-            `UPDATE farm_entities
-             SET payload = jsonb_set(payload, '{supersededBy}', to_jsonb($1::text), true),
-                 deleted_at = NOW(),
-                 server_seq = nextval('farm_entities_seq_global'),
-                 updated_at = NOW()
-             WHERE farm_id = $2 AND entity_type = $3 AND entity_id = $4`,
-            [action.entityId, farmId, action.entityType, oldId]
+          const oldRes = await client.query<{ owner_user_id: string }>(
+            `SELECT owner_user_id
+             FROM farm_entities
+             WHERE farm_id = $1 AND entity_type = $2 AND entity_id = $3 AND deleted_at IS NULL`,
+            [farmId, action.entityType, oldId]
           );
+          const oldRow = oldRes.rows[0];
+          if (oldRow) {
+            const canSupersede =
+              isFarmManager ||
+              canMutateEntity(role, action.entityType, 'delete') ||
+              oldRow.owner_user_id === session.userId;
+            if (!canSupersede) {
+              await client.query(`DELETE FROM sync_applied_events WHERE event_id = $1`, [action.id]);
+              rejected.push({ id: action.id, reason: 'RBAC_FORBIDDEN_SUPERSEDE' });
+              continue;
+            }
+            await client.query(
+              `UPDATE farm_entities
+               SET payload = jsonb_set(payload, '{supersededBy}', to_jsonb($1::text), true),
+                   deleted_at = NOW(),
+                   server_seq = nextval('farm_entities_seq_global'),
+                   updated_at = NOW()
+               WHERE farm_id = $2 AND entity_type = $3 AND entity_id = $4`,
+              [action.entityId, farmId, action.entityType, oldId]
+            );
+          }
         }
 
         const upsertRes = await client.query<{ server_seq: string }>(
@@ -274,7 +304,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
              last_modified_by = EXCLUDED.last_modified_by,
              deleted_at = CASE
                WHEN $9 = 'delete' THEN NOW()
-               WHEN $9 = 'create' OR $10 THEN NULL
+               WHEN $10 THEN NULL
                ELSE farm_entities.deleted_at
              END,
              server_seq = nextval('farm_entities_seq_global'),
@@ -290,7 +320,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
             JSON.stringify(clocksToStore),
             action.clientHlc || null,
             action.actionType,
-            Boolean(action.forceResolution),
+            canForceRestore,
           ]
         );
 
