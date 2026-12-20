@@ -444,6 +444,7 @@ export async function checkAndConsumeAiQuota(userId: string): Promise<{
   limit: number;
   used: number;
   resetAt: string;
+  dbError?: boolean;
 }> {
   try {
     return await withTransaction(async (client) => {
@@ -509,7 +510,8 @@ export async function checkAndConsumeAiQuota(userId: string): Promise<{
         resetAt: new Date(updated?.ai_quota_reset_at ?? current.ai_quota_reset_at).toISOString(),
       };
     });
-  } catch {
-    return { allowed: true, limit: 60, used: 0, resetAt: new Date().toISOString() };
+  } catch (err) {
+    console.error('[AI QUOTA FAIL-CLOSED]', err);
+    return { allowed: false, limit: 60, used: 60, resetAt: new Date().toISOString(), dbError: true };
   }
 }

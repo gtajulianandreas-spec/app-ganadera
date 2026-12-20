@@ -44,20 +44,34 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
   }
 
   try {
-    const csrf = verifyCsrfProtection(req);
+    const session = await getAuthenticatedSession(req);
+    if (!session) {
+      sendJson(res, 401, {
+        ok: false,
+        code: 'AUTH_REQUIRED',
+        error: 'Inicia sesión para usar el asistente en la nube.',
+      });
+      return;
+    }
+
+    const csrf = verifyCsrfProtection(req, session.csrfTokenHash);
     if (!csrf.ok) {
       sendJson(res, 403, { ok: false, error: 'Solicitud rechazada por política de seguridad.' });
       return;
     }
 
     const ipHash = hashIp(getClientIp(req), getServerPepper());
-    const rate = await checkRateLimit(`ai_chat:${ipHash}`, 15, 600, 300);
-    if (!rate.allowed) {
-      res.setHeader('Retry-After', String(rate.retryAfterSeconds));
+    const [userRate, ipRate] = await Promise.all([
+      checkRateLimit(`ai_chat_user:${session.userId}`, 15, 600, 300),
+      checkRateLimit(`ai_chat_ip:${ipHash}`, 30, 600, 300),
+    ]);
+    if (!userRate.allowed || !ipRate.allowed) {
+      const retryAfter = Math.max(userRate.retryAfterSeconds, ipRate.retryAfterSeconds);
+      res.setHeader('Retry-After', String(retryAfter));
       sendJson(res, 429, {
         ok: false,
         code: 'AI_RATE_LIMIT',
-        error: `Límite de consultas alcanzado. Espera ${rate.retryAfterSeconds}s para continuar.`,
+        error: `Límite de consultas alcanzado. Espera ${retryAfter}s para continuar.`,
       });
       return;
     }
@@ -87,17 +101,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       return;
     }
 
-    const session = await getAuthenticatedSession(req);
-    if (session) {
-      const quota = await checkAndConsumeAiQuota(session.userId);
-      if (!quota.allowed) {
-        sendJson(res, 200, {
-          ok: true,
-          quotaExceeded: true,
-          text: `Alcanzaste el límite mensual gratuito/justo de ${quota.limit} consultas IA para tu plan. Puedes seguir usando todos los módulos del hato y el asistente local determinístico.`,
-        });
-        return;
-      }
+    const quota = await checkAndConsumeAiQuota(session.userId);
+    if (quota.dbError) {
+      sendJson(res, 200, { ok: true, fallback: true });
+      return;
+    }
+    if (!quota.allowed) {
+      sendJson(res, 200, {
+        ok: true,
+        quotaExceeded: true,
+        text: `Alcanzaste el límite mensual gratuito/justo de ${quota.limit} consultas IA para tu plan. Puedes seguir usando todos los módulos del hato y el asistente local determinístico.`,
+      });
+      return;
     }
 
     const contextSummary = snapshot
@@ -108,10 +123,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     const timer = setTimeout(() => controller.abort(), 9000);
 
     const geminiRes = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent',
       {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': apiKey,
+        },
         signal: controller.signal,
         body: JSON.stringify({
           systemInstruction: {
