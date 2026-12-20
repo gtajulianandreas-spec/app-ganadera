@@ -237,6 +237,41 @@ function updateClockHighWaterMark(nowMs: number): { tampered: boolean; hwm: numb
   }
 }
 
+function decodeJwtPayload(token: string): Record<string, unknown> | null {
+  try {
+    const parts = token.split('.');
+    if (parts.length !== 3) return null;
+    const b64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const padded = b64 + '='.repeat((4 - (b64.length % 4)) % 4);
+    const json = atob(padded);
+    return JSON.parse(json) as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Verifies consistency between the cached entitlement JSON snapshot and its
+ * server-issued JWT lease claims (prevents trivial localStorage JSON edits offline).
+ */
+export function verifyLeaseTokenConsistency(
+  leaseToken: string | null | undefined,
+  userId: string,
+  entitlement: EffectiveEntitlementDTO,
+  nowMs: number = Date.now()
+): boolean {
+  if (!leaseToken) return false;
+  const payload = decodeJwtPayload(leaseToken);
+  if (!payload) return false;
+  if (payload.sub !== userId) return false;
+  if (payload.iss !== 'muumoria') return false;
+  if (typeof payload.exp !== 'number' || payload.exp * 1000 <= nowMs) return false;
+  if (payload.writeAllowed !== entitlement.writeAllowed) return false;
+  if (payload.promoActive !== entitlement.promoActive) return false;
+  if (payload.enforceReadOnly !== entitlement.enforceReadOnly) return false;
+  return true;
+}
+
 export function evaluateLicenseState(
   userId: string | null,
   liveEntitlement: EffectiveEntitlementDTO | null,
@@ -277,7 +312,12 @@ export function evaluateLicenseState(
   }
 
   const nowMs = Date.now();
-  const { tampered } = updateClockHighWaterMark(nowMs);
+  const { tampered: clockRollback } = updateClockHighWaterMark(nowMs);
+  const leaseInvalid =
+    !isOnline &&
+    Boolean(userId && stored?.leaseToken) &&
+    !verifyLeaseTokenConsistency(stored?.leaseToken, userId!, effective, nowMs);
+  const tampered = clockRollback || leaseInvalid;
   const graceEndMs = new Date(effective.graceEndsAt).getTime();
   const remainingMs = Math.max(0, graceEndMs - nowMs);
   const daysRemaining = Math.ceil(remainingMs / 86400_000);

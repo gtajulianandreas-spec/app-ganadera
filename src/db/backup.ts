@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { db, type FarmSettings } from './index';
 import { syncEngine } from '../sync/engine';
 import type { BackupMetadata } from '../types/sync';
@@ -6,6 +7,61 @@ import {
   encryptBackupJson,
   isEncryptedBackupEnvelope,
 } from '../utils/backupCrypto';
+
+export const MAX_BACKUP_BYTES = 25 * 1024 * 1024; // 25 MB
+const MAX_ROWS_PER_TABLE = 25_000;
+const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+export function stripPrototypePollution<T>(value: T): T {
+  if (Array.isArray(value)) {
+    return value.map(item => stripPrototypePollution(item)) as unknown as T;
+  }
+  if (value && typeof value === 'object') {
+    const clean: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      if (FORBIDDEN_KEYS.has(k)) continue;
+      clean[k] = stripPrototypePollution(v);
+    }
+    return clean as T;
+  }
+  return value;
+}
+
+const BackupRowSchema = z
+  .record(z.string(), z.unknown())
+  .refine(r => typeof r.id === 'string' && r.id.length > 0 && r.id.length <= 256, {
+    message: 'Registro de respaldo sin identificador id válido.',
+  });
+
+const BackupTableSchema = z.array(BackupRowSchema).max(MAX_ROWS_PER_TABLE).optional();
+
+export const BackupPayloadSchema = z.object({
+  metadata: z.object({
+    app: z.enum(['MUUMORIA', 'HATERRA', 'APP GANADERA']),
+    version: z.string().optional(),
+  }),
+  tables: z.object({
+    farms: BackupTableSchema,
+    animals: BackupTableSchema,
+    lots: BackupTableSchema,
+    pastures: BackupTableSchema,
+    reproductionEvents: BackupTableSchema,
+    milkingRecords: BackupTableSchema,
+    weightRecords: BackupTableSchema,
+    healthRecords: BackupTableSchema,
+    financialRecords: BackupTableSchema,
+    settings: BackupTableSchema,
+    inventoryItems: BackupTableSchema,
+    nutritionPlans: BackupTableSchema,
+    staffTasks: BackupTableSchema,
+    healthSchedules: BackupTableSchema,
+  }),
+});
+
+export function validateBackupPayload(raw: unknown) {
+  const sanitized = stripPrototypePollution(raw);
+  return BackupPayloadSchema.safeParse(sanitized);
+}
 
 export const AUTO_BACKUP_RETENTION_LIMIT = 5;
 const SETTINGS_ID = 'farm_settings';
@@ -117,10 +173,16 @@ export async function restoreFromBackup(
   passphrase?: string
 ): Promise<{ success: boolean; message: string; needsPassphrase?: boolean }> {
   try {
+    if (file.size > MAX_BACKUP_BYTES) {
+      return {
+        success: false,
+        message: 'El archivo de respaldo supera el tamaño máximo permitido (25 MB).',
+      };
+    }
     const text = await file.text();
-    let data = JSON.parse(text);
+    let parsedRaw: unknown = JSON.parse(text);
 
-    if (isEncryptedBackupEnvelope(data)) {
+    if (isEncryptedBackupEnvelope(parsedRaw)) {
       if (!passphrase || passphrase.trim().length === 0) {
         return {
           success: false,
@@ -129,8 +191,8 @@ export async function restoreFromBackup(
         };
       }
       try {
-        const decryptedText = await decryptBackupJson(data, passphrase.trim());
-        data = JSON.parse(decryptedText);
+        const decryptedText = await decryptBackupJson(parsedRaw, passphrase.trim());
+        parsedRaw = JSON.parse(decryptedText);
       } catch {
         return {
           success: false,
@@ -140,9 +202,11 @@ export async function restoreFromBackup(
       }
     }
 
-    if (!data.tables || !data.metadata || !['MUUMORIA', 'HATERRA', 'APP GANADERA'].includes(data.metadata.app)) {
-      throw new Error('El archivo seleccionado no es un respaldo válido de MUUMORIA');
+    const validated = validateBackupPayload(parsedRaw);
+    if (!validated.success) {
+      throw new Error('El archivo seleccionado no es un respaldo válido o tiene registros corruptos.');
     }
+    const data = validated.data as { metadata: { app: string }; tables: Record<string, any[] | undefined> };
 
     // Atomic transaction for restoring all tables and resetting stale outbox state
     await db.transaction('rw', [
