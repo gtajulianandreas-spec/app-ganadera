@@ -216,19 +216,31 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   useEffect(() => {
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
-      const vt = params.get('verify_token');
-      const rt = params.get('reset_token');
-      const ae = params.get('auth_error');
+      const rawHash = window.location.hash.startsWith('#')
+        ? window.location.hash.slice(1)
+        : window.location.hash;
+      const hashParams = new URLSearchParams(rawHash);
+      const vt = hashParams.get('verify_token') || params.get('verify_token');
+      const rt = hashParams.get('reset_token') || params.get('reset_token');
+      const ae = params.get('auth_error') || hashParams.get('auth_error');
       if (vt || rt || ae) {
         if (vt) setUrlVerifyToken(vt);
         if (rt) setUrlResetToken(rt);
         if (ae) setUrlAuthError(ae);
-        // Strip sensitive single-use tokens from browser URL/history immediately
+        // Strip sensitive single-use tokens from both URL fragment and query/history immediately
         const cleanUrl = new URL(window.location.href);
         cleanUrl.searchParams.delete('verify_token');
         cleanUrl.searchParams.delete('reset_token');
         cleanUrl.searchParams.delete('auth_error');
-        window.history.replaceState({}, '', cleanUrl.pathname + cleanUrl.search);
+        hashParams.delete('verify_token');
+        hashParams.delete('reset_token');
+        hashParams.delete('auth_error');
+        const nextHash = hashParams.toString();
+        window.history.replaceState(
+          {},
+          '',
+          cleanUrl.pathname + cleanUrl.search + (nextHash ? `#${nextHash}` : '')
+        );
       }
     }
 

@@ -11,18 +11,29 @@ export function sendJson(res: VercelResponse, status: number, payload: unknown):
 }
 
 export function getClientIp(req: VercelRequest): string {
-  const vercelIp = req.headers['x-vercel-forwarded-for'] || req.headers['x-real-ip'];
-  if (typeof vercelIp === 'string' && vercelIp.length > 0) {
-    return vercelIp.split(',')[0].trim();
+  const vercelIp = req.headers['x-vercel-forwarded-for'];
+  if (typeof vercelIp === 'string' && vercelIp.trim().length > 0) {
+    return vercelIp.split(',')[0].trim().slice(0, 64);
+  }
+  const realIp = req.headers['x-real-ip'];
+  if (typeof realIp === 'string' && realIp.trim().length > 0) {
+    return realIp.split(',')[0].trim().slice(0, 64);
   }
   const forwarded = req.headers['x-forwarded-for'];
-  if (typeof forwarded === 'string' && forwarded.length > 0) {
-    return forwarded.split(',')[0].trim();
+  if (typeof forwarded === 'string' && forwarded.trim().length > 0) {
+    const parts = forwarded.split(',').map(p => p.trim()).filter(Boolean);
+    if (parts.length > 0) {
+      // Use the rightmost proxy-appended entry to avoid client-spoofed left entries
+      return parts[parts.length - 1].slice(0, 64);
+    }
   }
   if (Array.isArray(forwarded) && forwarded.length > 0) {
-    return forwarded[0].trim();
+    const parts = forwarded[forwarded.length - 1].split(',').map(p => p.trim()).filter(Boolean);
+    if (parts.length > 0) {
+      return parts[parts.length - 1].slice(0, 64);
+    }
   }
-  return req.socket?.remoteAddress || 'unknown';
+  return (req.socket?.remoteAddress || 'unknown').slice(0, 64);
 }
 
 export function getUserAgent(req: VercelRequest): string {

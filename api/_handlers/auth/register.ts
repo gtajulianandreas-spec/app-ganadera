@@ -121,7 +121,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       return createdUserId;
     });
 
-    const verifyUrl = `${getAppBaseUrl()}/?verify_token=${encodeURIComponent(rawToken)}`;
+    const verifyUrl = `${getAppBaseUrl()}/#verify_token=${encodeURIComponent(rawToken)}`;
     const safeName = escapeHtml(fullName);
     const emailResult = await sendTransactionalEmail({
       to: email,

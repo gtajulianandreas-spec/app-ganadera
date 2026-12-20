@@ -44,6 +44,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ initialMode = 'login', onC
     forgotPassword,
     resetPassword,
     verifyEmail,
+    apiFetch,
     urlResetToken,
     urlVerifyToken,
     urlAuthError,
@@ -211,7 +212,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ initialMode = 'login', onC
     }
   };
 
-  const handleGoogleSignIn = () => {
+  const handleGoogleSignIn = async () => {
     if (isOffline) {
       setErrorMsg('Sin conexión a internet. Conéctate para iniciar sesión con Google.');
       return;
@@ -222,8 +223,25 @@ export const AuthModal: React.FC<AuthModalProps> = ({ initialMode = 'login', onC
       );
       return;
     }
-    const consentParam = mode === 'register' && acceptedPrivacyPolicy && acceptedDataProcessing ? '&consent=1' : '';
-    window.location.href = `/api/auth/google?redirect=${encodeURIComponent('/')}${consentParam}`;
+    setErrorMsg(null);
+    setIsSubmitting(true);
+    try {
+      const consentAccepted = mode === 'register' && acceptedPrivacyPolicy && acceptedDataProcessing;
+      const res = await apiFetch('/api/auth/google', {
+        method: 'POST',
+        body: JSON.stringify({ redirect: '/', consentAccepted }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.authUrl) {
+        window.location.href = data.authUrl;
+        return;
+      }
+      setErrorMsg(data.error || 'No fue posible iniciar el acceso con Google.');
+    } catch {
+      setErrorMsg('Sin conexión a internet. Conéctate para iniciar sesión con Google.');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (

@@ -141,12 +141,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
           );
         });
 
-        const confirmUrl = `${getAppBaseUrl()}/?verify_token=${encodeURIComponent(rawToken)}`;
+        const confirmUrl = `${getAppBaseUrl()}/#verify_token=${encodeURIComponent(rawToken)}`;
         await sendTransactionalEmail({
           to: normalized,
-          subject: 'Confirma tu nuevo correo en APP GANADERA',
+          subject: 'Confirma tu nuevo correo en MUUMORIA',
           text: `Confirma el cambio de correo a ${normalized} ingresando a: ${confirmUrl}`,
-          html: `<p>Confirma tu nueva dirección de correo electrónico en <strong>APP GANADERA</strong>:</p><p><a href="${confirmUrl}">Confirmar nuevo correo</a></p>`,
+          html: `<p>Confirma tu nueva dirección de correo electrónico en <strong>MUUMORIA</strong>:</p><p><a href="${confirmUrl}">Confirmar nuevo correo</a></p>`,
         });
         await recordSecurityEvent(req, 'email_change_requested', session.userId);
         emailChangeRequested = true;

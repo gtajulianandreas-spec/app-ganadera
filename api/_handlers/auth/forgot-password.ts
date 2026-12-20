@@ -73,11 +73,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
         );
       });
 
-      const resetUrl = `${getAppBaseUrl()}/?reset_token=${encodeURIComponent(rawToken)}`;
+      const resetUrl = `${getAppBaseUrl()}/#reset_token=${encodeURIComponent(rawToken)}`;
       const safeName = escapeHtml(user.full_name);
       await sendTransactionalEmail({
         to: email,
-        subject: 'Restablecimiento de contraseña - APP GANADERA',
+        subject: 'Restablecimiento de contraseña - MUUMORIA',
         text: `Hola ${user.full_name}, restablece tu contraseña en: ${resetUrl} (válido por 30 minutos). Si no lo solicitaste, ignora este mensaje.`,
         html: `<p>Hola <strong>${safeName}</strong>,</p><p>Recibimos una solicitud para restablecer tu contraseña:</p><p><a href="${resetUrl}">Restablecer contraseña</a></p><p>Este enlace es de un solo uso y expira en <strong>30 minutos</strong>.</p>`,
       });
