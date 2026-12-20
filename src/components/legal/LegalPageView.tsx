@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { ArrowLeft, ShieldCheck, FileText } from 'lucide-react';
+import { ArrowLeft, ShieldCheck, FileText, Trash2 } from 'lucide-react';
 import {
+  AccountDeletionGuideBody,
   LEGAL_EFFECTIVE_DATE,
   LEGAL_POLICY_VERSION,
   PrivacyPolicyBody,
@@ -8,16 +9,17 @@ import {
 } from './LegalDocuments';
 
 interface LegalPageViewProps {
-  initialTab: 'privacy' | 'terms';
+  initialTab: 'privacy' | 'terms' | 'delete';
   onBackToApp: () => void;
 }
 
 export const LegalPageView: React.FC<LegalPageViewProps> = ({ initialTab, onBackToApp }) => {
-  const [activeTab, setActiveTab] = useState<'privacy' | 'terms'>(initialTab);
+  const [activeTab, setActiveTab] = useState<'privacy' | 'terms' | 'delete'>(initialTab);
 
-  const switchTab = (tab: 'privacy' | 'terms') => {
+  const switchTab = (tab: 'privacy' | 'terms' | 'delete') => {
     setActiveTab(tab);
-    const targetPath = tab === 'privacy' ? '/privacidad' : '/terminos';
+    const targetPath =
+      tab === 'privacy' ? '/privacidad' : tab === 'terms' ? '/terminos' : '/eliminar-cuenta';
     if (window.location.pathname !== targetPath) {
       window.history.replaceState({}, '', targetPath);
     }
@@ -74,6 +76,18 @@ export const LegalPageView: React.FC<LegalPageViewProps> = ({ initialTab, onBack
             <FileText className="w-4 h-4" />
             Términos de Servicio
           </button>
+          <button
+            type="button"
+            onClick={() => switchTab('delete')}
+            className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold border transition-colors ${
+              activeTab === 'delete'
+                ? 'bg-rose-700 text-white border-rose-700'
+                : 'bg-[#FFFDF9] text-rose-700 border-rose-200 hover:bg-rose-50'
+            }`}
+          >
+            <Trash2 className="w-4 h-4" />
+            Eliminar Cuenta
+          </button>
         </div>
 
         <article className="rounded-2xl border border-[#E8E0D0] bg-[#FFFDF9] p-6 sm:p-8 shadow-sm space-y-5">
@@ -81,14 +95,22 @@ export const LegalPageView: React.FC<LegalPageViewProps> = ({ initialTab, onBack
             <h1 className="font-serif text-2xl font-bold text-[#173B33]">
               {activeTab === 'privacy'
                 ? 'Política de Privacidad y Tratamiento de Datos Personales'
-                : 'Términos y Condiciones de Servicio'}
+                : activeTab === 'terms'
+                ? 'Términos y Condiciones de Servicio'
+                : 'Solicitud de Eliminación de Cuenta y Datos'}
             </h1>
             <p className="text-xs text-[#6B7A74] mt-1">
               Versión {LEGAL_POLICY_VERSION} · Vigente desde el {LEGAL_EFFECTIVE_DATE} · MUUMORIA
             </p>
           </div>
 
-          {activeTab === 'privacy' ? <PrivacyPolicyBody /> : <TermsOfServiceBody />}
+          {activeTab === 'privacy' ? (
+            <PrivacyPolicyBody />
+          ) : activeTab === 'terms' ? (
+            <TermsOfServiceBody />
+          ) : (
+            <AccountDeletionGuideBody />
+          )}
         </article>
       </main>
     </div>

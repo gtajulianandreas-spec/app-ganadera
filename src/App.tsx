@@ -93,15 +93,16 @@ const TeamAndSyncModal = React.lazy(() =>
   }))
 );
 
-function resolveLegalRoute(pathname: string): 'privacy' | 'terms' | null {
+function resolveLegalRoute(pathname: string): 'privacy' | 'terms' | 'delete' | null {
   const clean = pathname.toLowerCase().replace(/\/+$/, '');
   if (clean === '/privacidad' || clean === '/privacy') return 'privacy';
   if (clean === '/terminos' || clean === '/terms') return 'terms';
+  if (clean === '/eliminar-cuenta' || clean === '/delete-account') return 'delete';
   return null;
 }
 
 export const App: React.FC = () => {
-  const [legalRoute, setLegalRoute] = useState<'privacy' | 'terms' | null>(() =>
+  const [legalRoute, setLegalRoute] = useState<'privacy' | 'terms' | 'delete' | null>(() =>
     resolveLegalRoute(window.location.pathname)
   );
 

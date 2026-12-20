@@ -16,6 +16,7 @@ import {
   ShieldCheck
 } from 'lucide-react';
 import type { Animal, Farm } from '../../types/animal';
+import { encode as encodeQr } from 'uqr';
 
 interface ShareAndFeedbackModalProps {
   farms: Farm[];
@@ -42,9 +43,9 @@ export const ShareAndFeedbackModal: React.FC<ShareAndFeedbackModalProps> = ({
   const [testerName, setTesterName] = useState('');
   const [testerPhone, setTesterPhone] = useState('');
 
-  // Current URL
-  const currentUrl = typeof window !== 'undefined' ? window.location.href : 'https://muumoria.vercel.app';
-  const qrApiUrl = `https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(currentUrl)}`;
+  // Current URL & offline QR matrix (never leaks URLs to external QR APIs)
+  const currentUrl = typeof window !== 'undefined' ? window.location.origin : 'https://muumoria.vercel.app';
+  const qrMatrix = useMemo(() => encodeQr(currentUrl, { border: 2 }), [currentUrl]);
 
   // Device diagnostics
   const diagnostics = useMemo(() => {
@@ -171,11 +172,18 @@ ${suggestedFeature.trim() || 'Ninguna por ahora.'}
             {/* QR Code & Link Card */}
             <div className="bg-gray-50 rounded-2xl p-4 border border-gray-200 flex flex-col sm:flex-row items-center gap-4 text-center sm:text-left">
               <div className="w-36 h-36 bg-white p-2 rounded-xl border border-gray-200 shadow-2xs shrink-0 flex items-center justify-center overflow-hidden">
-                <img
-                  src={qrApiUrl}
-                  alt="Código QR de la App"
-                  className="w-full h-full object-contain"
-                />
+                <svg
+                  viewBox={`0 0 ${qrMatrix.size} ${qrMatrix.size}`}
+                  className="w-full h-full"
+                  role="img"
+                  aria-label="Código QR de la App"
+                >
+                  {qrMatrix.data.flatMap((row, y) =>
+                    row.map((dark, x) =>
+                      dark ? <rect key={`${x}-${y}`} x={x} y={y} width={1} height={1} fill="#0F3D36" /> : null
+                    )
+                  )}
+                </svg>
               </div>
 
               <div className="space-y-2 flex-1">

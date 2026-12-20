@@ -55,7 +55,7 @@ export function getResendConfig(): { apiKey: string | undefined; from: string } 
 }
 
 export function getPrivacyPolicyVersion(): string {
-  return process.env.PRIVACY_POLICY_VERSION || '2026-11-v2';
+  return process.env.PRIVACY_POLICY_VERSION || '2026-12-v3';
 }
 
 export const SUPER_ADMIN_EMAIL = 'julian.carreno.galvis@gmail.com';

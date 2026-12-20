@@ -1,8 +1,8 @@
 import React from 'react';
 import { ShieldCheck, Scale, Globe, Lock, Database, Bot, FileText, AlertCircle } from 'lucide-react';
 
-export const LEGAL_EFFECTIVE_DATE = '30 de noviembre de 2026';
-export const LEGAL_POLICY_VERSION = '2026-11-v2';
+export const LEGAL_EFFECTIVE_DATE = '20 de diciembre de 2026';
+export const LEGAL_POLICY_VERSION = '2026-12-v3';
 export const LEGAL_CONTACT_EMAIL = 'julian.carreno.galvis@gmail.com';
 
 export const PrivacyPolicyBody: React.FC = () => (
@@ -21,11 +21,11 @@ export const PrivacyPolicyBody: React.FC = () => (
       </h3>
       <p>
         El tratamiento de los datos personales recolectados a través de <strong>MUUMORIA — Gestión Ganadera Integral</strong>{' '}
-        (disponible en <code>https://muumoria.vercel.app</code>) se rige por la{' '}
-        <strong>Ley Estatutaria 1581 de 2012</strong>, el <strong>Decreto Único Reglamentario 1074 de 2015</strong>{' '}
-        de la República de Colombia, y estándares internacionales equivalentes como el{' '}
-        <strong>Reglamento General de Protección de Datos (RGPD)</strong> y principios de privacidad de{' '}
-        <strong>CCPA/CPRA</strong>.
+        (disponible en <code>https://muumoria.vercel.app</code>) se rige principalmente por la{' '}
+        <strong>Ley Estatutaria 1581 de 2012</strong> y el <strong>Decreto Único Reglamentario 1074 de 2015</strong>{' '}
+        de la República de Colombia, la <strong>Ley Orgánica de Protección de Datos Personales (LOPDP)</strong> de la
+        República del Ecuador y el <strong>Artículo 28 de la Constitución / LECDI</strong> de la República Bolivariana
+        de Venezuela, según la residencia del titular. <em>[Revisión legal recomendada por jurisdicción.]</em>
       </p>
       <p>
         Canal oficial de contacto para consultas, reclamos de Habeas Data y solicitudes de supresión:{' '}
@@ -108,8 +108,12 @@ export const PrivacyPolicyBody: React.FC = () => (
         <span>5. Asistente de Inteligencia Artificial</span>
       </h3>
       <p>
-        Si utilizas el asistente técnico integrado, las consultas sobre tu hato se procesan de forma transitoria para
-        generar recomendaciones operativas dentro de la aplicación y no se utilizan para entrenar modelos públicos.
+        Si utilizas el asistente técnico integrado en modo nube (requiere sesión iniciada), únicamente se envían
+        métricas numéricas agregadas del hato y tu pregunta (redactando correos o teléfonos obvios) hacia{' '}
+        <strong>Google Gemini API</strong>. Mientras se utilice el nivel gratuito del proveedor,{' '}
+        <strong>evita incluir datos personales o confidenciales</strong> en el texto de consulta. Puedes activar en todo
+        momento el <strong>Modo 100% local (sin nube IA)</strong> dentro del propio asistente para que ninguna consulta
+        salga de tu dispositivo.
       </p>
     </section>
 
@@ -119,11 +123,15 @@ export const PrivacyPolicyBody: React.FC = () => (
         <span>6. Proveedores Tecnológicos y Transferencia Internacional</span>
       </h3>
       <p>
-        Para prestar el servicio en la nube, MUUMORIA opera sobre infraestructura de proveedores con altos estándares
-        de seguridad: <strong>Vercel</strong> (alojamiento web y funciones serverless),{' '}
-        <strong>Neon / PostgreSQL</strong> (base de datos administrada), <strong>Google OAuth 2.0</strong>{' '}
-        (autenticación opcional) y <strong>Resend</strong> (correo transaccional). Toda transmisión se realiza bajo
-        canales cifrados TLS.
+        Para prestar el servicio en la nube, MUUMORIA opera sobre los siguientes subencargados tecnológicos bajo
+        canales cifrados TLS: <strong>Vercel</strong> (alojamiento web y funciones serverless),{' '}
+        <strong>Neon / PostgreSQL</strong> (base de datos administrada con aislamiento por usuario),{' '}
+        <strong>Google OAuth 2.0</strong> (inicio de sesión opcional), <strong>Google Gemini API</strong> (consultas
+        opcionales al asistente IA), <strong>Resend</strong> (correo transaccional),{' '}
+        <strong>Have I Been Pwned</strong> (verificación de claves filtradas mediante k-anonimato de 5 caracteres SHA-1,
+        sin enviar contraseñas), <strong>Google Fonts</strong> (tipografías web) y <strong>Wompi</strong> (cuando se
+        habiliten pagos web en Colombia/exterior). <em>[Revisión legal recomendada para contratos DPA y transferencias
+        internacionales hacia EE. UU.]</em>
       </p>
     </section>
 
@@ -134,9 +142,12 @@ export const PrivacyPolicyBody: React.FC = () => (
       <p>
         Tienes derecho a conocer, actualizar, rectificar, exportar una copia de tus datos personales en formato JSON y
         solicitar la eliminación permanente de tu cuenta en cualquier momento desde{' '}
-        <strong>Mi Cuenta → Privacidad y Eliminación</strong>. Al confirmar la eliminación, se revocan todas las
-        sesiones activas, se borran tus credenciales e identidades vinculadas, se eliminan las fincas de las que seas
-        único titular y se anonimiza tu perfil de forma irreversible. También puedes solicitar asistencia al correo{' '}
+        <strong>Mi Cuenta → Privacidad y Eliminación</strong> o desde nuestra guía pública en{' '}
+        <a href="/eliminar-cuenta" className="font-semibold text-[#173B33] underline">
+          /eliminar-cuenta
+        </a>
+        . Al cerrar sesión sin cambios pendientes, también se limpia la base local IndexedDB del usuario en el
+        dispositivo. También puedes solicitar asistencia o ejercer tus derechos de Habeas Data al correo{' '}
         <a href={`mailto:${LEGAL_CONTACT_EMAIL}`} className="font-semibold text-[#173B33] underline">
           {LEGAL_CONTACT_EMAIL}
         </a>
@@ -231,8 +242,61 @@ export const TermsOfServiceBody: React.FC = () => (
         <a href={`mailto:${LEGAL_CONTACT_EMAIL}`} className="font-semibold text-[#173B33] underline">
           {LEGAL_CONTACT_EMAIL}
         </a>
-        . Estos términos se rigen por las leyes de la República de Colombia.
+        . Estos términos se rigen por las leyes de la República de Colombia, sin perjuicio de las normas imperativas
+        de protección al consumidor aplicables en Ecuador y Venezuela. <em>[Revisión legal recomendada.]</em>
       </p>
+    </section>
+  </div>
+);
+
+export const AccountDeletionGuideBody: React.FC = () => (
+  <div className="space-y-5 text-xs sm:text-[13px] text-[#35453E] leading-relaxed">
+    <div className="rounded-xl border border-rose-200 bg-rose-50/70 p-3.5 text-rose-900">
+      <strong className="font-bold">Eliminación de cuenta y datos (Google Play / Ley 1581 / LOPDP):</strong> puedes
+      eliminar permanentemente tu cuenta de MUUMORIA dentro de la aplicación o solicitarla por correo sin iniciar sesión.
+    </div>
+
+    <section className="space-y-1.5">
+      <h3 className="text-sm font-bold text-[#173B33]">Opción 1 — Eliminación inmediata dentro de la aplicación</h3>
+      <ol className="list-decimal pl-5 space-y-1">
+        <li>Inicia sesión en MUUMORIA desde la web o la aplicación móvil.</li>
+        <li>Abre <strong>Mi Cuenta → Privacidad y Eliminación</strong>.</li>
+        <li>(Opcional) Pulsa <strong>Exportar mis datos (JSON)</strong> para descargar una copia de respaldo.</li>
+        <li>Ingresa tu contraseña actual (si usas correo y clave) y escribe <code>ELIMINAR MI CUENTA</code>.</li>
+        <li>Pulsa <strong>Eliminar Cuenta Permanentemente</strong>.</li>
+      </ol>
+    </section>
+
+    <section className="space-y-1.5">
+      <h3 className="text-sm font-bold text-[#173B33]">Opción 2 — Solicitud externa (sin acceso a la aplicación)</h3>
+      <p>
+        Si ya desinstalaste la app o no puedes iniciar sesión, envía un correo a{' '}
+        <a href={`mailto:${LEGAL_CONTACT_EMAIL}?subject=Solicitud%20de%20eliminaci%C3%B3n%20de%20cuenta%20MUUMORIA`} className="font-semibold text-[#173B33] underline">
+          {LEGAL_CONTACT_EMAIL}
+        </a>{' '}
+        desde la dirección asociada a tu cuenta indicando el asunto <strong>&ldquo;Eliminación de cuenta MUUMORIA&rdquo;</strong>.
+        Atenderemos la verificación de titularidad y borrado en un plazo máximo de <strong>15 días hábiles</strong>.
+      </p>
+    </section>
+
+    <section className="space-y-1.5">
+      <h3 className="text-sm font-bold text-[#173B33]">Qué datos se eliminan y cuáles se conservan</h3>
+      <ul className="list-disc pl-5 space-y-1">
+        <li>
+          <strong>Se eliminan de forma irreversible:</strong> credenciales e identidades vinculadas, códigos de
+          recuperación MFA, sesiones activas, tokens, membresías, suscripción, invitaciones creadas, datos locales en el
+          dispositivo y fincas/registros donde seas el único titular activo.
+        </li>
+        <li>
+          <strong>Se anonimizan:</strong> tu perfil de usuario (<code>Usuario Eliminado</code>) y tus nombres en registros
+          de auditoría compartidos con otros miembros activos de una finca.
+        </li>
+        <li>
+          <strong>Retención limitada por seguridad/ley:</strong> eventos de auditoría técnica sin datos personales
+          directos y registros contables obligatorios cuando exista obligación tributaria aplicable.{' '}
+          <em>[Revisión legal recomendada.]</em>
+        </li>
+      </ul>
     </section>
   </div>
 );
