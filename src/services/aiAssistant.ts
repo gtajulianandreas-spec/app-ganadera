@@ -2,6 +2,16 @@ import { db } from '../db';
 import type { AiMessage, AiMode, HerdAnalysisSnapshot } from '../types/ai';
 import { FinancialEngine } from './financialEngine';
 
+export const AI_LOCAL_ONLY_STORAGE_KEY = 'mm_ai_local_only';
+
+function isAiLocalOnlyEnabled(): boolean {
+  try {
+    return typeof localStorage !== 'undefined' && localStorage.getItem(AI_LOCAL_ONLY_STORAGE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
 export class AiAssistantService {
   private static async loadFarmScopedCollections(farmId: string = 'all') {
     const isScoped = farmId !== 'all';
@@ -142,7 +152,7 @@ export class AiAssistantService {
     const promptLower = trimmed.toLowerCase();
 
     // Try cloud AI endpoint first for non-greeting queries when online
-    if (!isGreeting && typeof navigator !== 'undefined' && navigator.onLine) {
+    if (!isGreeting && !isAiLocalOnlyEnabled() && typeof navigator !== 'undefined' && navigator.onLine) {
       try {
         const snapshot = await this.getHerdSnapshot(farmId);
         const csrfMatch = document.cookie.match(/(?:^|;\s*)ag_csrf=([^;]+)/);

@@ -19,7 +19,7 @@ import {
   Check
 } from 'lucide-react';
 import type { AiMessage, AiMode } from '../../types/ai';
-import { AiAssistantService } from '../../services/aiAssistant';
+import { AI_LOCAL_ONLY_STORAGE_KEY, AiAssistantService } from '../../services/aiAssistant';
 import { db } from '../../db';
 import { saveEntityWithOutbox } from '../../db/mutations';
 import {
@@ -49,6 +49,13 @@ export const CattleAiChatModal: React.FC<CattleAiChatModalProps> = ({
   const [isTyping, setIsTyping] = useState(false);
   const [aiMode, setAiMode] = useState<AiMode>('auto');
   const [isListening, setIsListening] = useState(false);
+  const [localOnlyAi, setLocalOnlyAi] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(AI_LOCAL_ONLY_STORAGE_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
   const [voiceDraft, setVoiceDraft] = useState<VoiceActionDraft | null>(null);
   const [draftStatusMsg, setDraftStatusMsg] = useState<string | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -333,6 +340,29 @@ export const CattleAiChatModal: React.FC<CattleAiChatModalProps> = ({
         </div>
 
         {/* Mode Selector Bar */}
+        <div className="bg-amber-50/80 border-b border-amber-200 px-4 py-1.5 flex flex-wrap items-center justify-between gap-2 text-[10px] text-amber-950">
+          <span>
+            Privacidad IA: solo se envían métricas numéricas agregadas (sin nombres ni correos). No escribas datos personales.
+          </span>
+          <label className="inline-flex items-center gap-1.5 font-bold cursor-pointer whitespace-nowrap">
+            <input
+              type="checkbox"
+              checked={localOnlyAi}
+              onChange={(e) => {
+                const next = e.target.checked;
+                setLocalOnlyAi(next);
+                try {
+                  localStorage.setItem(AI_LOCAL_ONLY_STORAGE_KEY, next ? '1' : '0');
+                } catch {
+                  // ignore storage errors
+                }
+              }}
+              className="rounded border-amber-400 text-[#0F3D36]"
+            />
+            <span>Modo 100% local (sin nube IA)</span>
+          </label>
+        </div>
+
         <div className="bg-gray-100 border-b border-gray-200 px-4 py-2 flex items-center justify-between text-xs">
           <span className="font-bold text-gray-500 uppercase text-[10px] tracking-wider">
             Modo de Consulta:
