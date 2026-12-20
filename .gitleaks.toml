@@ -1,0 +1,10 @@
+title = "MUUMORIA Gitleaks Configuration"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Allowlist exact synthetic 0123456789abcdef test key used in unit test history (commit 525b4d0)"
+regexes = [
+  '''0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'''
+]

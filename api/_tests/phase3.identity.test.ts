@@ -54,7 +54,7 @@ describe('Phase 3 Identity, Admin Env, IP & MFA (RFC 6238)', () => {
   });
 
   it('encrypts/decrypts TOTP secrets with AES-256-GCM and rejects tampering (SEC-16)', () => {
-    process.env.MFA_ENCRYPTION_KEY = '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
+    process.env.MFA_ENCRYPTION_KEY = '0123456789abcdef'.repeat(4);
     const { secretBase32, otpauthUri } = generateMfaSetup('ganadero@muumoria.co');
     expect(otpauthUri).toContain('otpauth://totp/MUUMORIA');
 
