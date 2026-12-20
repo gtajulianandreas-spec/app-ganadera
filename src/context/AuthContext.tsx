@@ -12,6 +12,8 @@ export interface AuthUser {
   role: string;
   isDeviceAccount?: boolean;
   deviceLabel?: string | null;
+  mfaEnabled?: boolean;
+  mfaVerified?: boolean;
   isAdmin?: boolean;
 }
 
@@ -52,7 +54,21 @@ interface AuthContextValue {
   urlAuthError: string | null;
   clearUrlAuthParams: () => void;
   refreshSession: () => Promise<void>;
-  login: (email: string, password: string) => Promise<{ ok: boolean; error?: string; code?: string }>;
+  login: (
+    email: string,
+    password: string
+  ) => Promise<{
+    ok: boolean;
+    error?: string;
+    code?: string;
+    mfaRequired?: boolean;
+    mfaToken?: string;
+    message?: string;
+  }>;
+  verifyMfaChallenge: (
+    mfaToken: string,
+    code: string
+  ) => Promise<{ ok: boolean; error?: string }>;
   register: (payload: RegisterPayload) => Promise<{ ok: boolean; autoVerified?: boolean; message?: string; error?: string }>;
   logout: () => Promise<void>;
   verifyEmail: (token: string) => Promise<{ ok: boolean; message?: string; error?: string }>;
@@ -273,6 +289,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         body: JSON.stringify({ email, password }),
       });
       const data = await res.json().catch(() => ({}));
+      if (data.code === 'MFA_REQUIRED' && data.mfaToken) {
+        return {
+          ok: false,
+          code: 'MFA_REQUIRED',
+          mfaRequired: true,
+          mfaToken: String(data.mfaToken),
+          message: data.message,
+        };
+      }
       if (!res.ok) {
         return { ok: false, error: data.error || 'No se pudo iniciar sesión.', code: data.code };
       }
@@ -280,6 +305,23 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return { ok: true };
     } catch {
       return { ok: false, error: 'Sin conexión a internet. Conéctate para iniciar sesión.' };
+    }
+  };
+
+  const verifyMfaChallenge = async (mfaToken: string, code: string) => {
+    try {
+      const res = await apiFetch('/api/auth/mfa-challenge', {
+        method: 'POST',
+        body: JSON.stringify({ mfaToken, code }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        return { ok: false, error: data.error || 'Código de verificación inválido.' };
+      }
+      await refreshSession();
+      return { ok: true };
+    } catch {
+      return { ok: false, error: 'Sin conexión a internet. Conéctate para verificar tu identidad.' };
     }
   };
 
@@ -368,6 +410,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         clearUrlAuthParams,
         refreshSession,
         login,
+        verifyMfaChallenge,
         register,
         logout,
         verifyEmail,

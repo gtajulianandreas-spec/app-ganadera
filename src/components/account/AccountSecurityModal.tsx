@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { PrivacyPolicyModal } from '../legal/PrivacyPolicyModal';
+import { encode as encodeQr } from 'uqr';
 
 interface ActiveSessionItem {
   idPrefix: string;
@@ -43,6 +44,16 @@ export const AccountSecurityModal: React.FC<AccountSecurityModalProps> = ({ onCl
 
   const [sessions, setSessions] = useState<ActiveSessionItem[]>([]);
   const [loadingSessions, setLoadingSessions] = useState(false);
+
+  const [mfaEnabled, setMfaEnabled] = useState(Boolean(user?.mfaEnabled));
+  const [mfaRecoveryRemaining, setMfaRecoveryRemaining] = useState<number>(0);
+  const [mfaSetupData, setMfaSetupData] = useState<{ secretBase32: string; otpauthUri: string } | null>(null);
+  const [mfaConfirmCode, setMfaConfirmCode] = useState('');
+  const [mfaPassword, setMfaPassword] = useState('');
+  const [mfaRecoveryCodes, setMfaRecoveryCodes] = useState<string[] | null>(null);
+  const [mfaDisableCode, setMfaDisableCode] = useState('');
+  const [mfaDisablePassword, setMfaDisablePassword] = useState('');
+  const [showMfaDisable, setShowMfaDisable] = useState(false);
 
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
   const [isPrivacyOpen, setIsPrivacyOpen] = useState(false);
@@ -78,11 +89,25 @@ export const AccountSecurityModal: React.FC<AccountSecurityModalProps> = ({ onCl
     }
   }, [apiFetch]);
 
+  const loadMfaStatus = useCallback(async () => {
+    try {
+      const res = await apiFetch('/api/account/mfa-status');
+      if (res.ok) {
+        const data = await res.json();
+        setMfaEnabled(Boolean(data.enabled));
+        setMfaRecoveryRemaining(Number(data.recoveryCodesRemaining || 0));
+      }
+    } catch {
+      // ignore offline
+    }
+  }, [apiFetch]);
+
   useEffect(() => {
     if (activeTab === 'security') {
       loadSessions();
+      loadMfaStatus();
     }
-  }, [activeTab, loadSessions]);
+  }, [activeTab, loadSessions, loadMfaStatus]);
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -401,6 +426,248 @@ export const AccountSecurityModal: React.FC<AccountSecurityModalProps> = ({ onCl
                   Actualizar contraseña
                 </button>
               </form>
+
+              <div className="border-t border-gray-100 pt-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="font-bold text-gray-900 flex items-center space-x-1.5">
+                    <Shield className="w-4 h-4 text-ranch-600" />
+                    <span>Autenticación en dos pasos (MFA / App Autenticadora)</span>
+                  </h3>
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                      mfaEnabled ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
+                    }`}
+                  >
+                    {mfaEnabled ? 'Activa' : 'Opcional (Desactivada)'}
+                  </span>
+                </div>
+
+                {!mfaEnabled && !mfaSetupData && (
+                  <div className="p-3 rounded-xl bg-gray-50 border border-gray-200 flex flex-wrap items-center justify-between gap-3">
+                    <p className="text-[11px] text-gray-600 max-w-md">
+                      Protege tu finca con un código temporal de 6 dígitos (Google Authenticator, Authy o 1Password).
+                    </p>
+                    <button
+                      type="button"
+                      disabled={isOffline || isSubmitting}
+                      onClick={async () => {
+                        setStatusMsg(null);
+                        setIsSubmitting(true);
+                        try {
+                          const res = await apiFetch('/api/account/mfa-setup', { method: 'POST' });
+                          const data = await res.json().catch(() => ({}));
+                          if (res.ok && data.otpauthUri) {
+                            setMfaSetupData({ secretBase32: data.secretBase32, otpauthUri: data.otpauthUri });
+                            setMfaRecoveryCodes(null);
+                          } else {
+                            setStatusMsg({ type: 'err', text: data.error || 'No se pudo iniciar la configuración MFA.' });
+                          }
+                        } finally {
+                          setIsSubmitting(false);
+                        }
+                      }}
+                      className="px-3.5 py-2 rounded-xl bg-[#0F3D36] hover:bg-[#174d44] text-white text-[11px] font-bold disabled:opacity-50"
+                    >
+                      Configurar MFA
+                    </button>
+                  </div>
+                )}
+
+                {!mfaEnabled && mfaSetupData && (() => {
+                  const qr = encodeQr(mfaSetupData.otpauthUri, { border: 2 });
+                  return (
+                    <form
+                      onSubmit={async (e) => {
+                        e.preventDefault();
+                        setStatusMsg(null);
+                        setIsSubmitting(true);
+                        try {
+                          const res = await apiFetch('/api/account/mfa-enable', {
+                            method: 'POST',
+                            body: JSON.stringify({
+                              code: mfaConfirmCode.trim(),
+                              currentPassword: hasPasswordIdentity ? mfaPassword : undefined,
+                            }),
+                          });
+                          const data = await res.json().catch(() => ({}));
+                          if (res.ok) {
+                            setMfaEnabled(true);
+                            setMfaSetupData(null);
+                            setMfaConfirmCode('');
+                            setMfaPassword('');
+                            setMfaRecoveryCodes(data.recoveryCodes || []);
+                            setMfaRecoveryRemaining((data.recoveryCodes || []).length);
+                            await refreshSession();
+                            setStatusMsg({ type: 'ok', text: data.message || 'MFA activada.' });
+                          } else {
+                            setStatusMsg({ type: 'err', text: data.error || 'No se pudo activar MFA.' });
+                          }
+                        } finally {
+                          setIsSubmitting(false);
+                        }
+                      }}
+                      className="p-4 rounded-xl bg-gray-50 border border-gray-200 space-y-3"
+                    >
+                      <div className="flex flex-col sm:flex-row items-center gap-4">
+                        <svg
+                          viewBox={`0 0 ${qr.size} ${qr.size}`}
+                          className="w-36 h-36 bg-white p-2 rounded-xl border border-gray-200 shrink-0"
+                          role="img"
+                          aria-label="Código QR para app autenticadora"
+                        >
+                          {qr.data.flatMap((row, y) =>
+                            row.map((dark, x) =>
+                              dark ? <rect key={`${x}-${y}`} x={x} y={y} width={1} height={1} fill="#0F3D36" /> : null
+                            )
+                          )}
+                        </svg>
+                        <div className="space-y-2 text-[11px] text-gray-700 min-w-0">
+                          <p className="font-semibold text-gray-900">
+                            1. Escanea el código QR con tu app autenticadora o copia la clave manual:
+                          </p>
+                          <code className="block px-2.5 py-1.5 rounded-lg bg-white border border-gray-200 font-mono text-[11px] break-all select-all">
+                            {mfaSetupData.secretBase32}
+                          </code>
+                          <p>2. Ingresa el código de 6 dígitos que aparece en la app para confirmar.</p>
+                        </div>
+                      </div>
+                      {hasPasswordIdentity && (
+                        <input
+                          type="password"
+                          required
+                          value={mfaPassword}
+                          onChange={(e) => setMfaPassword(e.target.value)}
+                          placeholder="Contraseña actual"
+                          className="w-full px-3 py-2 bg-white border border-gray-200 rounded-xl text-sm"
+                        />
+                      )}
+                      <div className="flex flex-wrap gap-2">
+                        <input
+                          type="text"
+                          required
+                          inputMode="numeric"
+                          maxLength={8}
+                          value={mfaConfirmCode}
+                          onChange={(e) => setMfaConfirmCode(e.target.value)}
+                          placeholder="Código 6 dígitos"
+                          className="flex-1 min-w-[140px] px-3 py-2 bg-white border border-gray-200 rounded-xl text-sm font-mono tracking-widest"
+                        />
+                        <button
+                          type="submit"
+                          disabled={isSubmitting || isOffline}
+                          className="px-4 py-2 rounded-xl bg-ranch-600 hover:bg-ranch-700 text-white font-bold disabled:opacity-50"
+                        >
+                          Activar MFA
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMfaSetupData(null);
+                            setMfaConfirmCode('');
+                            setMfaPassword('');
+                          }}
+                          className="px-3 py-2 rounded-xl border border-gray-200 bg-white text-gray-700 font-semibold"
+                        >
+                          Cancelar
+                        </button>
+                      </div>
+                    </form>
+                  );
+                })()}
+
+                {mfaRecoveryCodes && mfaRecoveryCodes.length > 0 && (
+                  <div className="p-4 rounded-xl bg-amber-50 border border-amber-300 space-y-2">
+                    <p className="font-bold text-amber-900 text-xs">
+                      Guarda estos {mfaRecoveryCodes.length} códigos de recuperación (se muestran una sola vez):
+                    </p>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono text-[11px]">
+                      {mfaRecoveryCodes.map((c) => (
+                        <code key={c} className="px-2 py-1 rounded bg-white border border-amber-200 text-center">
+                          {c}
+                        </code>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {mfaEnabled && (
+                  <div className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-emerald-900">
+                      <span>
+                        Códigos de recuperación disponibles: <strong>{mfaRecoveryRemaining}</strong>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setShowMfaDisable((prev) => !prev)}
+                        className="font-bold text-rose-700 hover:underline"
+                      >
+                        {showMfaDisable ? 'Cancelar' : 'Desactivar MFA'}
+                      </button>
+                    </div>
+                    {showMfaDisable && (
+                      <form
+                        onSubmit={async (e) => {
+                          e.preventDefault();
+                          setStatusMsg(null);
+                          setIsSubmitting(true);
+                          try {
+                            const res = await apiFetch('/api/account/mfa-disable', {
+                              method: 'POST',
+                              body: JSON.stringify({
+                                code: mfaDisableCode.trim(),
+                                currentPassword: hasPasswordIdentity ? mfaDisablePassword : undefined,
+                              }),
+                            });
+                            const data = await res.json().catch(() => ({}));
+                            if (res.ok) {
+                              setMfaEnabled(false);
+                              setShowMfaDisable(false);
+                              setMfaDisableCode('');
+                              setMfaDisablePassword('');
+                              setMfaRecoveryRemaining(0);
+                              await refreshSession();
+                              setStatusMsg({ type: 'ok', text: data.message || 'MFA desactivada.' });
+                            } else {
+                              setStatusMsg({ type: 'err', text: data.error || 'No se pudo desactivar MFA.' });
+                            }
+                          } finally {
+                            setIsSubmitting(false);
+                          }
+                        }}
+                        className="space-y-2 pt-1"
+                      >
+                        {hasPasswordIdentity && (
+                          <input
+                            type="password"
+                            required
+                            value={mfaDisablePassword}
+                            onChange={(e) => setMfaDisablePassword(e.target.value)}
+                            placeholder="Contraseña actual"
+                            className="w-full px-3 py-2 bg-white border border-rose-200 rounded-xl text-sm"
+                          />
+                        )}
+                        <div className="flex flex-wrap gap-2">
+                          <input
+                            type="text"
+                            required
+                            value={mfaDisableCode}
+                            onChange={(e) => setMfaDisableCode(e.target.value)}
+                            placeholder="Código 6 dígitos o recuperación"
+                            className="flex-1 min-w-[160px] px-3 py-2 bg-white border border-rose-200 rounded-xl text-sm font-mono"
+                          />
+                          <button
+                            type="submit"
+                            disabled={isSubmitting || isOffline}
+                            className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold disabled:opacity-50"
+                          >
+                            Confirmar desactivación
+                          </button>
+                        </div>
+                      </form>
+                    )}
+                  </div>
+                )}
+              </div>
 
               <div className="border-t border-gray-100 pt-4 space-y-2.5">
                 <div className="flex items-center justify-between">

@@ -1,11 +1,21 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import changePasswordHandler from '../_handlers/account/change-password.js';
+import {
+  handleMfaDisable,
+  handleMfaEnable,
+  handleMfaSetup,
+  handleMfaStatus,
+} from '../_handlers/account/mfa.js';
 import profileHandler from '../_handlers/account/profile.js';
 import sessionsHandler from '../_handlers/account/sessions.js';
 import { sendJson } from '../_lib/http.js';
 
 const ROUTES: Record<string, (req: VercelRequest, res: VercelResponse) => Promise<void>> = {
   'change-password': changePasswordHandler,
+  'mfa-status': handleMfaStatus,
+  'mfa-setup': handleMfaSetup,
+  'mfa-enable': handleMfaEnable,
+  'mfa-disable': handleMfaDisable,
   profile: profileHandler,
   sessions: sessionsHandler,
 };

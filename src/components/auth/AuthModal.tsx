@@ -16,7 +16,7 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { PrivacyPolicyModal } from '../legal/PrivacyPolicyModal';
 
-export type AuthModalMode = 'login' | 'register' | 'forgot' | 'reset' | 'verify';
+export type AuthModalMode = 'login' | 'register' | 'forgot' | 'reset' | 'verify' | 'mfa';
 
 interface AuthModalProps {
   initialMode?: AuthModalMode;
@@ -40,6 +40,7 @@ const AUTH_ERROR_MESSAGES: Record<string, string> = {
 export const AuthModal: React.FC<AuthModalProps> = ({ initialMode = 'login', onClose }) => {
   const {
     login,
+    verifyMfaChallenge,
     register,
     forgotPassword,
     resetPassword,
@@ -58,6 +59,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({ initialMode = 'login', onC
   const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [mfaToken, setMfaToken] = useState<string | null>(null);
+  const [mfaCode, setMfaCode] = useState('');
 
   // Ley 1581/2012: NEVER pre-checked!
   const [acceptedPrivacyPolicy, setAcceptedPrivacyPolicy] = useState(false);
@@ -117,6 +120,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({ initialMode = 'login', onC
     setIsSubmitting(true);
     try {
       const res = await login(email, password);
+      if (res.mfaRequired && res.mfaToken) {
+        setMfaToken(res.mfaToken);
+        setMfaCode('');
+        setMode('mfa');
+        setSuccessMsg(res.message || 'Ingresa el código de 6 dígitos de tu app autenticadora.');
+        return;
+      }
       if (res.ok) {
         clearUrlAuthParams();
         onClose();
@@ -267,6 +277,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ initialMode = 'login', onC
                 {mode === 'forgot' && 'Recuperar Contraseña'}
                 {mode === 'reset' && 'Nueva Contraseña'}
                 {mode === 'verify' && 'Verificación de Correo'}
+                {mode === 'mfa' && 'Verificación en Dos Pasos'}
               </h2>
               <p className="text-[11px] text-[#F8F2DC]/80">Acceso seguro y cifrado para tu hacienda</p>
             </div>
@@ -355,6 +366,67 @@ export const AuthModal: React.FC<AuthModalProps> = ({ initialMode = 'login', onC
                 <div className="flex-grow border-t border-gray-200" />
               </div>
             </>
+          )}
+
+          {/* MFA CHALLENGE FORM */}
+          {mode === 'mfa' && mfaToken && (
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setErrorMsg(null);
+                setSuccessMsg(null);
+                setIsSubmitting(true);
+                try {
+                  const res = await verifyMfaChallenge(mfaToken, mfaCode.trim());
+                  if (res.ok) {
+                    setMfaToken(null);
+                    setMfaCode('');
+                    clearUrlAuthParams();
+                    onClose();
+                  } else {
+                    setErrorMsg(res.error || 'Código incorrecto.');
+                  }
+                } finally {
+                  setIsSubmitting(false);
+                }
+              }}
+              className="space-y-3.5"
+            >
+              <p className="text-xs text-gray-600">
+                Abre tu app autenticadora (Google Authenticator, Authy, 1Password, etc.) e ingresa el código de 6
+                dígitos, o usa uno de tus códigos de recuperación.
+              </p>
+              <input
+                type="text"
+                required
+                autoFocus
+                autoComplete="one-time-code"
+                value={mfaCode}
+                onChange={(e) => setMfaCode(e.target.value)}
+                placeholder="123456 o XXXX-XXXX"
+                className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-mono text-center tracking-widest focus:ring-2 focus:ring-ranch-500 outline-none"
+              />
+              <button
+                type="submit"
+                disabled={isSubmitting || isOffline || mfaCode.trim().length < 6}
+                className="w-full py-2.5 rounded-xl bg-ranch-600 hover:bg-ranch-700 text-white text-xs font-bold flex items-center justify-center space-x-2 disabled:opacity-50"
+              >
+                {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <ShieldCheck className="w-4 h-4" />}
+                <span>Verificar y entrar</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMfaToken(null);
+                  setMfaCode('');
+                  switchMode('login');
+                }}
+                className="w-full text-xs text-gray-600 hover:text-gray-900 inline-flex items-center justify-center space-x-1"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>Volver al inicio de sesión</span>
+              </button>
+            </form>
           )}
 
           {/* LOGIN FORM */}

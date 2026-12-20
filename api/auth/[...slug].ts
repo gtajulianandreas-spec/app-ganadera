@@ -4,6 +4,7 @@ import googleHandler from '../_handlers/auth/google.js';
 import googleCallbackHandler from '../_handlers/auth/google/callback.js';
 import loginHandler from '../_handlers/auth/login.js';
 import logoutHandler from '../_handlers/auth/logout.js';
+import mfaChallengeHandler from '../_handlers/auth/mfa-challenge.js';
 import registerHandler from '../_handlers/auth/register.js';
 import resetPasswordHandler from '../_handlers/auth/reset-password.js';
 import sessionHandler from '../_handlers/auth/session.js';
@@ -16,6 +17,7 @@ const ROUTES: Record<string, (req: VercelRequest, res: VercelResponse) => Promis
   'google/callback': googleCallbackHandler,
   login: loginHandler,
   logout: logoutHandler,
+  'mfa-challenge': mfaChallengeHandler,
   register: registerHandler,
   'reset-password': resetPasswordHandler,
   session: sessionHandler,

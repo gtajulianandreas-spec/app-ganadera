@@ -21,6 +21,8 @@ export interface AuthenticatedSession {
   status: string;
   isDeviceAccount: boolean;
   deviceLabel: string | null;
+  mfaEnabled: boolean;
+  mfaVerified: boolean;
   csrfTokenHash: string;
   createdAt: string;
   lastSeenAt: string;
@@ -30,7 +32,8 @@ export interface AuthenticatedSession {
 export async function createSessionCookies(
   req: VercelRequest,
   res: VercelResponse,
-  userId: string
+  userId: string,
+  options?: { mfaVerified?: boolean }
 ): Promise<{ sessionId: string; csrfToken: string }> {
   const rawSessionToken = generateSecureToken(32);
   const rawCsrfToken = generateSecureToken(24);
@@ -38,16 +41,26 @@ export async function createSessionCookies(
   const csrfTokenHash = sha256(rawCsrfToken);
   const ipHash = hashIp(getClientIp(req), getServerPepper());
   const userAgent = getUserAgent(req);
+  const mfaVerified = Boolean(options?.mfaVerified);
 
   await query(
     `INSERT INTO user_sessions (
-       id, user_id, csrf_token_hash, ip_hash, user_agent, idle_expires_at, expires_at
+       id, user_id, csrf_token_hash, ip_hash, user_agent, mfa_verified, idle_expires_at, expires_at
      ) VALUES (
-       $1, $2, $3, $4, $5,
-       NOW() + ($6 || ' seconds')::interval,
-       NOW() + ($7 || ' seconds')::interval
+       $1, $2, $3, $4, $5, $6,
+       NOW() + ($7 || ' seconds')::interval,
+       NOW() + ($8 || ' seconds')::interval
      )`,
-    [sessionId, userId, csrfTokenHash, ipHash, userAgent, IDLE_TIMEOUT_SECONDS, MAX_SESSION_AGE_SECONDS]
+    [
+      sessionId,
+      userId,
+      csrfTokenHash,
+      ipHash,
+      userAgent,
+      mfaVerified,
+      IDLE_TIMEOUT_SECONDS,
+      MAX_SESSION_AGE_SECONDS,
+    ]
   );
 
   appendSetCookie(
@@ -111,14 +124,16 @@ export async function getAuthenticatedSession(req: VercelRequest): Promise<Authe
     status: string;
     is_device_account: boolean;
     device_label: string | null;
+    mfa_enabled: boolean;
+    mfa_verified: boolean;
     csrf_token_hash: string;
     created_at: string;
     last_seen_at: string;
     expires_at: string;
   }>(
-    `SELECT s.id AS session_id, s.user_id, s.csrf_token_hash, s.created_at, s.last_seen_at, s.expires_at,
+    `SELECT s.id AS session_id, s.user_id, s.csrf_token_hash, s.mfa_verified, s.created_at, s.last_seen_at, s.expires_at,
             u.email, u.email_verified, u.full_name, u.avatar_url, u.role, u.status,
-            u.is_device_account, u.device_label
+            u.is_device_account, u.device_label, u.mfa_enabled
      FROM user_sessions s
      INNER JOIN users u ON u.id = s.user_id
      WHERE s.id = $1
@@ -154,6 +169,8 @@ export async function getAuthenticatedSession(req: VercelRequest): Promise<Authe
     status: row.status,
     isDeviceAccount: Boolean(row.is_device_account),
     deviceLabel: row.device_label || null,
+    mfaEnabled: Boolean(row.mfa_enabled),
+    mfaVerified: Boolean(row.mfa_verified),
     csrfTokenHash: row.csrf_token_hash,
     createdAt: row.created_at,
     lastSeenAt: row.last_seen_at,

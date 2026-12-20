@@ -36,6 +36,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       return;
     }
 
+    if ((auth.mfaEnabled || process.env.REQUIRE_ADMIN_MFA === 'true') && !auth.mfaVerified) {
+      sendJson(res, 403, {
+        ok: false,
+        code: 'MFA_REQUIRED_FOR_ADMIN',
+        error: 'El panel de administración requiere autenticación en dos pasos (MFA) activa y verificada.',
+      });
+      return;
+    }
+
     const action = resolveAction(req);
 
     if (action === 'overview' && req.method === 'GET') {
@@ -109,6 +118,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       const s = statsRes.rows[0];
       sendJson(res, 200, {
         ok: true,
+        mfaEnrollmentRecommended: !auth.mfaEnabled,
         stats: {
           totalUsers: Number(s?.total_users || 0),
           verifiedUsers: Number(s?.verified_users || 0),

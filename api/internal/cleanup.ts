@@ -52,11 +52,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
            AND window_start < NOW() - interval '1 day'`
       );
 
+      const mfaChallengesRes = await client.query(
+        `DELETE FROM mfa_challenges WHERE expires_at < NOW()`
+      );
+
       return {
         sessions: sessionsRes.rowCount ?? 0,
         tokens: tokensRes.rowCount ?? 0,
         oauthStates: oauthRes.rowCount ?? 0,
         rateLimits: rateLimitsRes.rowCount ?? 0,
+        mfaChallenges: mfaChallengesRes.rowCount ?? 0,
       };
     });
 

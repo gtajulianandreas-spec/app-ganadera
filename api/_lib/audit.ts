@@ -22,7 +22,10 @@ export type SecurityEventType =
   | 'account_deleted'
   | 'account_data_exported'
   | 'admin_access_denied'
-  | 'admin_user_action';
+  | 'admin_user_action'
+  | 'mfa_enabled'
+  | 'mfa_disabled'
+  | 'mfa_challenge_failed';
 
 export async function recordSecurityEvent(
   req: VercelRequest,

@@ -49,6 +49,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
         role: session.role,
         isDeviceAccount: session.isDeviceAccount,
         deviceLabel: session.deviceLabel,
+        mfaEnabled: session.mfaEnabled,
+        mfaVerified: session.mfaVerified,
         isAdmin: isVerifiedSuperAdmin(session.email, session.emailVerified),
       },
       identities: identitiesRes.rows.map(i => ({

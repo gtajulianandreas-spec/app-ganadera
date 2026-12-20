@@ -1,7 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { z } from 'zod';
 import { query } from '../../_lib/db.js';
-import { hashIp, sha256, verifyPassword } from '../../_lib/crypto.js';
+import { generateSecureToken, hashIp, sha256, verifyPassword } from '../../_lib/crypto.js';
 import { getServerPepper, isSuperAdminEmail } from '../../_lib/env.js';
 import { getClientIp, parseJsonBody, sendJson, verifyCsrfProtection } from '../../_lib/http.js';
 import { checkRateLimit, resetRateLimit } from '../../_lib/rateLimit.js';
@@ -64,10 +64,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       role: string;
       status: string;
       locked_until: Date | null;
+      mfa_enabled: boolean;
       password_hash: string | null;
     }>(
       `SELECT u.id, u.email, u.email_verified, u.full_name, u.avatar_url, u.role, u.status,
-              u.locked_until, ui.password_hash
+              u.locked_until, COALESCE(u.mfa_enabled, FALSE) AS mfa_enabled, ui.password_hash
        FROM users u
        LEFT JOIN user_identities ui ON ui.user_id = u.id AND ui.provider = 'password'
        WHERE LOWER(u.email) = $1 AND u.deleted_at IS NULL`,
@@ -130,6 +131,23 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     }
 
     await resetRateLimit(pairRateKey);
+
+    if (user.mfa_enabled) {
+      const mfaToken = generateSecureToken(32);
+      await query(
+        `INSERT INTO mfa_challenges (id, user_id, expires_at)
+         VALUES ($1, $2, NOW() + interval '5 minutes')`,
+        [sha256(mfaToken), user.id]
+      );
+      sendJson(res, 200, {
+        ok: false,
+        code: 'MFA_REQUIRED',
+        mfaToken,
+        message: 'Ingresa el código de 6 dígitos de tu app autenticadora o un código de recuperación.',
+      });
+      return;
+    }
+
     await query(
       `UPDATE users
        SET failed_login_attempts = 0, locked_until = NULL, last_login_at = NOW(), updated_at = NOW()
