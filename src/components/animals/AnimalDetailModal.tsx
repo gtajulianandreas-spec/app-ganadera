@@ -18,6 +18,12 @@ import {
   QrCode
 } from 'lucide-react';
 import { buildAnimalQrSvg } from '../../services/hardwareAdapterService';
+import {
+  dataUrlToBlob,
+  escapeHtml,
+  isSafeAttachmentMime,
+  isSafeDataUrl,
+} from '../../utils/sanitize';
 import type {
   Animal,
   AnimalAttachmentRef,
@@ -342,9 +348,8 @@ export const AnimalDetailModal: React.FC<AnimalDetailModalProps> = ({
       setEditError('El adjunto supera el límite local de 3 MB.');
       return;
     }
-    const allowed = file.type.startsWith('image/') || file.type === 'application/pdf';
-    if (!allowed) {
-      setEditError('Solo se permiten imágenes o documentos PDF.');
+    if (!isSafeAttachmentMime(file.type)) {
+      setEditError('Solo se permiten imágenes JPG, PNG, WEBP, GIF o documentos PDF (no SVG ni HTML).');
       return;
     }
     const dataUrl = await new Promise<string>((resolve, reject) => {
@@ -392,10 +397,24 @@ export const AnimalDetailModal: React.FC<AnimalDetailModalProps> = ({
       setEditError('Este adjunto fue guardado localmente en el dispositivo origen.');
       return;
     }
-    const win = window.open();
-    if (win) {
-      win.document.write(`<iframe src="${media.dataUrl}" style="width:100%;height:100%;border:0;"></iframe>`);
+    if (!isSafeDataUrl(media.dataUrl)) {
+      setEditError('El tipo de archivo adjunto no es seguro para previsualizar.');
+      return;
     }
+    const blob = dataUrlToBlob(media.dataUrl);
+    if (!blob) {
+      setEditError('No se pudo abrir el archivo adjunto.');
+      return;
+    }
+    const blobUrl = URL.createObjectURL(blob);
+    const win = window.open(blobUrl, '_blank', 'noopener,noreferrer');
+    if (!win) {
+      const a = document.createElement('a');
+      a.href = blobUrl;
+      a.download = ref.name || 'adjunto';
+      a.click();
+    }
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
   };
 
   const handleRemoveAttachment = async (ref: AnimalAttachmentRef) => {
@@ -556,23 +575,22 @@ export const AnimalDetailModal: React.FC<AnimalDetailModalProps> = ({
               type="button"
               onClick={() => {
                 const svg = buildAnimalQrSvg(currentAnimal.earTagCode);
-                const farmLabel = farms.find(f => f.id === currentAnimal.farmId)?.name || 'MUUMORIA';
-                const breedLabel = currentAnimal.breedComposition.map(b => `${b.percentage}% ${b.breedName}`).join(' × ') || 'Mestizo';
-                const html = `<!doctype html><html lang="es"><head><meta charset="utf-8"/><title>Tarjeta QR ${currentAnimal.earTagCode}</title><style>body{font-family:system-ui,sans-serif;background:#FAF6EF;padding:24px;color:#173B33}.card{max-width:340px;margin:0 auto;background:#FFFDF9;border:2px solid #0F3D36;border-radius:18px;padding:20px;text-align:center}.qr{width:170px;height:170px;margin:10px auto}.tag{font-size:26px;font-weight:900;letter-spacing:1px}</style></head><body><div class="card"><div style="font-size:11px;font-weight:700;color:#2F5D3A;text-transform:uppercase">${farmLabel}</div><div class="tag">${currentAnimal.earTagCode}</div><div>${currentAnimal.name || ''}</div><div class="qr">${svg}</div><div style="font-size:12px">${breedLabel} · Nac: ${currentAnimal.birthDate}</div></div><script>window.onload=function(){window.print();}</script></body></html>`;
-                const pop = window.open('', '_blank', 'width=440,height=520');
-                if (pop) {
-                  pop.document.open();
-                  pop.document.write(html);
-                  pop.document.close();
-                } else {
-                  const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
-                  const url = URL.createObjectURL(blob);
+                const farmLabel = escapeHtml(farms.find(f => f.id === currentAnimal.farmId)?.name || 'MUUMORIA');
+                const safeTag = escapeHtml(currentAnimal.earTagCode);
+                const safeName = escapeHtml(currentAnimal.name || '');
+                const safeBreed = escapeHtml(currentAnimal.breedComposition.map(b => `${b.percentage}% ${b.breedName}`).join(' × ') || 'Mestizo');
+                const safeBirth = escapeHtml(currentAnimal.birthDate);
+                const html = `<!doctype html><html lang="es"><head><meta charset="utf-8"/><title>Tarjeta QR ${safeTag}</title><style>body{font-family:system-ui,sans-serif;background:#FAF6EF;padding:24px;color:#173B33}.card{max-width:340px;margin:0 auto;background:#FFFDF9;border:2px solid #0F3D36;border-radius:18px;padding:20px;text-align:center}.qr{width:170px;height:170px;margin:10px auto}.tag{font-size:26px;font-weight:900;letter-spacing:1px}</style></head><body><div class="card"><div style="font-size:11px;font-weight:700;color:#2F5D3A;text-transform:uppercase">${farmLabel}</div><div class="tag">${safeTag}</div><div>${safeName}</div><div class="qr">${svg}</div><div style="font-size:12px">${safeBreed} · Nac: ${safeBirth}</div></div></body></html>`;
+                const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+                const url = URL.createObjectURL(blob);
+                const pop = window.open(url, '_blank', 'noopener,noreferrer,width=440,height=520');
+                if (!pop) {
                   const a = document.createElement('a');
                   a.href = url;
-                  a.download = `QR_${currentAnimal.earTagCode}.html`;
+                  a.download = `QR_${currentAnimal.earTagCode.replace(/[^a-zA-Z0-9_-]/g, '_')}.html`;
                   a.click();
-                  URL.revokeObjectURL(url);
                 }
+                setTimeout(() => URL.revokeObjectURL(url), 60_000);
               }}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#F8F2DC]/15 hover:bg-[#F8F2DC]/25 text-[#F8F2DC] text-xs font-semibold transition-colors"
             >
