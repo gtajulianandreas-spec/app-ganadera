@@ -54,9 +54,12 @@ export function buildPrintableReportHtml(options: PdfReportOptions): string {
     td { border-bottom: 1px solid #E8E0D0; padding: 6px 8px; vertical-align: top; }
     tr:nth-child(even) td { background: #FAF6EF; }
     .footer { margin-top: 16px; font-size: 10px; color: #6B7A74; text-align: right; }
+    .print-hint { background: #EEF4E3; border: 1px solid #C5D9A3; color: #2F5D3A; padding: 8px 12px; border-radius: 8px; font-size: 12px; margin-bottom: 12px; }
+    @media print { .print-hint { display: none; } }
   </style>
 </head>
 <body>
+  <div class="print-hint">Presiona <strong>Ctrl+P / Cmd+P</strong> o usa <strong>Imprimir</strong> en tu navegador para guardar como PDF.</div>
   <div class="hdr">
     <div>
       <div class="brand">MUUMORIA · Reporte Ganadero</div>
@@ -74,32 +77,29 @@ export function buildPrintableReportHtml(options: PdfReportOptions): string {
     <tbody>${tbody}</tbody>
   </table>
   <div class="footer">Generado offline-first con MUUMORIA</div>
-  <script>window.onload = function(){ setTimeout(function(){ window.print(); }, 200); };</script>
 </body>
 </html>`;
 }
 
 /**
- * Opens a clean print-ready PDF dialog via window.print(), falling back to
- * downloading an offline printable HTML file if popups are blocked.
+ * Opens a clean print-ready PDF view via a Blob URL with no inline script or document.write,
+ * falling back to downloading an offline printable HTML file if popups are blocked.
  */
 export function exportTableToPdf(options: PdfReportOptions): void {
   const html = buildPrintableReportHtml(options);
-  const popup = typeof window !== 'undefined' ? window.open('', '_blank', 'width=1024,height=740') : null;
-  if (popup) {
-    popup.document.open();
-    popup.document.write(html);
-    popup.document.close();
-    return;
-  }
-
   const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
   const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `${options.title.replace(/\s+/g, '_')}_${new Date().toISOString().split('T')[0]}.html`;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+  const popup =
+    typeof window !== 'undefined'
+      ? window.open(url, '_blank', 'noopener,noreferrer,width=1024,height=740')
+      : null;
+  if (!popup) {
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${options.title.replace(/[^a-zA-Z0-9_-]+/g, '_')}_${new Date().toISOString().split('T')[0]}.html`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+  }
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
