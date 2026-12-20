@@ -2,8 +2,9 @@ import crypto from 'node:crypto';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { z } from 'zod';
 import { query, withTransaction, withUserTransaction } from '../../_lib/db.js';
-import { sha256 } from '../../_lib/crypto.js';
-import { parseJsonBody, sendJson, verifyCsrfProtection } from '../../_lib/http.js';
+import { hashIp, sha256 } from '../../_lib/crypto.js';
+import { getServerPepper } from '../../_lib/env.js';
+import { getClientIp, parseJsonBody, sendJson, verifyCsrfProtection } from '../../_lib/http.js';
 import { checkRateLimit } from '../../_lib/rateLimit.js';
 import { createSessionCookies, getAuthenticatedSession } from '../../_lib/session.js';
 
@@ -209,10 +210,23 @@ export async function handleMembers(req: VercelRequest, res: VercelResponse): Pr
           `UPDATE farm_memberships SET revoked_at = NOW(), updated_at = NOW() WHERE farm_id = $1 AND user_id = $2`,
           [farmId, targetUserId]
         );
-        await client.query(
-          `UPDATE user_sessions SET revoked_at = NOW() WHERE user_id = $1 AND revoked_at IS NULL`,
-          [targetUserId]
+        // Only revoke global sessions for device-only accounts that have no other active farm memberships
+        const targetInfoRes = await client.query<{ is_device_account: boolean; other_active_count: string }>(
+          `SELECT u.is_device_account,
+                  (SELECT COUNT(*)::text
+                   FROM farm_memberships fm
+                   WHERE fm.user_id = u.id AND fm.farm_id <> $2 AND fm.revoked_at IS NULL) AS other_active_count
+           FROM users u
+           WHERE u.id = $1`,
+          [targetUserId, farmId]
         );
+        const targetInfo = targetInfoRes.rows[0];
+        if (targetInfo?.is_device_account && Number(targetInfo.other_active_count || 0) === 0) {
+          await client.query(
+            `UPDATE user_sessions SET revoked_at = NOW() WHERE user_id = $1 AND revoked_at IS NULL`,
+            [targetUserId]
+          );
+        }
       } else if (action === 'restore') {
         await client.query(
           `UPDATE farm_memberships SET revoked_at = NULL, updated_at = NOW() WHERE farm_id = $1 AND user_id = $2`,
@@ -325,12 +339,25 @@ export async function handleInvites(req: VercelRequest, res: VercelResponse): Pr
       sendJson(res, 400, { ok: false, error: 'invite_id y farm_id requeridos' });
       return;
     }
-    await withUserTransaction(session.userId, async (client) => {
+    const revoked = await withUserTransaction(session.userId, async (client) => {
+      const meRes = await client.query<{ role: string }>(
+        `SELECT role FROM farm_memberships WHERE farm_id = $1 AND user_id = $2 AND revoked_at IS NULL`,
+        [rawFarmId, session.userId]
+      );
+      const myRole = meRes.rows[0]?.role;
+      if (!myRole || (myRole !== 'owner' && myRole !== 'admin')) {
+        return { ok: false as const, status: 403, error: 'Solo propietario o administrador puede revocar códigos.' };
+      }
       await client.query(
         `UPDATE farm_invites SET revoked_at = NOW() WHERE id = $1 AND farm_id = $2`,
         [rawId, rawFarmId]
       );
+      return { ok: true as const };
     });
+    if (!revoked.ok) {
+      sendJson(res, revoked.status, { ok: false, error: revoked.error });
+      return;
+    }
     sendJson(res, 200, { ok: true });
     return;
   }
@@ -344,7 +371,15 @@ export async function handleJoinCode(req: VercelRequest, res: VercelResponse): P
     return;
   }
 
-  const rl = await checkRateLimit(`farm_join:${req.socket?.remoteAddress || 'ip'}`, 10, 300, 600);
+  const existingSession = await getAuthenticatedSession(req).catch(() => null);
+  const csrf = verifyCsrfProtection(req, existingSession?.csrfTokenHash);
+  if (!csrf.ok) {
+    sendJson(res, 403, { ok: false, error: 'Validación CSRF fallida' });
+    return;
+  }
+
+  const ipHash = hashIp(getClientIp(req), getServerPepper());
+  const rl = await checkRateLimit(`farm_join:${ipHash}`, 10, 300, 600);
   if (!rl.allowed) {
     res.setHeader('Retry-After', String(rl.retryAfterSeconds));
     sendJson(res, 429, { ok: false, error: 'Demasiados intentos. Espera unos minutos.' });
@@ -359,7 +394,6 @@ export async function handleJoinCode(req: VercelRequest, res: VercelResponse): P
 
   const normalizedCode = parsed.data.code.replace(/[^A-Z0-9]/gi, '').toUpperCase();
   const codeHash = sha256(normalizedCode);
-  const existingSession = await getAuthenticatedSession(req).catch(() => null);
 
   try {
     const joined = await withTransaction(async (client) => {
@@ -388,8 +422,31 @@ export async function handleJoinCode(req: VercelRequest, res: VercelResponse): P
       let targetUserId = existingSession?.userId || null;
       let userFullName = existingSession?.fullName || parsed.data.fullName;
 
+      if (targetUserId) {
+        const currentMembership = await client.query<{ role: string; revoked_at: Date | null }>(
+          `SELECT role, revoked_at FROM farm_memberships WHERE farm_id = $1 AND user_id = $2`,
+          [invite.farm_id, targetUserId]
+        );
+        if (currentMembership.rows[0]?.role === 'owner' && !currentMembership.rows[0].revoked_at) {
+          return { ok: false as const, error: 'Ya eres el propietario de esta finca.', status: 400 };
+        }
+      }
+
       if (!targetUserId) {
         const optionalEmail = parsed.data.email?.trim().toLowerCase() || null;
+        if (optionalEmail) {
+          const dupEmail = await client.query<{ id: string }>(
+            `SELECT id FROM users WHERE LOWER(email) = $1 AND deleted_at IS NULL LIMIT 1`,
+            [optionalEmail]
+          );
+          if (dupEmail.rowCount && dupEmail.rowCount > 0) {
+            return {
+              ok: false as const,
+              error: 'Ese correo ya está registrado. Inicia sesión primero y luego únete con el código de finca.',
+              status: 409,
+            };
+          }
+        }
         const userIns = await client.query<{ id: string }>(
           `INSERT INTO users (
              email, email_verified, full_name, role, status, is_device_account, device_label, created_by_user_id
@@ -471,7 +528,15 @@ export async function handleAuditLog(req: VercelRequest, res: VercelResponse): P
     return;
   }
 
-  const logs = await withUserTransaction(session.userId, async (client) => {
+  const result = await withUserTransaction(session.userId, async (client) => {
+    const meRes = await client.query<{ role: string }>(
+      `SELECT role FROM farm_memberships WHERE farm_id = $1 AND user_id = $2 AND revoked_at IS NULL`,
+      [farmId, session.userId]
+    );
+    const myRole = meRes.rows[0]?.role;
+    if (!myRole || (myRole !== 'owner' && myRole !== 'admin')) {
+      return { forbidden: true as const, logs: [] };
+    }
     const resRows = await client.query<{
       id: string;
       actor_name: string | null;
@@ -490,20 +555,28 @@ export async function handleAuditLog(req: VercelRequest, res: VercelResponse): P
        LIMIT 50`,
       [farmId]
     );
-    return resRows.rows.map((r) => ({
-      id: r.id,
-      actorName: r.actor_name || 'Usuario',
-      actorRole: r.actor_role || 'member',
-      entityType: r.entity_type,
-      entityId: r.entity_id,
-      actionType: r.action_type,
-      changedFields: r.changed_fields || [],
-      summary: r.summary || {},
-      createdAt: r.created_at.toISOString(),
-    }));
+    return {
+      forbidden: false as const,
+      logs: resRows.rows.map((r) => ({
+        id: r.id,
+        actorName: r.actor_name || 'Usuario',
+        actorRole: r.actor_role || 'member',
+        entityType: r.entity_type,
+        entityId: r.entity_id,
+        actionType: r.action_type,
+        changedFields: r.changed_fields || [],
+        summary: r.summary || {},
+        createdAt: r.created_at.toISOString(),
+      })),
+    };
   });
+
+  if (result.forbidden) {
+    sendJson(res, 403, { ok: false, error: 'Solo propietario o administrador puede ver la auditoría.' });
+    return;
+  }
 
   // Ensure query is imported/used cleanly if needed
   void query;
-  sendJson(res, 200, { ok: true, logs });
+  sendJson(res, 200, { ok: true, logs: result.logs });
 }
