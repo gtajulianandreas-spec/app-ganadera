@@ -5,6 +5,7 @@ import { hashIp } from '../_lib/crypto.js';
 import { getServerPepper } from '../_lib/env.js';
 import { getClientIp, parseJsonBody, sendJson, verifyCsrfProtection } from '../_lib/http.js';
 import { checkRateLimit } from '../_lib/rateLimit.js';
+import { logWarn } from '../_lib/logger.js';
 import { getAuthenticatedSession } from '../_lib/session.js';
 
 const AiChatSchema = z.object({
@@ -188,7 +189,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
 
     sendJson(res, 200, { ok: true, text, aiTier });
   } catch (err) {
-    console.warn('[AI CHAT FALLBACK]', err);
+    logWarn('ai_chat_fallback', { err });
     sendJson(res, 200, { ok: true, fallback: true });
   }
 }

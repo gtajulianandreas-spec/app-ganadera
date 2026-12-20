@@ -11,6 +11,7 @@ import { isSuperAdminEmail } from '../_lib/env.js';
 import { parseJsonBody, sendJson, verifyCsrfProtection } from '../_lib/http.js';
 import { getAuthenticatedSession } from '../_lib/session.js';
 import { recordSecurityEvent } from '../_lib/audit.js';
+import { logError } from '../_lib/logger.js';
 
 const AdminUpdateCatalogSchema = z.object({
   promoActive: z.boolean().optional(),
@@ -240,7 +241,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
 
     sendJson(res, 404, { ok: false, error: 'Billing endpoint not found.' });
   } catch (err) {
-    console.error('[BILLING ERROR]', err);
+    logError('billing_error', err);
     sendJson(res, 500, { ok: false, error: 'Error interno en el módulo de licencias.' });
   }
 }

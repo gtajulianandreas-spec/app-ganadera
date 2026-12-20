@@ -5,6 +5,7 @@ import { sendJson } from '../../_lib/http.js';
 import { checkRateLimit } from '../../_lib/rateLimit.js';
 import { canReadEntityType } from '../../_lib/rbac.js';
 import { getAuthenticatedSession } from '../../_lib/session.js';
+import { logError } from '../../_lib/logger.js';
 
 export default async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
   if (req.method !== 'GET') {
@@ -117,7 +118,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       leaseToken: license?.leaseToken || null,
     });
   } catch (err) {
-    console.error('[SYNC PULL ERROR]', err);
+    logError('sync_pull_error', err);
     sendJson(res, 500, { ok: false, error: 'Error interno al consultar sincronización' });
   }
 }

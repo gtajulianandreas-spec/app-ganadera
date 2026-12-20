@@ -1,6 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { query } from './_lib/db.js';
 import { sendJson } from './_lib/http.js';
+import { logError } from './_lib/logger.js';
 
 export default async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
   if (req.method !== 'GET') {
@@ -29,7 +30,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       timestamp: new Date().toISOString(),
     });
   } catch (err) {
-    console.error('[HEALTHCHECK ERROR]', err);
+    logError('healthcheck_failed', err);
     sendJson(res, 503, {
       ok: false,
       status: 'degraded',

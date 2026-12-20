@@ -14,6 +14,7 @@ import {
   type SyncEntityType,
 } from '../../_lib/rbac.js';
 import { getAuthenticatedSession } from '../../_lib/session.js';
+import { logError } from '../../_lib/logger.js';
 
 const MAX_INLINE_IMAGE_DATA_URL_LENGTH = 35_000;
 const MAX_ACTION_PAYLOAD_BYTES = 65_536;
@@ -356,7 +357,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
 
     sendJson(res, 200, { ok: true, ...result });
   } catch (err) {
-    console.error('[SYNC PUSH ERROR]', err);
+    logError('sync_push_error', err);
     sendJson(res, 500, { ok: false, error: 'Error interno al sincronizar cambios' });
   }
 }

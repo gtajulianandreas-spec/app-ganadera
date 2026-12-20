@@ -6,6 +6,7 @@ import { getAuthenticatedSession } from '../_lib/session.js';
 import { parseJsonBody, sendJson, verifyCsrfProtection } from '../_lib/http.js';
 import { checkRateLimit } from '../_lib/rateLimit.js';
 import { recordSecurityEvent } from '../_lib/audit.js';
+import { logError } from '../_lib/logger.js';
 
 const AdminActionSchema = z.object({
   userId: z.string().uuid(),
@@ -198,7 +199,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
 
     sendJson(res, 404, { ok: false, error: 'Admin endpoint not found.' });
   } catch (err) {
-    console.error('[ADMIN ERROR]', err);
+    logError('admin_error', err);
     sendJson(res, 500, { ok: false, error: 'Error interno en el panel de administración.' });
   }
 }

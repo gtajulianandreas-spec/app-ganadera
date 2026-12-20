@@ -2,6 +2,7 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { sha256, timingSafeEqualHex } from '../_lib/crypto.js';
 import { withTransaction } from '../_lib/db.js';
 import { sendJson } from '../_lib/http.js';
+import { logError } from '../_lib/logger.js';
 
 export default async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
   if (req.method !== 'GET' && req.method !== 'POST') {
@@ -71,7 +72,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       executedAt: new Date().toISOString(),
     });
   } catch (err) {
-    console.error('[INTERNAL CLEANUP ERROR]', err);
+    logError('internal_cleanup_error', err);
     sendJson(res, 500, { ok: false, error: 'Error al ejecutar limpieza TTL' });
   }
 }
