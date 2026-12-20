@@ -1,3 +1,5 @@
+import crypto from 'node:crypto';
+
 export function isProduction(): boolean {
   return process.env.NODE_ENV === 'production' || process.env.VERCEL_ENV === 'production';
 }
@@ -58,8 +60,20 @@ export function getPrivacyPolicyVersion(): string {
 
 export const SUPER_ADMIN_EMAIL = 'julian.carreno.galvis@gmail.com';
 
+export function getAdminEmails(): string[] {
+  const raw = process.env.ADMIN_EMAILS;
+  if (raw && raw.trim().length > 0) {
+    return raw
+      .split(',')
+      .map(e => e.trim().toLowerCase())
+      .filter(Boolean);
+  }
+  return [SUPER_ADMIN_EMAIL];
+}
+
 export function isSuperAdminEmail(email: string | null | undefined): boolean {
-  return Boolean(email && email.toLowerCase() === SUPER_ADMIN_EMAIL);
+  if (!email) return false;
+  return getAdminEmails().includes(email.trim().toLowerCase());
 }
 
 export function isVerifiedSuperAdmin(
@@ -67,4 +81,11 @@ export function isVerifiedSuperAdmin(
   emailVerified: boolean
 ): boolean {
   return emailVerified === true && isSuperAdminEmail(email);
+}
+
+export function getMfaEncryptionKey(): Buffer {
+  const raw =
+    process.env.MFA_ENCRYPTION_KEY ||
+    `${getServerPepper()}:muumoria_mfa_v1`;
+  return crypto.createHash('sha256').update(raw).digest();
 }
