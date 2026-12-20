@@ -1,11 +1,19 @@
 import { db, type FarmSettings } from './index';
 import { syncEngine } from '../sync/engine';
 import type { BackupMetadata } from '../types/sync';
+import {
+  decryptBackupJson,
+  encryptBackupJson,
+  isEncryptedBackupEnvelope,
+} from '../utils/backupCrypto';
 
 export const AUTO_BACKUP_RETENTION_LIMIT = 5;
 const SETTINGS_ID = 'farm_settings';
 
-export async function createFullBackup(description: string = 'Respaldo manual'): Promise<Blob> {
+export async function createFullBackup(
+  description: string = 'Respaldo manual',
+  passphrase?: string
+): Promise<Blob> {
   const [
     farms,
     animals,
@@ -64,8 +72,12 @@ export async function createFullBackup(description: string = 'Respaldo manual'):
     }
   };
 
-  const jsonStr = JSON.stringify(backupData, null, 2);
-  const blob = new Blob([jsonStr], { type: 'application/json' });
+  const rawJson = JSON.stringify(backupData, null, 2);
+  const finalPayload =
+    passphrase && passphrase.trim().length > 0
+      ? JSON.stringify(await encryptBackupJson(rawJson, passphrase.trim()), null, 2)
+      : rawJson;
+  const blob = new Blob([finalPayload], { type: 'application/json' });
 
   // Record backup entry in db
   const backupMeta: BackupMetadata = {
@@ -100,10 +112,33 @@ export function downloadBackupFile(blob: Blob, farmName: string = 'Hacienda') {
   URL.revokeObjectURL(url);
 }
 
-export async function restoreFromBackup(file: File): Promise<{ success: boolean; message: string }> {
+export async function restoreFromBackup(
+  file: File,
+  passphrase?: string
+): Promise<{ success: boolean; message: string; needsPassphrase?: boolean }> {
   try {
     const text = await file.text();
-    const data = JSON.parse(text);
+    let data = JSON.parse(text);
+
+    if (isEncryptedBackupEnvelope(data)) {
+      if (!passphrase || passphrase.trim().length === 0) {
+        return {
+          success: false,
+          needsPassphrase: true,
+          message: 'Este respaldo está cifrado. Ingresa la contraseña para restaurarlo.',
+        };
+      }
+      try {
+        const decryptedText = await decryptBackupJson(data, passphrase.trim());
+        data = JSON.parse(decryptedText);
+      } catch {
+        return {
+          success: false,
+          needsPassphrase: true,
+          message: 'Contraseña incorrecta o archivo cifrado alterado.',
+        };
+      }
+    }
 
     if (!data.tables || !data.metadata || !['MUUMORIA', 'HATERRA', 'APP GANADERA'].includes(data.metadata.app)) {
       throw new Error('El archivo seleccionado no es un respaldo válido de MUUMORIA');

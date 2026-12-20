@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { switchDatabaseTenant } from '../db';
+import { db, purgeUserLocalData, switchDatabaseTenant } from '../db';
 import { saveSignedEntitlementSnapshot } from '../services/billingService';
 import { syncEngine } from '../sync/engine';
 
@@ -70,7 +70,7 @@ interface AuthContextValue {
     code: string
   ) => Promise<{ ok: boolean; error?: string }>;
   register: (payload: RegisterPayload) => Promise<{ ok: boolean; autoVerified?: boolean; message?: string; error?: string }>;
-  logout: () => Promise<void>;
+  logout: (options?: { purgeLocalData?: boolean }) => Promise<void>;
   verifyEmail: (token: string) => Promise<{ ok: boolean; message?: string; error?: string }>;
   forgotPassword: (email: string) => Promise<{ ok: boolean; message?: string; error?: string }>;
   resetPassword: (token: string, newPassword: string) => Promise<{ ok: boolean; message?: string; error?: string }>;
@@ -341,12 +341,37 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  const logout = async () => {
+  const logout = async (options?: { purgeLocalData?: boolean }) => {
+    const currentUserId = user?.id ?? null;
+    let shouldPurge = Boolean(options?.purgeLocalData);
+    if (currentUserId && !shouldPurge) {
+      try {
+        const pendingCount = await db.syncOutbox
+          .where('status')
+          .anyOf(['pending', 'in_flight'])
+          .count();
+        shouldPurge = pendingCount === 0;
+      } catch {
+        shouldPurge = false;
+      }
+    }
+
     await apiFetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
     setUser(null);
     writeCachedUserSnapshot(null);
     setIdentities([]);
     setLatestConsent(null);
+
+    if (currentUserId) {
+      try {
+        localStorage.removeItem(`ag_entitlement_lease_${currentUserId}`);
+      } catch {
+        // ignore storage errors
+      }
+      if (shouldPurge) {
+        await purgeUserLocalData(currentUserId).catch(() => {});
+      }
+    }
   };
 
   const verifyEmail = async (token: string) => {

@@ -196,6 +196,29 @@ export async function switchDatabaseTenant(userId: string | null): Promise<void>
   return run;
 }
 
+/**
+ * Permanently deletes a user's partitioned local IndexedDB database and
+ * user-scoped localStorage keys (sync cursor, offline license lease).
+ */
+export async function purgeUserLocalData(userId: string): Promise<void> {
+  if (!userId) return;
+  const targetName = `AppGanaderaDB_${userId}`;
+  await withBrowserLock('muumoria_tenant_lock', async () => {
+    if (activeDb.name === targetName) {
+      activeDb.close();
+      activeDb = new AppGanaderaDatabase('AppGanaderaDB');
+      await activeDb.open();
+    }
+    await Dexie.delete(targetName);
+  });
+  try {
+    localStorage.removeItem(`ag_sync_seq_${userId}`);
+    localStorage.removeItem(`ag_entitlement_lease_${userId}`);
+  } catch {
+    // ignore storage errors
+  }
+}
+
 export const db: AppGanaderaDatabase = new Proxy({} as AppGanaderaDatabase, {
   get(_target, prop) {
     const value = (activeDb as unknown as Record<string | symbol, unknown>)[prop];

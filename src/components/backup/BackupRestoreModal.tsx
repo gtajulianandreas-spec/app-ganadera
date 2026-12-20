@@ -39,6 +39,8 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
   const [intervalHours, setIntervalHours] = useState<number>(0);
   const [lastAutoTs, setLastAutoTs] = useState<number | undefined>(undefined);
   const [isExporting, setIsExporting] = useState(false);
+  const [backupPassphrase, setBackupPassphrase] = useState('');
+  const [restorePassphrase, setRestorePassphrase] = useState('');
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -88,9 +90,17 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
   const handleCreateAndDownload = async () => {
     setIsExporting(true);
     try {
-      const blob = await createFullBackup(`Respaldo manual (${farmName})`);
+      const blob = await createFullBackup(
+        `Respaldo manual (${farmName})`,
+        backupPassphrase.trim() || undefined
+      );
       downloadBackupFile(blob, farmName);
-      setStatusMessage('Respaldo generado y descargado correctamente en tu equipo.');
+      setStatusMessage(
+        backupPassphrase.trim()
+          ? 'Respaldo cifrado (AES-256-GCM) descargado correctamente.'
+          : 'Respaldo generado y descargado correctamente en tu equipo.'
+      );
+      setBackupPassphrase('');
       await refreshBackups();
     } catch (err: any) {
       setStatusMessage('Error generando el respaldo: ' + err.message);
@@ -111,9 +121,10 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
       return;
     }
 
-    const res = await restoreFromBackup(file);
+    const res = await restoreFromBackup(file, restorePassphrase.trim() || undefined);
     setStatusMessage(res.message);
     if (res.success) {
+      setRestorePassphrase('');
       setTimeout(() => {
         onRestored();
         onClose();
@@ -232,6 +243,13 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
                   Guarda un archivo completo con animales, pesajes y finanzas en tu disco o USB.
                 </span>
               </div>
+              <input
+                type="password"
+                value={backupPassphrase}
+                onChange={(e) => setBackupPassphrase(e.target.value)}
+                placeholder="Contraseña opcional (cifrado AES-256)"
+                className="w-full px-2.5 py-1.5 rounded-lg border border-gray-300 bg-white text-[11px]"
+              />
               <button
                 onClick={handleCreateAndDownload}
                 disabled={isExporting}
@@ -256,6 +274,13 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
                 accept=".backup,.json"
                 className="hidden"
                 onChange={handleRestoreFile}
+              />
+              <input
+                type="password"
+                value={restorePassphrase}
+                onChange={(e) => setRestorePassphrase(e.target.value)}
+                placeholder="Contraseña (solo si está cifrado)"
+                className="w-full px-2.5 py-1.5 rounded-lg border border-gray-300 bg-white text-[11px]"
               />
               <button
                 onClick={() => fileInputRef.current?.click()}
