@@ -31,6 +31,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       return;
     }
 
+    if (!session.email) {
+      sendJson(res, 400, {
+        error: 'Las cuentas de dispositivo sin correo no usan contraseña local. Vincula primero un correo en tu perfil.',
+      });
+      return;
+    }
+
     const rate = await checkRateLimit(`change_pw:${session.userId}`, 5, 900, 1800);
     if (!rate.allowed) {
       res.setHeader('Retry-After', String(rate.retryAfterSeconds));

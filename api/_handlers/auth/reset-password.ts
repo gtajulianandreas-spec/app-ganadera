@@ -1,8 +1,10 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { z } from 'zod';
 import { withTransaction } from '../../_lib/db.js';
-import { sha256, validateAndHashNewPassword } from '../../_lib/crypto.js';
-import { parseJsonBody, sendJson, verifyCsrfProtection } from '../../_lib/http.js';
+import { hashIp, sha256, validateAndHashNewPassword } from '../../_lib/crypto.js';
+import { getServerPepper } from '../../_lib/env.js';
+import { getClientIp, parseJsonBody, sendJson, verifyCsrfProtection } from '../../_lib/http.js';
+import { checkRateLimit } from '../../_lib/rateLimit.js';
 import { recordSecurityEvent } from '../../_lib/audit.js';
 
 const ResetSchema = z.object({
@@ -20,6 +22,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     const csrf = verifyCsrfProtection(req);
     if (!csrf.ok) {
       sendJson(res, 403, { error: 'Solicitud rechazada por política de seguridad.' });
+      return;
+    }
+
+    const ipHash = hashIp(getClientIp(req), getServerPepper());
+    const rate = await checkRateLimit(`reset_pw:${ipHash}`, 10, 900, 1800);
+    if (!rate.allowed) {
+      res.setHeader('Retry-After', String(rate.retryAfterSeconds));
+      sendJson(res, 429, { error: 'Demasiados intentos de restablecimiento. Intenta nuevamente más tarde.' });
       return;
     }
 
