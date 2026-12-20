@@ -56,6 +56,7 @@ export const AccountSecurityModal: React.FC<AccountSecurityModalProps> = ({ onCl
   const [showMfaDisable, setShowMfaDisable] = useState(false);
 
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
+  const [deletePassword, setDeletePassword] = useState('');
   const [isPrivacyOpen, setIsPrivacyOpen] = useState(false);
   const [statusMsg, setStatusMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -205,14 +206,22 @@ export const AccountSecurityModal: React.FC<AccountSecurityModalProps> = ({ onCl
 
   const handleDeleteAccount = async () => {
     if (deleteConfirmText !== 'ELIMINAR MI CUENTA') return;
+    setStatusMsg(null);
     setIsSubmitting(true);
     try {
-      const res = await apiFetch('/api/account/profile', { method: 'DELETE' });
+      const res = await apiFetch('/api/account/profile', {
+        method: 'DELETE',
+        body: JSON.stringify({
+          confirmText: deleteConfirmText,
+          currentPassword: hasPasswordIdentity ? deletePassword : undefined,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
       if (res.ok) {
-        await logout();
+        await logout({ purgeLocalData: true });
         onClose();
       } else {
-        setStatusMsg({ type: 'err', text: 'No se pudo completar la eliminación de cuenta.' });
+        setStatusMsg({ type: 'err', text: data.error || 'No se pudo completar la eliminación de cuenta.' });
       }
     } catch {
       setStatusMsg({ type: 'err', text: 'Sin conexión a internet.' });
@@ -749,16 +758,26 @@ export const AccountSecurityModal: React.FC<AccountSecurityModalProps> = ({ onCl
                     type="button"
                     disabled={isOffline}
                     onClick={async () => {
-                      const res = await apiFetch('/api/account/profile');
-                      if (!res.ok) return;
-                      const data = await res.json();
-                      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-                      const url = URL.createObjectURL(blob);
-                      const a = document.createElement('a');
-                      a.href = url;
-                      a.download = `muumoria-datos-cuenta-${new Date().toISOString().slice(0, 10)}.json`;
-                      a.click();
-                      URL.revokeObjectURL(url);
+                      setStatusMsg(null);
+                      try {
+                        const res = await apiFetch('/api/account/profile');
+                        if (!res.ok) {
+                          const err = await res.json().catch(() => ({}));
+                          setStatusMsg({ type: 'err', text: err.error || 'No se pudieron exportar tus datos.' });
+                          return;
+                        }
+                        const data = await res.json();
+                        const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement('a');
+                        a.href = url;
+                        a.download = `muumoria-datos-cuenta-${new Date().toISOString().slice(0, 10)}.json`;
+                        a.click();
+                        URL.revokeObjectURL(url);
+                        setStatusMsg({ type: 'ok', text: 'Exportación JSON descargada correctamente.' });
+                      } catch {
+                        setStatusMsg({ type: 'err', text: 'Sin conexión para exportar tus datos.' });
+                      }
                     }}
                     className="px-3 py-1.5 rounded-lg border border-gray-300 bg-white hover:bg-gray-100 text-[11px] font-bold text-gray-800 disabled:opacity-50"
                   >
@@ -778,6 +797,15 @@ export const AccountSecurityModal: React.FC<AccountSecurityModalProps> = ({ onCl
                     </p>
                   </div>
                 </div>
+                {hasPasswordIdentity && (
+                  <input
+                    type="password"
+                    value={deletePassword}
+                    onChange={e => setDeletePassword(e.target.value)}
+                    placeholder="Contraseña actual para confirmar"
+                    className="w-full px-3 py-2 bg-white border border-rose-300 rounded-xl text-xs"
+                  />
+                )}
                 <input
                   type="text"
                   value={deleteConfirmText}
@@ -787,7 +815,12 @@ export const AccountSecurityModal: React.FC<AccountSecurityModalProps> = ({ onCl
                 />
                 <button
                   type="button"
-                  disabled={deleteConfirmText !== 'ELIMINAR MI CUENTA' || isSubmitting || isOffline}
+                  disabled={
+                    deleteConfirmText !== 'ELIMINAR MI CUENTA' ||
+                    (hasPasswordIdentity && !deletePassword) ||
+                    isSubmitting ||
+                    isOffline
+                  }
                   onClick={handleDeleteAccount}
                   className="inline-flex items-center px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold disabled:opacity-40"
                 >

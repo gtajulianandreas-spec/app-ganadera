@@ -1,6 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { z } from 'zod';
-import { query, withTransaction } from '../../_lib/db.js';
+import { query, withTransaction, withUserTransaction } from '../../_lib/db.js';
+import { canReadEntityType } from '../../_lib/rbac.js';
 import { generateSecureToken, hashIp, sha256, verifyPassword } from '../../_lib/crypto.js';
 import { getAppBaseUrl, getPrivacyPolicyVersion, getServerPepper } from '../../_lib/env.js';
 import { getClientIp, getUserAgent, parseJsonBody, sendJson, verifyCsrfProtection } from '../../_lib/http.js';
@@ -24,17 +25,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       return;
     }
 
-    const csrf = verifyCsrfProtection(req, session.csrfTokenHash);
-    if (!csrf.ok) {
-      sendJson(res, 403, { error: 'Token CSRF inválido.' });
-      return;
-    }
-
     if (req.method === 'GET') {
-      const [userRes, identitiesRes, consentsRes, farmsRes] = await Promise.all([
+      const [userRes, identitiesRes, consentsRes, farmsRes, entitlementRes, entities] = await Promise.all([
         query<{
           id: string;
-          email: string;
+          email: string | null;
           email_verified: boolean;
           full_name: string;
           role: string;
@@ -66,9 +61,53 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
           [session.userId]
         ),
         query<{ farm_id: string; role: string; created_at: string }>(
-          `SELECT farm_id, role, created_at FROM farm_memberships WHERE user_id = $1`,
+          `SELECT farm_id, role, created_at FROM farm_memberships WHERE user_id = $1 AND revoked_at IS NULL`,
           [session.userId]
         ),
+        query<{
+          plan_id: string | null;
+          provider: string;
+          status: string;
+          currency: string;
+          is_lifetime: boolean;
+          current_period_end: string | null;
+        }>(
+          `SELECT plan_id, provider, status, currency, is_lifetime, current_period_end
+           FROM user_entitlements
+           WHERE user_id = $1`,
+          [session.userId]
+        ).catch(() => ({ rows: [] })),
+        withUserTransaction(session.userId, async (client) => {
+          const resRows = await client.query<{
+            farm_id: string;
+            entity_type: string;
+            entity_id: string;
+            payload: Record<string, unknown>;
+            deleted_at: Date | null;
+            updated_at: Date;
+            member_role: string;
+          }>(
+            `SELECT fe.farm_id, fe.entity_type, fe.entity_id, fe.payload, fe.deleted_at, fe.updated_at, fm.role AS member_role
+             FROM farm_entities fe
+             INNER JOIN farm_memberships fm
+               ON fm.farm_id = fe.farm_id
+              AND fm.user_id = $1
+              AND fm.revoked_at IS NULL
+             ORDER BY fe.farm_id, fe.entity_type, fe.updated_at DESC
+             LIMIT 5000`,
+            [session.userId]
+          );
+          return resRows.rows
+            .filter(r => canReadEntityType(r.member_role, r.entity_type))
+            .map(r => ({
+              farmId: r.farm_id,
+              entityType: r.entity_type,
+              entityId: r.entity_id,
+              deleted: r.deleted_at !== null,
+              updatedAt: r.updated_at,
+              payload: r.payload,
+            }));
+        }).catch(() => []),
       ]);
 
       await recordSecurityEvent(req, 'account_data_exported', session.userId);
@@ -79,7 +118,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
         identities: identitiesRes.rows,
         consents: consentsRes.rows,
         farmMemberships: farmsRes.rows,
+        entitlement: entitlementRes.rows[0] || null,
+        farmEntities: entities,
       });
+      return;
+    }
+
+    const csrf = verifyCsrfProtection(req, session.csrfTokenHash);
+    if (!csrf.ok) {
+      sendJson(res, 403, { error: 'Token CSRF inválido.' });
       return;
     }
 
@@ -181,6 +228,24 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     }
 
     if (req.method === 'DELETE') {
+      const deleteBody = parseJsonBody<{ confirmText?: string; currentPassword?: string }>(req);
+      if (deleteBody.confirmText !== 'ELIMINAR MI CUENTA') {
+        sendJson(res, 400, { error: 'Debes confirmar escribiendo "ELIMINAR MI CUENTA".' });
+        return;
+      }
+
+      const pwIdentity = await query<{ password_hash: string | null }>(
+        `SELECT password_hash FROM user_identities WHERE user_id = $1 AND provider = 'password'`,
+        [session.userId]
+      );
+      const existingHash = pwIdentity.rows[0]?.password_hash;
+      if (existingHash) {
+        if (!deleteBody.currentPassword || !(await verifyPassword(existingHash, deleteBody.currentPassword))) {
+          sendJson(res, 401, { error: 'Ingresa tu contraseña actual para confirmar la eliminación.' });
+          return;
+        }
+      }
+
       const anonymizedEmail = `deleted_${session.userId}@anon.muumoria.local`;
       await withTransaction(async (client) => {
         await client.query(`SELECT set_config('app.current_user_id', $1, true)`, [session.userId]);
@@ -190,8 +255,22 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
            WHERE fe.owner_user_id = $1
              AND NOT EXISTS (
                SELECT 1 FROM farm_memberships fm
-               WHERE fm.farm_id = fe.farm_id AND fm.user_id <> $1
+               WHERE fm.farm_id = fe.farm_id
+                 AND fm.user_id <> $1
+                 AND fm.revoked_at IS NULL
              )`,
+          [session.userId]
+        );
+        await client.query(`DELETE FROM farm_invites WHERE created_by_user_id = $1`, [session.userId]);
+        await client.query(`DELETE FROM user_entitlements WHERE user_id = $1`, [session.userId]);
+        await client.query(`DELETE FROM user_mfa_recovery_codes WHERE user_id = $1`, [session.userId]);
+        await client.query(`DELETE FROM mfa_challenges WHERE user_id = $1`, [session.userId]);
+        await client.query(
+          `UPDATE farm_entity_audit_logs SET actor_name = 'Usuario Eliminado' WHERE actor_user_id = $1`,
+          [session.userId]
+        );
+        await client.query(
+          `UPDATE privacy_consents SET user_agent = NULL WHERE user_id = $1`,
           [session.userId]
         );
         await client.query(`DELETE FROM farm_memberships WHERE user_id = $1`, [session.userId]);
@@ -206,6 +285,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
                email_verified = FALSE,
                full_name = 'Usuario Eliminado',
                avatar_url = NULL,
+               device_label = NULL,
+               mfa_enabled = FALSE,
+               mfa_secret_enc = NULL,
                status = 'deleted',
                deleted_at = NOW(),
                updated_at = NOW()
@@ -218,7 +300,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       clearSessionCookies(res);
       sendJson(res, 200, {
         ok: true,
-        message: 'Tu cuenta y datos personales han sido eliminados/anonimizados conforme a la Ley 1581 de 2012.',
+        message: 'Tu cuenta y datos personales han sido eliminados o anonimizados.',
       });
       return;
     }
