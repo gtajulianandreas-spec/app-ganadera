@@ -282,6 +282,22 @@ export async function getBillingCatalog(): Promise<{
   }
 }
 
+export async function isActiveFarmMember(userId: string, farmId: string): Promise<boolean> {
+  if (!userId || !farmId) return false;
+  try {
+    const res = await query<{ role: string }>(
+      `SELECT role
+       FROM farm_memberships
+       WHERE farm_id = $1 AND user_id = $2 AND revoked_at IS NULL
+       LIMIT 1`,
+      [farmId, userId]
+    );
+    return Boolean(res.rowCount && res.rowCount > 0);
+  } catch {
+    return false;
+  }
+}
+
 export async function resolveEffectiveEntitlement(
   userId: string,
   farmId?: string | null
@@ -300,29 +316,36 @@ export async function resolveEffectiveEntitlement(
   const promoNotExpired =
     config.promoActive && (!config.promoEndsAt || new Date(config.promoEndsAt) > now);
 
+  let effectiveFarmId: string | null = null;
   let billingUserId = userId;
   let inheritedFromOwner = false;
   let farmOwnerName: string | null = null;
 
   if (farmId) {
-    try {
-      const ownerRes = await query<{ user_id: string; full_name: string }>(
-        `SELECT fm.user_id, u.full_name
-         FROM farm_memberships fm
-         INNER JOIN users u ON u.id = fm.user_id
-         WHERE fm.farm_id = $1 AND fm.role = 'admin'
-         ORDER BY fm.created_at ASC
-         LIMIT 1`,
-        [farmId]
-      );
-      const owner = ownerRes.rows[0];
-      if (owner && owner.user_id !== userId) {
-        billingUserId = owner.user_id;
-        inheritedFromOwner = true;
-        farmOwnerName = owner.full_name;
+    const isMember = await isActiveFarmMember(userId, farmId);
+    if (isMember) {
+      effectiveFarmId = farmId;
+      try {
+        const ownerRes = await query<{ user_id: string; full_name: string }>(
+          `SELECT fm.user_id, u.full_name
+           FROM farm_memberships fm
+           INNER JOIN users u ON u.id = fm.user_id
+           WHERE fm.farm_id = $1
+             AND fm.revoked_at IS NULL
+             AND fm.role IN ('owner', 'admin')
+           ORDER BY CASE WHEN fm.role = 'owner' THEN 0 ELSE 1 END, fm.created_at ASC
+           LIMIT 1`,
+          [farmId]
+        );
+        const owner = ownerRes.rows[0];
+        if (owner && owner.user_id !== userId) {
+          billingUserId = owner.user_id;
+          inheritedFromOwner = true;
+          farmOwnerName = owner.full_name;
+        }
+      } catch {
+        // Fallback to self user if farm owner lookup unavailable
       }
-    } catch {
-      // Fallback to self user if farm lookup unavailable
     }
   }
 
@@ -389,7 +412,7 @@ export async function resolveEffectiveEntitlement(
 
   const entitlement: EffectiveEntitlementDTO = {
     userId,
-    farmId: farmId ?? null,
+    farmId: effectiveFarmId,
     planId: row?.plan_id ?? (promoNotExpired ? 'promo_free' : null),
     provider: row?.provider ?? 'promo',
     status,

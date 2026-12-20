@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { withTransaction } from '../_lib/db.js';
 import {
   getBillingCatalog,
+  isActiveFarmMember,
   recordBillingAuditTx,
   resolveEffectiveEntitlement,
 } from '../_lib/billing.js';
@@ -76,7 +77,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
         return;
       }
       const rawFarmId = Array.isArray(req.query.farmId) ? req.query.farmId[0] : req.query.farmId;
-      const resolved = await resolveEffectiveEntitlement(session.userId, rawFarmId || null);
+      const scopedFarmId = typeof rawFarmId === 'string' && rawFarmId.trim() ? rawFarmId.trim() : null;
+      if (scopedFarmId && !(await isActiveFarmMember(session.userId, scopedFarmId))) {
+        sendJson(res, 403, { ok: false, error: 'No perteneces a esta finca.' });
+        return;
+      }
+      const resolved = await resolveEffectiveEntitlement(session.userId, scopedFarmId);
       sendJson(res, 200, { ok: true, ...resolved });
       return;
     }
@@ -87,7 +93,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
         sendJson(res, 401, { ok: false, error: 'Autenticación requerida.' });
         return;
       }
-      if (!isSuperAdminEmail(session.email)) {
+      if (!isSuperAdminEmail(session.email) || !session.emailVerified) {
         await recordSecurityEvent(req, 'admin_access_denied', session.userId, {
           attemptedAction: 'billing_admin_catalog',
         });
