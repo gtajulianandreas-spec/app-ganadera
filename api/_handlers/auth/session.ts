@@ -1,7 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { query } from '../../_lib/db.js';
 import { resolveEffectiveEntitlement } from '../../_lib/billing.js';
-import { isSuperAdminEmail } from '../../_lib/env.js';
+import { isVerifiedSuperAdmin } from '../../_lib/env.js';
 import { sendJson } from '../../_lib/http.js';
 import { getAuthenticatedSession } from '../../_lib/session.js';
 
@@ -49,7 +49,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
         role: session.role,
         isDeviceAccount: session.isDeviceAccount,
         deviceLabel: session.deviceLabel,
-        isAdmin: isSuperAdminEmail(session.email),
+        isAdmin: isVerifiedSuperAdmin(session.email, session.emailVerified),
       },
       identities: identitiesRes.rows.map(i => ({
         provider: i.provider,

@@ -61,3 +61,10 @@ export const SUPER_ADMIN_EMAIL = 'julian.carreno.galvis@gmail.com';
 export function isSuperAdminEmail(email: string | null | undefined): boolean {
   return Boolean(email && email.toLowerCase() === SUPER_ADMIN_EMAIL);
 }
+
+export function isVerifiedSuperAdmin(
+  email: string | null | undefined,
+  emailVerified: boolean
+): boolean {
+  return emailVerified === true && isSuperAdminEmail(email);
+}

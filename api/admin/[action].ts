@@ -1,9 +1,10 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { z } from 'zod';
 import { query } from '../_lib/db.js';
-import { isSuperAdminEmail } from '../_lib/env.js';
+import { isVerifiedSuperAdmin } from '../_lib/env.js';
 import { getAuthenticatedSession } from '../_lib/session.js';
 import { parseJsonBody, sendJson, verifyCsrfProtection } from '../_lib/http.js';
+import { checkRateLimit } from '../_lib/rateLimit.js';
 import { recordSecurityEvent } from '../_lib/audit.js';
 
 const AdminActionSchema = z.object({
@@ -27,7 +28,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       return;
     }
 
-    if (!isSuperAdminEmail(auth.email)) {
+    if (!isVerifiedSuperAdmin(auth.email, auth.emailVerified)) {
       await recordSecurityEvent(req, 'admin_access_denied', auth.userId, {
         attemptedAction: resolveAction(req),
       });
@@ -140,9 +141,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     }
 
     if (action === 'user-action' && req.method === 'POST') {
-      const csrf = verifyCsrfProtection(req);
+      const csrf = verifyCsrfProtection(req, auth.csrfTokenHash);
       if (!csrf.ok) {
         sendJson(res, 403, { ok: false, error: 'Solicitud rechazada por política de seguridad.' });
+        return;
+      }
+
+      const rl = await checkRateLimit(`admin_action:${auth.userId}`, 30, 300, 600);
+      if (!rl.allowed) {
+        res.setHeader('Retry-After', String(rl.retryAfterSeconds));
+        sendJson(res, 429, { ok: false, error: 'Demasiadas acciones administrativas. Espera unos minutos.' });
         return;
       }
 
