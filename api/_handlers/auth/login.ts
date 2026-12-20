@@ -118,16 +118,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     }
 
     if (!user.email_verified) {
-      if (!process.env.RESEND_API_KEY) {
-        await query(`UPDATE users SET email_verified = TRUE, updated_at = NOW() WHERE id = $1`, [user.id]);
-        user.email_verified = true;
-      } else {
+      if (process.env.RESEND_API_KEY || isSuperAdminEmail(user.email)) {
         sendJson(res, 403, {
           code: 'EMAIL_NOT_VERIFIED',
           error: 'Debes confirmar tu dirección de correo electrónico antes de iniciar sesión.',
         });
         return;
       }
+      // Pre-domain mode (no RESEND_API_KEY) for non-admin accounts:
+      // allow sign-in while keeping email_verified = false honestly in DB and response.
     }
 
     await resetRateLimit(pairRateKey);
@@ -150,7 +149,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
         fullName: user.full_name,
         avatarUrl: user.avatar_url,
         role: user.role,
-        isAdmin: isSuperAdminEmail(user.email),
+        isAdmin: isSuperAdminEmail(user.email) && user.email_verified === true,
       },
     });
   } catch (err) {

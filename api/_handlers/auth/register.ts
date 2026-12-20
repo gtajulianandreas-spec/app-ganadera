@@ -130,34 +130,33 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       html: `<p>Hola <strong>${safeName}</strong>,</p><p>Confirma tu dirección de correo electrónico para activar tu cuenta en <strong>MUUMORIA</strong>:</p><p><a href="${verifyUrl}">Confirmar correo electrónico</a></p><p>Este enlace es de un solo uso y expira en 24 horas.</p>`,
     });
 
-    let autoVerified = false;
-    if (!emailResult.sent) {
-      // If transactional email delivery is unavailable, activate account immediately and invalidate unused token.
-      await withTransaction(async (client) => {
-        await client.query(`UPDATE users SET email_verified = TRUE, updated_at = NOW() WHERE id = $1`, [userId]);
-        await client.query(
-          `UPDATE user_identities SET email_verified = TRUE WHERE user_id = $1 AND provider = 'password'`,
-          [userId]
-        );
-        await client.query(
-          `UPDATE auth_tokens SET used_at = NOW() WHERE user_id = $1 AND type = 'email_verification' AND used_at IS NULL`,
-          [userId]
-        );
+    const hasEmailProvider = Boolean(process.env.RESEND_API_KEY);
+    if (hasEmailProvider && !emailResult.sent) {
+      console.error('[REGISTER EMAIL FAILED] Email provider configured but delivery failed for user:', userId);
+      await recordSecurityEvent(req, 'register_success', userId, {
+        method: 'password',
+        policyVersion,
+        autoVerified: false,
+        emailDeliveryFailed: true,
       });
-      autoVerified = true;
+      sendJson(res, 503, {
+        error: 'No se pudo enviar el correo de verificación en este momento. Intenta de nuevo en unos minutos.',
+      });
+      return;
     }
 
     await recordSecurityEvent(req, 'register_success', userId, {
       method: 'password',
       policyVersion,
-      autoVerified,
+      autoVerified: false,
+      emailProviderConfigured: hasEmailProvider,
     });
     sendJson(res, 200, {
       ok: true,
-      autoVerified,
-      message: autoVerified
-        ? '¡Cuenta creada y activada! Ya puedes iniciar sesión con tu correo y contraseña.'
-        : genericMessage,
+      autoVerified: false,
+      message: hasEmailProvider
+        ? genericMessage
+        : 'Cuenta creada. La verificación por correo se activará cuando se configure el dominio de correo; ya puedes iniciar sesión con tu contraseña.',
     });
   } catch (err) {
     console.error('[REGISTER ERROR]', err);
