@@ -33,6 +33,7 @@ import { generateId } from '../../utils/id';
 import { formatSaveError } from '../../utils/saveError';
 import { readLastPref, saveLastPref } from '../../utils/formPrefs';
 import { computeDailyHerdMilkTotals } from '../../services/productionAnalytics';
+import { AnimalSelect } from '../common/AnimalSelect';
 import { useOptionalAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 
@@ -690,20 +691,14 @@ export const MilkRecordsView: React.FC<MilkRecordsViewProps> = ({
                   </span>
                 </div>
               ) : (
-                <div>
-                  <label className="block font-bold text-gray-700 mb-1">Vaca en Ordeño</label>
-                  <select
-                    value={selectedAnimalId}
-                    onChange={e => setSelectedAnimalId(e.target.value)}
-                    className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl font-medium focus:ring-2 focus:ring-ranch-500"
-                  >
-                    {milkableAnimals.map(a => (
-                      <option key={a.id} value={a.id}>
-                        {a.earTagCode} - {a.name || 'Sin nombre'}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                <AnimalSelect
+                  label="Vaca en Ordeño"
+                  animals={milkableAnimals}
+                  value={selectedAnimalId}
+                  onChange={setSelectedAnimalId}
+                  placeholder="Buscar por chapeta, nombre o RFID..."
+                  emptyMessage="Sin vacas disponibles"
+                />
               )}
 
               <div className="grid grid-cols-2 gap-3">

@@ -12,8 +12,11 @@ import {
 import type { Farm } from '../../types/animal';
 import type { InventoryCategory, InventoryItem } from '../../types/operations';
 import { db } from '../../db';
+import { saveEntityWithOutbox } from '../../db/mutations';
+import { useToast } from '../../context/ToastContext';
 import { applyInventoryMovement } from '../../services/inventoryService';
 import { generateId } from '../../utils/id';
+import { formatSaveError } from '../../utils/saveError';
 
 interface InventoryDashboardProps {
   items: InventoryItem[];
@@ -41,6 +44,7 @@ export const InventoryDashboard: React.FC<InventoryDashboardProps> = ({
   currentFarmId,
   onRefresh,
 }) => {
+  const { showToast } = useToast();
   const [subTab, setSubTab] = useState<'supplies' | 'genetics'>('supplies');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -140,15 +144,27 @@ export const InventoryDashboard: React.FC<InventoryDashboardProps> = ({
       updatedAt: Date.now(),
     };
 
-    await db.inventoryItems.put(newItem);
-    setName('');
-    setBatchNumber('');
-    setExpirationDate('');
-    setSireName('');
-    setBreed('');
-    setIsModalOpen(false);
-    setFeedback(`"${newItem.name}" agregado al inventario (${newItem.stock} ${newItem.unit}).`);
-    onRefresh();
+    try {
+      const itemToSave: InventoryItem = {
+        ...newItem,
+        version: 1,
+      };
+      await saveEntityWithOutbox(db.inventoryItems, 'inventory', 'create', itemToSave);
+      setName('');
+      setBatchNumber('');
+      setExpirationDate('');
+      setSireName('');
+      setBreed('');
+      setIsModalOpen(false);
+      const msg = `"${newItem.name}" agregado al inventario (${newItem.stock} ${newItem.unit}).`;
+      setFeedback(msg);
+      showToast(msg);
+      onRefresh();
+    } catch (err) {
+      const msg = formatSaveError(err, 'No se pudo guardar el insumo.');
+      setFeedback(msg);
+      showToast(msg, 'error');
+    }
   };
 
   const handleQuickMovement = async (item: InventoryItem, type: 'in' | 'out') => {
@@ -164,12 +180,21 @@ export const InventoryDashboard: React.FC<InventoryDashboardProps> = ({
     });
 
     if (res.applied) {
-      await db.inventoryItems.put(res.item);
-      setMovQtyByItem(prev => ({ ...prev, [item.id]: '1' }));
-      setFeedback(
-        `${type === 'in' ? 'Ingreso' : 'Salida'} de ${raw} ${item.unit} en "${item.name}". Stock: ${res.item.stock}.`
-      );
-      onRefresh();
+      try {
+        await saveEntityWithOutbox(db.inventoryItems, 'inventory', 'update', {
+          ...res.item,
+          version: (item.version || 1) + 1,
+        });
+        setMovQtyByItem(prev => ({ ...prev, [item.id]: '1' }));
+        const msg = `${type === 'in' ? 'Ingreso' : 'Salida'} de ${raw} ${item.unit} en "${item.name}". Stock: ${res.item.stock}.`;
+        setFeedback(msg);
+        showToast(msg);
+        onRefresh();
+      } catch (err) {
+        const msg = formatSaveError(err, 'No se pudo registrar el movimiento de inventario.');
+        setFeedback(msg);
+        showToast(msg, 'error');
+      }
     }
   };
 

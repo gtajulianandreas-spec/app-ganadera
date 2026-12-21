@@ -229,33 +229,37 @@ const MainApp: React.FC = () => {
   );
   const displayedInventory = useLiveQuery(
     () =>
-      isGlobal
+      (isGlobal
         ? db.inventoryItems.toArray()
-        : db.inventoryItems.where('farmId').equals(selectedFarmId).toArray(),
+        : db.inventoryItems.where('farmId').equals(selectedFarmId).toArray()
+      ).then(rows => rows.filter(r => !r.deletedAt)),
     [isGlobal, selectedFarmId, tenantKey, tenantVersion],
     [] as InventoryItem[]
   );
   const displayedNutrition = useLiveQuery(
     () =>
-      isGlobal
+      (isGlobal
         ? db.nutritionPlans.toArray()
-        : db.nutritionPlans.where('farmId').equals(selectedFarmId).toArray(),
+        : db.nutritionPlans.where('farmId').equals(selectedFarmId).toArray()
+      ).then(rows => rows.filter(r => !r.deletedAt)),
     [isGlobal, selectedFarmId, tenantKey, tenantVersion],
     [] as NutritionPlan[]
   );
   const displayedTasks = useLiveQuery(
     () =>
-      isGlobal
+      (isGlobal
         ? db.staffTasks.toArray()
-        : db.staffTasks.where('farmId').equals(selectedFarmId).toArray(),
+        : db.staffTasks.where('farmId').equals(selectedFarmId).toArray()
+      ).then(rows => rows.filter(r => !r.deletedAt)),
     [isGlobal, selectedFarmId, tenantKey, tenantVersion],
     [] as FarmTask[]
   );
   const displayedHealthSchedules = useLiveQuery(
     () =>
-      isGlobal
+      (isGlobal
         ? db.healthSchedules.toArray()
-        : db.healthSchedules.where('farmId').equals(selectedFarmId).toArray(),
+        : db.healthSchedules.where('farmId').equals(selectedFarmId).toArray()
+      ).then(rows => rows.filter(r => !r.deletedAt)),
     [isGlobal, selectedFarmId, tenantKey, tenantVersion],
     [] as HealthSchedule[]
   );

@@ -10,7 +10,16 @@ import type { SyncOutboxAction } from '../types/sync';
 import { generateId } from '../utils/id';
 
 const MAX_CLOUD_INLINE_IMAGE_LEN = 35_000;
-const MASTER_TYPES = new Set<SyncOutboxAction['entityType']>(['farm', 'animal', 'lot', 'pasture']);
+const MASTER_TYPES = new Set<SyncOutboxAction['entityType']>([
+  'farm',
+  'animal',
+  'lot',
+  'pasture',
+  'inventory',
+  'nutrition_plan',
+  'farm_task',
+  'health_schedule',
+]);
 
 function getDeviceNodeId(): string {
   try {

@@ -15,7 +15,21 @@ export type SyncEntityType =
   | 'milking'
   | 'weight'
   | 'health'
-  | 'finance';
+  | 'finance'
+  | 'inventory'
+  | 'nutrition_plan'
+  | 'farm_task'
+  | 'health_schedule';
+
+export type MasterEntityType =
+  | 'farm'
+  | 'animal'
+  | 'lot'
+  | 'pasture'
+  | 'inventory'
+  | 'nutrition_plan'
+  | 'farm_task'
+  | 'health_schedule';
 
 export type SyncActionType = 'create' | 'update' | 'delete';
 
@@ -24,6 +38,10 @@ export const MASTER_ENTITY_TYPES: ReadonlySet<SyncEntityType> = new Set([
   'animal',
   'lot',
   'pasture',
+  'inventory',
+  'nutrition_plan',
+  'farm_task',
+  'health_schedule',
 ]);
 
 export const APPEND_ONLY_EVENT_TYPES: ReadonlySet<SyncEntityType> = new Set([
@@ -44,7 +62,7 @@ export const CRITICAL_ANIMAL_FIELDS = [
 export type CriticalAnimalField = (typeof CRITICAL_ANIMAL_FIELDS)[number];
 
 export interface CriticalFieldConflict {
-  entityType: 'animal' | 'farm' | 'lot' | 'pasture';
+  entityType: MasterEntityType;
   entityId: string;
   field: string;
   localValue: unknown;
@@ -88,7 +106,14 @@ export function canMutateEntity(
   if (role === 'worker') {
     if (entityType === 'finance' || entityType === 'farm') return false;
     if (actionType === 'delete') return false;
-    if (entityType === 'animal' || entityType === 'lot' || entityType === 'pasture') {
+    if (
+      entityType === 'animal' ||
+      entityType === 'lot' ||
+      entityType === 'pasture' ||
+      entityType === 'inventory' ||
+      entityType === 'farm_task' ||
+      entityType === 'health_schedule'
+    ) {
       return actionType === 'create' || actionType === 'update';
     }
     return actionType === 'create';
@@ -96,11 +121,23 @@ export function canMutateEntity(
 
   if (role === 'veterinarian') {
     if (entityType === 'finance' || entityType === 'farm') return false;
-    if (actionType === 'delete' && (entityType === 'animal' || entityType === 'lot' || entityType === 'pasture')) {
+    if (
+      actionType === 'delete' &&
+      (entityType === 'animal' ||
+        entityType === 'lot' ||
+        entityType === 'pasture' ||
+        entityType === 'inventory' ||
+        entityType === 'nutrition_plan' ||
+        entityType === 'farm_task' ||
+        entityType === 'health_schedule')
+    ) {
       return false;
     }
     if (entityType === 'health' || entityType === 'reproduction') {
       return actionType === 'create' || actionType === 'delete';
+    }
+    if (entityType === 'inventory' || entityType === 'farm_task' || entityType === 'health_schedule') {
+      return actionType === 'create' || actionType === 'update';
     }
     if (entityType === 'animal') {
       return actionType === 'update';
@@ -150,7 +187,7 @@ function stableEquals(a: unknown, b: unknown): boolean {
  * is authorized (`owner`/`admin`).
  */
 export function mergeMasterPayload(options: {
-  entityType: 'farm' | 'animal' | 'lot' | 'pasture';
+  entityType: MasterEntityType;
   entityId: string;
   existingPayload: Record<string, unknown>;
   existingClocks: Record<string, string>;

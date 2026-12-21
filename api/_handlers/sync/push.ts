@@ -11,6 +11,7 @@ import {
   diffChangedFields,
   mergeMasterPayload,
   type CriticalFieldConflict,
+  type MasterEntityType,
   type SyncEntityType,
 } from '../../_lib/rbac.js';
 import { getAuthenticatedSession } from '../../_lib/session.js';
@@ -31,6 +32,10 @@ const SyncActionSchema = z.object({
     'weight',
     'health',
     'finance',
+    'inventory',
+    'nutrition_plan',
+    'farm_task',
+    'health_schedule',
   ]),
   actionType: z.enum(['create', 'update', 'delete']),
   entityId: z.string().min(1).max(128),
@@ -223,7 +228,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
           MASTER_ENTITY_TYPES.has(action.entityType as SyncEntityType)
         ) {
           const mergeRes = mergeMasterPayload({
-            entityType: action.entityType as 'farm' | 'animal' | 'lot' | 'pasture',
+            entityType: action.entityType as MasterEntityType,
             entityId: action.entityId,
             existingPayload: existing.payload,
             existingClocks: existing.field_clocks || {},

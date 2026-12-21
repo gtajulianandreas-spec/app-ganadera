@@ -31,6 +31,7 @@ import { generateId } from '../../utils/id';
 import { formatSaveError } from '../../utils/saveError';
 import { readLastPref, saveLastPref } from '../../utils/formPrefs';
 import { useToast } from '../../context/ToastContext';
+import { AnimalSelect } from '../common/AnimalSelect';
 
 interface HealthRecordsViewProps {
   healthRecords: HealthRecord[];
@@ -205,7 +206,10 @@ export const HealthRecordsView: React.FC<HealthRecordsViewProps> = ({
             notes: `Aplicación sanitaria a ${selectedAnimal.earTagCode || selectedAnimalId}`,
           });
           if (res.applied) {
-            await db.inventoryItems.put(res.item);
+            await saveEntityWithOutbox(db.inventoryItems, 'inventory', 'update', {
+              ...res.item,
+              version: (invItem.version || 1) + 1,
+            });
           }
         }
       }
@@ -297,10 +301,18 @@ export const HealthRecordsView: React.FC<HealthRecordsViewProps> = ({
       active: true,
       updatedAt: Date.now(),
     };
-    await db.healthSchedules.put(item);
-    setSchName('');
-    setSchProduct('');
-    onRefresh();
+    try {
+      await saveEntityWithOutbox(db.healthSchedules, 'health_schedule', 'create', {
+        ...item,
+        version: 1,
+      });
+      setSchName('');
+      setSchProduct('');
+      showToast('Jornada sanitaria programada.');
+      onRefresh();
+    } catch (err) {
+      showToast(formatSaveError(err, 'No se pudo programar la jornada sanitaria.'), 'error');
+    }
   };
 
   const handleApplyPresetSchedule = async (preset: {
@@ -313,31 +325,43 @@ export const HealthRecordsView: React.FC<HealthRecordsViewProps> = ({
     const targetFarm = currentFarmId !== 'all' ? currentFarmId : animals[0]?.farmId || 'farm-1';
     const d = new Date(`${todayStr}T00:00:00Z`);
     d.setUTCDate(d.getUTCDate() + 7);
-    await db.healthSchedules.put({
-      id: generateId('sch'),
-      farmId: targetFarm,
-      name: preset.name,
-      type: preset.type,
-      targetCategory: preset.targetCategory,
-      intervalDays: preset.intervalDays,
-      nextDueDate: d.toISOString().split('T')[0],
-      productSuggestion: preset.productSuggestion,
-      active: true,
-      updatedAt: Date.now(),
-    });
-    onRefresh();
+    try {
+      await saveEntityWithOutbox(db.healthSchedules, 'health_schedule', 'create', {
+        id: generateId('sch'),
+        farmId: targetFarm,
+        name: preset.name,
+        type: preset.type,
+        targetCategory: preset.targetCategory,
+        intervalDays: preset.intervalDays,
+        nextDueDate: d.toISOString().split('T')[0],
+        productSuggestion: preset.productSuggestion,
+        active: true,
+        updatedAt: Date.now(),
+        version: 1,
+      });
+      showToast(`Protocolo "${preset.name}" agregado al calendario.`);
+      onRefresh();
+    } catch (err) {
+      showToast(formatSaveError(err, 'No se pudo agregar el protocolo.'), 'error');
+    }
   };
 
   const handleMarkScheduleDone = async (sch: HealthSchedule) => {
     const base = new Date(`${todayStr}T00:00:00Z`);
     base.setUTCDate(base.getUTCDate() + sch.intervalDays);
-    await db.healthSchedules.put({
-      ...sch,
-      lastAppliedDate: todayStr,
-      nextDueDate: base.toISOString().split('T')[0],
-      updatedAt: Date.now(),
-    });
-    onRefresh();
+    try {
+      await saveEntityWithOutbox(db.healthSchedules, 'health_schedule', 'update', {
+        ...sch,
+        lastAppliedDate: todayStr,
+        nextDueDate: base.toISOString().split('T')[0],
+        updatedAt: Date.now(),
+        version: (sch.version || 1) + 1,
+      });
+      showToast(`Jornada "${sch.name}" marcada como aplicada.`);
+      onRefresh();
+    } catch (err) {
+      showToast(formatSaveError(err, 'No se pudo actualizar la jornada sanitaria.'), 'error');
+    }
   };
 
   const handlePutInQuarantine = async (e: React.FormEvent) => {
@@ -720,17 +744,14 @@ export const HealthRecordsView: React.FC<HealthRecordsViewProps> = ({
             </div>
           )}
           <form onSubmit={handlePutInQuarantine} className="bg-[#FFFDF9] border border-[#E8E0D0] rounded-[18px] p-4 grid grid-cols-1 sm:grid-cols-4 gap-2.5">
-            <select
+            <AnimalSelect
+              animals={animals.filter(a => a.status === 'active')}
               value={quarAnimalId}
-              onChange={e => setQuarAnimalId(e.target.value)}
-              className="px-2.5 py-2 bg-[#FAF6EF] border border-[#E8E0D0] rounded-[10px]"
-            >
-              {animals.filter(a => a.status === 'active').map(a => (
-                <option key={a.id} value={a.id}>
-                  {a.earTagCode} · {a.name || a.currentStage}
-                </option>
-              ))}
-            </select>
+              onChange={setQuarAnimalId}
+              placeholder="Buscar chapeta o nombre..."
+              emptyMessage="Sin animales activos"
+              compact
+            />
             <input
               type="text"
               value={quarReason}
@@ -1049,21 +1070,14 @@ export const HealthRecordsView: React.FC<HealthRecordsViewProps> = ({
                 </div>
               )}
               <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-semibold text-gray-700 mb-1">Animal</label>
-                  <select
-                    value={selectedAnimalId}
-                    onChange={e => setSelectedAnimalId(e.target.value)}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg text-xs"
-                    required
-                  >
-                    {animals.map(a => (
-                      <option key={a.id} value={a.id}>
-                        {a.earTagCode} - {a.name || a.currentStage}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                <AnimalSelect
+                  label="Animal"
+                  animals={animals}
+                  value={selectedAnimalId}
+                  onChange={setSelectedAnimalId}
+                  placeholder="Buscar chapeta, nombre o RFID..."
+                  renderMeta={a => a.currentStage}
+                />
                 <div>
                   <label className="block font-semibold text-gray-700 mb-1">Fecha de Aplicación</label>
                   <input

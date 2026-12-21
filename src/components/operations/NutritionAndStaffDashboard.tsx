@@ -20,8 +20,10 @@ import type {
 import type { SmartAlertItem } from '../alerts/SmartAlertsModal';
 import { db } from '../../db';
 import { saveEntityWithOutbox } from '../../db/mutations';
+import { useToast } from '../../context/ToastContext';
 import { evaluateDietBalance } from '../../services/nutritionEngine';
 import { generateId } from '../../utils/id';
+import { formatSaveError } from '../../utils/saveError';
 
 interface NutritionAndStaffDashboardProps {
   farm?: Farm;
@@ -42,6 +44,7 @@ export const NutritionAndStaffDashboard: React.FC<NutritionAndStaffDashboardProp
   smartAlerts,
   onRefresh,
 }) => {
+  const { showToast } = useToast();
   const [subTab, setSubTab] = useState<'nutrition' | 'tasks' | 'staff'>('nutrition');
   const [feedback, setFeedback] = useState<string | null>(null);
 
@@ -136,10 +139,21 @@ export const NutritionAndStaffDashboard: React.FC<NutritionAndStaffDashboardProp
       reserveDailyUseKg: reserveDailyKg ? Number(reserveDailyKg) : undefined,
       updatedAt: Date.now(),
     };
-    await db.nutritionPlans.put(plan);
-    setPlanName('');
-    setFeedback(`Dieta "${plan.name}" guardada (${draftPreview.totalDryMatterKg} kg MS/día).`);
-    onRefresh();
+    try {
+      await saveEntityWithOutbox(db.nutritionPlans, 'nutrition_plan', 'create', {
+        ...plan,
+        version: 1,
+      });
+      setPlanName('');
+      const msg = `Dieta "${plan.name}" guardada (${draftPreview.totalDryMatterKg} kg MS/día).`;
+      setFeedback(msg);
+      showToast(msg);
+      onRefresh();
+    } catch (err) {
+      const msg = formatSaveError(err, 'No se pudo guardar el plan de nutrición.');
+      setFeedback(msg);
+      showToast(msg, 'error');
+    }
   };
 
   const handleCreateTask = async (e: React.FormEvent) => {
@@ -155,50 +169,74 @@ export const NutritionAndStaffDashboard: React.FC<NutritionAndStaffDashboardProp
       dueDate: taskDueDate,
       assignedTo: taskAssignedTo || undefined,
       updatedAt: Date.now(),
+      version: 1,
     };
-    await db.staffTasks.put(task);
-    setTaskTitle('');
-    setFeedback(`Tarea "${task.title}" creada.`);
-    onRefresh();
+    try {
+      await saveEntityWithOutbox(db.staffTasks, 'farm_task', 'create', task);
+      setTaskTitle('');
+      const msg = `Tarea "${task.title}" creada.`;
+      setFeedback(msg);
+      showToast(msg);
+      onRefresh();
+    } catch (err) {
+      const msg = formatSaveError(err, 'No se pudo crear la tarea.');
+      setFeedback(msg);
+      showToast(msg, 'error');
+    }
   };
 
   const handleImportAlertsAsTasks = async () => {
     const todayStr = new Date().toISOString().split('T')[0];
     let created = 0;
-    for (const al of smartAlerts.slice(0, 5)) {
-      const exists = staffTasks.some(t => t.title === al.title && t.status !== 'done');
-      if (exists) continue;
-      await db.staffTasks.put({
-        id: generateId('tsk'),
-        farmId: targetFarmId,
-        title: al.title,
-        description: `${al.animalTag ? `${al.animalTag} · ` : ''}${al.subtitle}`,
-        category: al.category === 'pasture' ? 'praderas' : al.category === 'withdrawal' ? 'sanidad' : 'reproduccion',
-        priority: al.severity === 'critical' ? 'high' : 'medium',
-        status: 'pending',
-        dueDate: todayStr,
-        updatedAt: Date.now(),
-      });
-      created += 1;
+    try {
+      for (const al of smartAlerts.slice(0, 5)) {
+        const exists = staffTasks.some(t => t.title === al.title && t.status !== 'done');
+        if (exists) continue;
+        await saveEntityWithOutbox(db.staffTasks, 'farm_task', 'create', {
+          id: generateId('tsk'),
+          farmId: targetFarmId,
+          title: al.title,
+          description: `${al.animalTag ? `${al.animalTag} · ` : ''}${al.subtitle}`,
+          category: al.category === 'pasture' ? 'praderas' : al.category === 'withdrawal' ? 'sanidad' : 'reproduccion',
+          priority: al.severity === 'critical' ? 'high' : 'medium',
+          status: 'pending',
+          dueDate: todayStr,
+          updatedAt: Date.now(),
+          version: 1,
+        });
+        created += 1;
+      }
+      const msg =
+        created > 0
+          ? `Se convirtieron ${created} alertas en tareas asignables.`
+          : 'Las alertas prioritarias ya estaban en el Centro de Tareas.';
+      setFeedback(msg);
+      showToast(msg);
+      onRefresh();
+    } catch (err) {
+      const msg = formatSaveError(err, 'No se pudieron importar las alertas como tareas.');
+      setFeedback(msg);
+      showToast(msg, 'error');
     }
-    setFeedback(
-      created > 0
-        ? `Se convirtieron ${created} alertas en tareas asignables.`
-        : 'Las alertas prioritarias ya estaban en el Centro de Tareas.'
-    );
-    onRefresh();
   };
 
   const handleToggleTaskStatus = async (task: FarmTask) => {
     const nextStatus: FarmTask['status'] =
       task.status === 'done' ? 'pending' : task.status === 'pending' ? 'in_progress' : 'done';
-    await db.staffTasks.put({
-      ...task,
-      status: nextStatus,
-      completedAt: nextStatus === 'done' ? Date.now() : undefined,
-      updatedAt: Date.now(),
-    });
-    onRefresh();
+    try {
+      await saveEntityWithOutbox(db.staffTasks, 'farm_task', 'update', {
+        ...task,
+        status: nextStatus,
+        completedAt: nextStatus === 'done' ? Date.now() : undefined,
+        updatedAt: Date.now(),
+        version: (task.version || 1) + 1,
+      });
+      onRefresh();
+    } catch (err) {
+      const msg = formatSaveError(err, 'No se pudo actualizar el estado de la tarea.');
+      setFeedback(msg);
+      showToast(msg, 'error');
+    }
   };
 
   const handleAddStaffMember = async (e: React.FormEvent) => {

@@ -37,6 +37,10 @@ export interface InventoryItem {
   tankCanister?: string;
   movements: InventoryMovement[];
   updatedAt: number;
+  version?: number;
+  deletedAt?: number;
+  fieldClocks?: Record<string, string>;
+  clientHlc?: string;
 }
 
 export interface DietIngredient {
@@ -64,6 +68,10 @@ export interface NutritionPlan {
   reserveDailyUseKg?: number;
   notes?: string;
   updatedAt: number;
+  version?: number;
+  deletedAt?: number;
+  fieldClocks?: Record<string, string>;
+  clientHlc?: string;
 }
 
 export interface StaffMember {
@@ -97,6 +105,10 @@ export interface FarmTask {
   linkedAnimalId?: string;
   completedAt?: number;
   updatedAt: number;
+  version?: number;
+  deletedAt?: number;
+  fieldClocks?: Record<string, string>;
+  clientHlc?: string;
 }
 
 export interface HealthSchedule {
@@ -112,4 +124,8 @@ export interface HealthSchedule {
   active: boolean;
   notes?: string;
   updatedAt: number;
+  version?: number;
+  deletedAt?: number;
+  fieldClocks?: Record<string, string>;
+  clientHlc?: string;
 }

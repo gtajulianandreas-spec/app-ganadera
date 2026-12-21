@@ -2,7 +2,20 @@ export type SyncStatus = 'idle' | 'syncing' | 'offline' | 'error' | 'success';
 
 export interface SyncOutboxAction {
   id: string; // UUIDv7
-  entityType: 'animal' | 'milking' | 'weight' | 'reproduction' | 'health' | 'finance' | 'lot' | 'pasture' | 'farm';
+  entityType:
+    | 'animal'
+    | 'milking'
+    | 'weight'
+    | 'reproduction'
+    | 'health'
+    | 'finance'
+    | 'lot'
+    | 'pasture'
+    | 'farm'
+    | 'inventory'
+    | 'nutrition_plan'
+    | 'farm_task'
+    | 'health_schedule';
   actionType: 'create' | 'update' | 'delete';
   entityId: string;
   payload: any;
@@ -45,7 +58,15 @@ export interface SyncCursorRecord {
 export interface SyncConflictRecord {
   id: string;
   farmId: string;
-  entityType: 'animal' | 'farm' | 'lot' | 'pasture';
+  entityType:
+    | 'animal'
+    | 'farm'
+    | 'lot'
+    | 'pasture'
+    | 'inventory'
+    | 'nutrition_plan'
+    | 'farm_task'
+    | 'health_schedule';
   entityId: string;
   field: string;
   localValue: unknown;

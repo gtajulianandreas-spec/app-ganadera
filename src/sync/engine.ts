@@ -338,7 +338,15 @@ export class SyncEngine {
           appliedIds?: string[];
           rejected?: Array<{ id: string; reason: string }>;
           conflicts?: Array<{
-            entityType: 'animal' | 'farm' | 'lot' | 'pasture';
+            entityType:
+              | 'animal'
+              | 'farm'
+              | 'lot'
+              | 'pasture'
+              | 'inventory'
+              | 'nutrition_plan'
+              | 'farm_task'
+              | 'health_schedule';
             entityId: string;
             field: string;
             localValue: unknown;
@@ -579,6 +587,10 @@ export class SyncEngine {
       weight: db.weightRecords,
       health: db.healthRecords,
       finance: db.financialRecords,
+      inventory: db.inventoryItems,
+      nutrition_plan: db.nutritionPlans,
+      farm_task: db.staffTasks,
+      health_schedule: db.healthSchedules,
     } as const;
 
     const tables = [...Object.values(tableMap), db.syncOutbox, db.localMedia];

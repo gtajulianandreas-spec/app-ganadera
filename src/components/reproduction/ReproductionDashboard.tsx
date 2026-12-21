@@ -31,6 +31,7 @@ import { useToast } from '../../context/ToastContext';
 import { generateId } from '../../utils/id';
 import { formatSaveError } from '../../utils/saveError';
 import { readLastPref, saveLastPref } from '../../utils/formPrefs';
+import { AnimalSelect } from '../common/AnimalSelect';
 
 interface ReproductionDashboardProps {
   animals: Animal[];
@@ -343,7 +344,10 @@ export const ReproductionDashboard: React.FC<ReproductionDashboardProps> = ({
           notes: `Servicio a ${animal.earTagCode}`,
         });
         if (res.applied) {
-          await db.inventoryItems.put(res.item);
+          await saveEntityWithOutbox(db.inventoryItems, 'inventory', 'update', {
+            ...res.item,
+            version: (tankItem.version || 1) + 1,
+          });
         }
       }
     }
@@ -975,20 +979,15 @@ export const ReproductionDashboard: React.FC<ReproductionDashboardProps> = ({
                   {dryOffError}
                 </div>
               )}
-              <div>
-                <label className="block font-bold text-gray-700 mb-1">Vaca a Secar</label>
-                <select
-                  value={dryOffCowId}
-                  onChange={e => setDryOffCowId(e.target.value)}
-                  className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl font-bold text-gray-900 focus:ring-2 focus:ring-amber-500"
-                >
-                  {animals.filter(a => a.gender === 'female').map(a => (
-                    <option key={a.id} value={a.id}>
-                      {a.earTagCode} - {a.name || 'Sin nombre'} ({a.currentStage})
-                    </option>
-                  ))}
-                </select>
-              </div>
+              <AnimalSelect
+                label="Vaca a Secar"
+                animals={animals.filter(a => a.gender === 'female')}
+                value={dryOffCowId}
+                onChange={setDryOffCowId}
+                placeholder="Buscar chapeta o nombre..."
+                emptyMessage="Sin hembras registradas"
+                renderMeta={a => a.currentStage}
+              />
 
               <div>
                 <label className="block font-bold text-gray-700 mb-1">Fecha Efectiva de Secado</label>
@@ -1069,20 +1068,15 @@ export const ReproductionDashboard: React.FC<ReproductionDashboardProps> = ({
                   {eventError}
                 </div>
               )}
-              <div>
-                <label className="block font-semibold text-[#173B33] mb-1">Hembra receptora / Madre</label>
-                <select
-                  value={selectedAnimalId}
-                  onChange={e => setSelectedAnimalId(e.target.value)}
-                  className="w-full px-3 py-2 bg-[#FAF6EF] border border-[#E8E0D0] rounded-[10px] font-medium text-[#173B33]"
-                >
-                  {animals.filter(a => a.gender === 'female').map(a => (
-                    <option key={a.id} value={a.id}>
-                      {a.earTagCode} - {a.name || 'Sin nombre'} ({a.species})
-                    </option>
-                  ))}
-                </select>
-              </div>
+              <AnimalSelect
+                label="Hembra receptora / Madre"
+                animals={animals.filter(a => a.gender === 'female')}
+                value={selectedAnimalId}
+                onChange={setSelectedAnimalId}
+                placeholder="Buscar chapeta, nombre o RFID..."
+                emptyMessage="Sin hembras registradas"
+                renderMeta={a => a.species}
+              />
 
               <div className="grid grid-cols-2 gap-3">
                 <div>

@@ -28,6 +28,71 @@ describe('Server RBAC Matrix (api/_lib/rbac.ts)', () => {
     expect(canMutateEntity('veterinarian', 'health', 'create')).toBe(true);
     expect(canMutateEntity('veterinarian', 'animal', 'delete')).toBe(false);
   });
+
+  it('supports operational sync tables (inventory, nutrition_plan, farm_task, health_schedule) with strict RBAC', () => {
+    const opsTypes = ['inventory', 'nutrition_plan', 'farm_task', 'health_schedule'] as const;
+    for (const t of opsTypes) {
+      expect(canReadEntityType('owner', t)).toBe(true);
+      expect(canReadEntityType('admin', t)).toBe(true);
+      expect(canReadEntityType('investor', t)).toBe(true);
+      expect(canReadEntityType('worker', t)).toBe(true);
+      expect(canReadEntityType('veterinarian', t)).toBe(true);
+      expect(canReadEntityType('zootechnician', t)).toBe(true);
+
+      expect(canMutateEntity('owner', t, 'create')).toBe(true);
+      expect(canMutateEntity('owner', t, 'update')).toBe(true);
+      expect(canMutateEntity('owner', t, 'delete')).toBe(true);
+      expect(canMutateEntity('investor', t, 'create')).toBe(false);
+      expect(canMutateEntity('worker', t, 'delete')).toBe(false);
+      expect(canMutateEntity('veterinarian', t, 'delete')).toBe(false);
+      expect(canMutateEntity('zootechnician', t, 'update')).toBe(true);
+      expect(canMutateEntity('zootechnician', t, 'delete')).toBe(false);
+    }
+
+    expect(canMutateEntity('worker', 'inventory', 'update')).toBe(true);
+    expect(canMutateEntity('worker', 'farm_task', 'update')).toBe(true);
+    expect(canMutateEntity('worker', 'health_schedule', 'update')).toBe(true);
+    expect(canMutateEntity('veterinarian', 'inventory', 'update')).toBe(true);
+    expect(canMutateEntity('veterinarian', 'health_schedule', 'update')).toBe(true);
+    expect(canMutateEntity('veterinarian', 'farm_task', 'update')).toBe(true);
+  });
+
+  it('merges non-overlapping fields on operational records without critical conflicts', () => {
+    const res = mergeMasterPayload({
+      entityType: 'inventory',
+      entityId: 'inv-1',
+      existingPayload: {
+        id: 'inv-1',
+        farmId: 'f-1',
+        name: 'Aftogan',
+        stock: 18,
+        minStock: 5,
+        updatedAt: 2000,
+      },
+      existingClocks: {
+        stock: '000000000002000:0001:devA',
+        minStock: '000000000001000:0001:devA',
+      },
+      existingVersion: 2,
+      incomingPayload: {
+        id: 'inv-1',
+        farmId: 'f-1',
+        name: 'Aftogan',
+        stock: 20,
+        minStock: 10,
+        updatedAt: 3000,
+      },
+      incomingClocks: {
+        stock: '000000000001000:0001:devB',
+        minStock: '000000000003000:0001:devB',
+      },
+      baseVersion: 1,
+    });
+
+    expect(res.conflicts).toHaveLength(0);
+    expect(res.mergedPayload.stock).toBe(18);
+    expect(res.mergedPayload.minStock).toBe(10);
+  });
 });
 
 describe('Field-Level Merge & Critical Conflict Detection', () => {

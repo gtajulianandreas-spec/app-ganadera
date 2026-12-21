@@ -10,6 +10,7 @@ import { generateId } from '../../utils/id';
 import { formatSaveError } from '../../utils/saveError';
 import { readLastPref, saveLastPref } from '../../utils/formPrefs';
 import { useToast } from '../../context/ToastContext';
+import { AnimalSelect } from '../common/AnimalSelect';
 
 interface WeightRecordsViewProps {
   weights: WeightRecord[];
@@ -421,20 +422,14 @@ export const WeightRecordsView: React.FC<WeightRecordsViewProps> = ({
                   </span>
                 </div>
               ) : (
-                <div>
-                  <label className="block font-bold text-gray-700 mb-1">Seleccionar Animal</label>
-                  <select
-                    value={selectedAnimalId}
-                    onChange={e => setSelectedAnimalId(e.target.value)}
-                    className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl font-medium focus:ring-2 focus:ring-ranch-500"
-                  >
-                    {animals.map(a => (
-                      <option key={a.id} value={a.id}>
-                        {a.earTagCode} - {a.name || 'Sin nombre'} (Actual: {a.currentWeightKg || '—'} kg)
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                <AnimalSelect
+                  label="Seleccionar Animal"
+                  animals={animals}
+                  value={selectedAnimalId}
+                  onChange={setSelectedAnimalId}
+                  placeholder="Buscar por chapeta, nombre o RFID..."
+                  renderMeta={a => `Actual: ${a.currentWeightKg ?? '—'} kg`}
+                />
               )}
 
               {/* Mode Selector: Manual (default) vs Bluetooth */}
