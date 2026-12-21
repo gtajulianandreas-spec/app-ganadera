@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { X, Tag, Save, Radio, Camera, Upload, Trash2, MapPin, Loader2, Plus } from 'lucide-react';
 import type {
   Animal,
@@ -22,6 +22,7 @@ import { getDefaultBreedPhoto, COMMON_CATTLE_BREEDS, samplePhotos } from '../../
 import { GpsService, type GpsCoordinateResult } from '../../services/gpsService';
 import { StageTransitionEngine } from '../../services/stageTransitionEngine';
 import { generateId } from '../../utils/id';
+import { formatSaveError } from '../../utils/saveError';
 
 interface CreateAnimalModalProps {
   lots: Lot[];
@@ -76,7 +77,25 @@ export const CreateAnimalModal: React.FC<CreateAnimalModalProps> = ({
   const [photoUrl, setPhotoUrl] = useState<string | undefined>(undefined);
   const [notes, setNotes] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
   const [gpsLoading, setGpsLoading] = useState(false);
+
+  useEffect(() => {
+    const validFarm =
+      currentFarmId && currentFarmId !== 'all' ? currentFarmId : farms[0]?.id || 'farm-1';
+    if (!selectedFarmId || !farms.some(f => f.id === selectedFarmId)) {
+      setSelectedFarmId(validFarm);
+    }
+  }, [currentFarmId, farms, selectedFarmId]);
+
+  useEffect(() => {
+    const farmLots = lots.filter(l => !l.farmId || l.farmId === selectedFarmId);
+    if (lotId && !farmLots.some(l => l.id === lotId)) {
+      setLotId(farmLots[0]?.id || '');
+    } else if (!lotId && farmLots.length > 0) {
+      setLotId(farmLots[0].id);
+    }
+  }, [lots, selectedFarmId, lotId]);
   const [gpsLocation, setGpsLocation] = useState<GpsCoordinateResult | null>(null);
   const [gpsError, setGpsError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -159,7 +178,7 @@ export const CreateAnimalModal: React.FC<CreateAnimalModalProps> = ({
     const existingTag = await db.animals
       .where('farmId')
       .equals(selectedFarmId)
-      .and(a => a.earTagCode.toLowerCase() === earTagCode.trim().toLowerCase())
+      .and(a => !a.deletedAt && a.earTagCode.toLowerCase() === earTagCode.trim().toLowerCase())
       .first();
 
     if (existingTag) {
@@ -172,6 +191,7 @@ export const CreateAnimalModal: React.FC<CreateAnimalModalProps> = ({
       const existingRfid = await db.animals
         .where('electronicId')
         .equalsIgnoreCase(electronicId.trim())
+        .and(a => !a.deletedAt)
         .first();
       if (existingRfid) {
         setError(`El chip RFID ${electronicId} ya está registrado en la base de datos.`);
@@ -261,10 +281,17 @@ export const CreateAnimalModal: React.FC<CreateAnimalModalProps> = ({
       version: 1
     };
 
-    await saveEntityWithOutbox(db.animals, 'animal', 'create', newAnimal);
-
-    onCreated(newAnimal);
-    onClose();
+    setIsSaving(true);
+    try {
+      await saveEntityWithOutbox(db.animals, 'animal', 'create', newAnimal);
+      onCreated(newAnimal);
+      onClose();
+    } catch (err) {
+      console.error('[CREATE ANIMAL ERROR]', err);
+      setError(formatSaveError(err, 'No se pudo registrar el animal. Intenta de nuevo.'));
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   return (
@@ -894,9 +921,10 @@ export const CreateAnimalModal: React.FC<CreateAnimalModalProps> = ({
             </button>
             <button
               type="submit"
-              className="inline-flex items-center px-5 py-2 text-xs font-bold rounded-xl bg-ranch-600 hover:bg-ranch-700 text-white shadow-xs transition-colors"
+              disabled={isSaving}
+              className="inline-flex items-center px-5 py-2 text-xs font-bold rounded-xl bg-ranch-600 hover:bg-ranch-700 text-white shadow-xs transition-colors disabled:opacity-60"
             >
-              <Save className="w-4 h-4 mr-1.5" />
+              {isSaving ? <Loader2 className="w-4 h-4 mr-1.5 animate-spin" /> : <Save className="w-4 h-4 mr-1.5" />}
               Guardar Animal
             </button>
           </div>

@@ -479,15 +479,9 @@ export const AnimalDetailModal: React.FC<AnimalDetailModalProps> = ({
       const compressed = await VisualSearchService.compressImage(file);
       const photoFeatures = await VisualSearchService.extractFeatures(compressed);
       const now = Date.now();
-      const nextVersion = (animal.version || 1) + 1;
-      await db.animals.update(animal.id, {
-        photoUrl: compressed,
-        photoFeatures,
-        updatedAt: now,
-        version: nextVersion
-      });
-      await syncEngine.queueAction('animal', 'update', animal.id, {
-        ...animal,
+      const nextVersion = (currentAnimal.version || 1) + 1;
+      await saveEntityWithOutbox(db.animals, 'animal', 'update', {
+        ...currentAnimal,
         photoUrl: compressed,
         photoFeatures,
         updatedAt: now,

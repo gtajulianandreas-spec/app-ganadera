@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useState, useEffect } from 'react';
 import {
   Sprout,
   Plus,
@@ -111,6 +111,18 @@ export const PasturesDashboard: React.FC<PasturesDashboardProps> = ({
   const [viewSection, setViewSection] = useState<'paddocks' | 'soils_rain'>('paddocks');
   const [detailTab, setDetailTab] = useState<'rotations' | 'aforos' | 'labors'>('rotations');
   const [soilPastureName, setSoilPastureName] = useState(pastures[0]?.name || 'Potrero Principal');
+
+  useEffect(() => {
+    if (!selectedPastureId || !pastures.some(p => p.id === selectedPastureId)) {
+      setSelectedPastureId(pastures[0]?.id || '');
+    }
+  }, [pastures, selectedPastureId]);
+
+  useEffect(() => {
+    if (pastures.length > 0 && soilPastureName === 'Potrero Principal') {
+      setSoilPastureName(pastures[0].name);
+    }
+  }, [pastures, soilPastureName]);
   const [soilDate, setSoilDate] = useState(() => new Date().toISOString().split('T')[0]);
   const [soilPh, setSoilPh] = useState('5.6');
   const [soilMoPct, setSoilMoPct] = useState('6.2');

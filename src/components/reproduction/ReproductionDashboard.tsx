@@ -1,19 +1,20 @@
-import React, { useState, useMemo } from 'react';
-import { 
-  GitBranch, 
-  Calendar, 
-  AlertTriangle, 
-  CheckCircle2, 
-  Plus, 
-  Clock, 
-  Baby, 
+import React, { useState, useMemo, useEffect } from 'react';
+import {
+  GitBranch,
+  Calendar,
+  AlertTriangle,
+  CheckCircle2,
+  Plus,
+  Clock,
+  Baby,
   BellRing,
   HelpCircle,
   PauseCircle,
   ShieldCheck,
   Syringe,
   Sparkles,
-  ArrowRight
+  ArrowRight,
+  Loader2,
 } from 'lucide-react';
 import type { MaternalOutcome, PregnancyResult, ReproductionEvent, ServiceProtocol } from '../../types/reproduction';
 import type { Animal } from '../../types/animal';
@@ -26,6 +27,7 @@ import { saveEntityWithOutbox } from '../../db/mutations';
 import { resolveAnimalPhoto } from '../../services/samplePhotos';
 import { useFarmContext } from '../../context/FarmContext';
 import { generateId } from '../../utils/id';
+import { formatSaveError } from '../../utils/saveError';
 
 interface ReproductionDashboardProps {
   animals: Animal[];
@@ -101,9 +103,26 @@ export const ReproductionDashboard: React.FC<ReproductionDashboardProps> = ({
 
   // Specialized Dry-off form
   const [dryOffCowId, setDryOffCowId] = useState<string>(animals[0]?.id || '');
-  const [dryOffDate, setDryOffDate] = useState(new Date().toISOString().split('T')[0]);
+  const [dryOffDate, setDryOffDate] = useState(() => new Date().toISOString().split('T')[0]);
   const [dryOffProduct, setDryOffProduct] = useState('Cefalonio Intramamario (Cefa-Dry) + Sellador Bismuto');
   const [dryOffNotes, setDryOffNotes] = useState('Secado brusco con aplicación de tubo en los 4 cuartos');
+  const [dryOffError, setDryOffError] = useState<string | null>(null);
+  const [isSavingEvent, setIsSavingEvent] = useState(false);
+  const [isSavingDryOff, setIsSavingDryOff] = useState(false);
+
+  useEffect(() => {
+    if (!selectedAnimalId || !animals.some(a => a.id === selectedAnimalId)) {
+      const preferred = animals.find(a => a.gender === 'female') || animals[0];
+      setSelectedAnimalId(preferred?.id || '');
+    }
+  }, [animals, selectedAnimalId]);
+
+  useEffect(() => {
+    if (!dryOffCowId || !animals.some(a => a.id === dryOffCowId)) {
+      const preferred = animals.find(a => a.gender === 'female') || animals[0];
+      setDryOffCowId(preferred?.id || '');
+    }
+  }, [animals, dryOffCowId]);
 
   const animalMap = useMemo(() => new Map(animals.map(a => [a.id, a])), [animals]);
   const todayStr = useMemo(() => new Date().toISOString().split('T')[0], []);
@@ -156,7 +175,12 @@ export const ReproductionDashboard: React.FC<ReproductionDashboardProps> = ({
     e.preventDefault();
     setEventError(null);
     const animal = animalMap.get(selectedAnimalId);
-    if (!animal) return;
+    if (!animal) {
+      setEventError('Selecciona una hembra válida antes de guardar el evento reproductivo.');
+      return;
+    }
+    setIsSavingEvent(true);
+    try {
 
     let projectedCalvingDate: string | undefined;
     let mandatoryDryOffDate: string | undefined;
@@ -363,42 +387,59 @@ export const ReproductionDashboard: React.FC<ReproductionDashboardProps> = ({
       }
     }
 
-    setEventNotes('');
-    setCalf1Tag('');
-    setCalf2Tag('');
-    setShowEventModal(false);
-    onRefresh();
+      setEventNotes('');
+      setCalf1Tag('');
+      setCalf2Tag('');
+      setShowEventModal(false);
+      onRefresh();
+    } catch (err) {
+      console.error('[REPRO EVENT SAVE ERROR]', err);
+      setEventError(formatSaveError(err, 'No se pudo guardar el evento reproductivo. Intenta de nuevo.'));
+    } finally {
+      setIsSavingEvent(false);
+    }
   };
 
   const handleSaveDryOff = async (e: React.FormEvent) => {
     e.preventDefault();
+    setDryOffError(null);
     const dryAnimal = animalMap.get(dryOffCowId);
+    if (!dryAnimal) {
+      setDryOffError('Selecciona una vaca válida para registrar el secado.');
+      return;
+    }
 
-    const newEvent: ReproductionEvent = {
-      id: generateId('dry'),
-      farmId: dryAnimal?.farmId,
-      animalId: dryOffCowId,
-      eventType: 'dry_off',
-      date: dryOffDate,
-      dryOffTherapyProduct: dryOffProduct.trim() || undefined,
-      dryOffStatus: 'active_drying',
-      notes: dryOffNotes.trim() || undefined,
-      createdAt: Date.now(),
-      updatedAt: Date.now()
-    };
+    setIsSavingDryOff(true);
+    try {
+      const newEvent: ReproductionEvent = {
+        id: generateId('dry'),
+        farmId: dryAnimal.farmId || activeFarm?.id || 'farm-1',
+        animalId: dryOffCowId,
+        eventType: 'dry_off',
+        date: dryOffDate,
+        dryOffTherapyProduct: dryOffProduct.trim() || undefined,
+        dryOffStatus: 'active_drying',
+        notes: dryOffNotes.trim() || undefined,
+        createdAt: Date.now(),
+        updatedAt: Date.now()
+      };
 
-    await saveEntityWithOutbox(db.reproductionEvents, 'reproduction', 'create', newEvent);
-    if (dryAnimal) {
+      await saveEntityWithOutbox(db.reproductionEvents, 'reproduction', 'create', newEvent);
       await saveEntityWithOutbox(db.animals, 'animal', 'update', {
         ...dryAnimal,
         lactationStatus: 'seca_horra',
         updatedAt: Date.now(),
         version: (dryAnimal.version || 1) + 1,
       });
-    }
 
-    setShowDryOffModal(false);
-    onRefresh();
+      setShowDryOffModal(false);
+      onRefresh();
+    } catch (err) {
+      console.error('[DRY OFF SAVE ERROR]', err);
+      setDryOffError(formatSaveError(err, 'No se pudo registrar el secado. Intenta de nuevo.'));
+    } finally {
+      setIsSavingDryOff(false);
+    }
   };
 
   return (
@@ -418,6 +459,8 @@ export const ReproductionDashboard: React.FC<ReproductionDashboardProps> = ({
           <button
             type="button"
             onClick={() => {
+              setEventError(null);
+              setEventDate(new Date().toISOString().split('T')[0]);
               setEventType('pregnancy_check');
               setShowEventModal(true);
             }}
@@ -430,6 +473,8 @@ export const ReproductionDashboard: React.FC<ReproductionDashboardProps> = ({
           <button
             type="button"
             onClick={() => {
+              setEventError(null);
+              setEventDate(new Date().toISOString().split('T')[0]);
               setEventType('insemination');
               setShowEventModal(true);
             }}
@@ -700,7 +745,11 @@ export const ReproductionDashboard: React.FC<ReproductionDashboardProps> = ({
             </div>
 
             <button
-              onClick={() => setShowDryOffModal(true)}
+              onClick={() => {
+                setDryOffError(null);
+                setDryOffDate(new Date().toISOString().split('T')[0]);
+                setShowDryOffModal(true);
+              }}
               className="inline-flex items-center justify-center px-4 py-2.5 bg-amber-500 hover:bg-amber-400 text-amber-950 font-bold text-xs rounded-xl shadow-xs transition-colors shrink-0"
             >
               <Plus className="w-4 h-4 mr-1.5" />
@@ -866,6 +915,11 @@ export const ReproductionDashboard: React.FC<ReproductionDashboardProps> = ({
             </div>
 
             <form onSubmit={handleSaveDryOff} className="p-6 space-y-4 text-xs">
+              {dryOffError && (
+                <div className="p-2.5 bg-[#FBE4DF] border border-[#F2C0B6] rounded-[10px] text-[#9B3321] font-semibold">
+                  {dryOffError}
+                </div>
+              )}
               <div>
                 <label className="block font-bold text-gray-700 mb-1">Vaca a Secar</label>
                 <select
@@ -929,9 +983,11 @@ export const ReproductionDashboard: React.FC<ReproductionDashboardProps> = ({
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 font-bold bg-amber-600 hover:bg-amber-700 text-white rounded-xl shadow-xs"
+                  disabled={isSavingDryOff || animals.length === 0}
+                  className="px-5 py-2 font-bold bg-amber-600 hover:bg-amber-700 text-white rounded-xl shadow-xs inline-flex items-center gap-1.5 disabled:opacity-60"
                 >
-                  Confirmar Secado
+                  {isSavingDryOff && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  <span>Confirmar Secado</span>
                 </button>
               </div>
             </form>
@@ -1447,9 +1503,11 @@ export const ReproductionDashboard: React.FC<ReproductionDashboardProps> = ({
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 font-semibold bg-[#C8602F] hover:bg-[#B15226] text-[#FFFDF9] rounded-[10px] shadow-2xs transition-colors"
+                  disabled={isSavingEvent || animals.length === 0}
+                  className="px-5 py-2 font-semibold bg-[#C8602F] hover:bg-[#B15226] text-[#FFFDF9] rounded-[10px] shadow-2xs transition-colors inline-flex items-center gap-1.5 disabled:opacity-60"
                 >
-                  {eventType === 'pregnancy_check' ? 'Guardar chequeo' : 'Guardar evento'}
+                  {isSavingEvent && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  <span>{eventType === 'pregnancy_check' ? 'Guardar chequeo' : 'Guardar evento'}</span>
                 </button>
               </div>
             </form>

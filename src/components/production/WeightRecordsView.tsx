@@ -1,5 +1,5 @@
-import React, { useState, useMemo } from 'react';
-import { Scale, Plus, Bluetooth, TrendingUp, Target, FileSpreadsheet, FileText, Usb } from 'lucide-react';
+import React, { useState, useMemo, useEffect } from 'react';
+import { Scale, Plus, Bluetooth, TrendingUp, Target, FileSpreadsheet, FileText, Usb, AlertCircle, Loader2 } from 'lucide-react';
 import type { WeightMilestone, WeightRecord } from '../../types/production';
 import type { Animal } from '../../types/animal';
 import { db } from '../../db';
@@ -7,10 +7,12 @@ import { saveEntityWithOutbox } from '../../db/mutations';
 import { computeWeightMetrics } from '../../services/productionAnalytics';
 import { readWeightFromHardwareScale } from '../../services/hardwareAdapterService';
 import { generateId } from '../../utils/id';
+import { formatSaveError } from '../../utils/saveError';
 
 interface WeightRecordsViewProps {
   weights: WeightRecord[];
   animals: Animal[];
+  currentFarmId?: string;
   onRefresh: () => void;
 }
 
@@ -26,21 +28,29 @@ const MILESTONE_LABELS: Record<WeightMilestone, string> = {
 export const WeightRecordsView: React.FC<WeightRecordsViewProps> = ({
   weights,
   animals,
+  currentFarmId,
   onRefresh
 }) => {
   const [showAddModal, setShowAddModal] = useState(false);
   const [selectedAnimalId, setSelectedAnimalId] = useState<string>(animals[0]?.id || '');
   const [weightKg, setWeightKg] = useState<string>('420');
-  const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
+  const [date, setDate] = useState(() => new Date().toISOString().split('T')[0]);
   const [milestone, setMilestone] = useState<WeightMilestone>('periodico');
   const [bcsScore, setBcsScore] = useState<string>('');
   const [bcsScale, setBcsScale] = useState<'1-5' | '1-9'>('1-5');
   const [evaluatorName, setEvaluatorName] = useState('');
   const [targetSaleWeightKg, setTargetSaleWeightKg] = useState<string>('');
   const [formError, setFormError] = useState<string | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
   const [scaleStatusMsg, setScaleStatusMsg] = useState<string | null>(null);
   const [weightSource, setWeightSource] = useState<'manual' | 'bluetooth_scale'>('manual');
   const [isBluetoothReading, setIsBluetoothReading] = useState(false);
+
+  useEffect(() => {
+    if (!selectedAnimalId || !animals.some(a => a.id === selectedAnimalId)) {
+      setSelectedAnimalId(animals[0]?.id || '');
+    }
+  }, [animals, selectedAnimalId]);
 
   const animalMap = useMemo(() => new Map(animals.map(a => [a.id, a])), [animals]);
 
@@ -75,6 +85,12 @@ export const WeightRecordsView: React.FC<WeightRecordsViewProps> = ({
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
+    const selectedAnimal = animalMap.get(selectedAnimalId);
+    if (!selectedAnimalId || !selectedAnimal) {
+      setFormError('Selecciona un animal válido antes de guardar el pesaje.');
+      return;
+    }
+
     const parsedWeight = Number(weightKg);
     if (!Number.isFinite(parsedWeight) || parsedWeight <= 0) {
       setFormError('El peso debe ser un número positivo mayor a 0 kg.');
@@ -91,46 +107,48 @@ export const WeightRecordsView: React.FC<WeightRecordsViewProps> = ({
       }
     }
 
-    // Calculate ADG compared strictly to earlier dates (reject zero-day interval!)
-    const previousWeights = (
-      await db.weightRecords.where('animalId').equals(selectedAnimalId).toArray()
-    )
-      .filter((w) => w.date < date && w.weightKg > 0)
-      .sort((a, b) => b.date.localeCompare(a.date));
+    const resolvedFarmId =
+      selectedAnimal.farmId || (currentFarmId && currentFarmId !== 'all' ? currentFarmId : 'farm-1');
 
-    let averageDailyGainKg: number | undefined;
-    if (previousWeights.length > 0) {
-      const prev = previousWeights[0];
-      const days = Math.round(
-        (new Date(`${date}T00:00:00Z`).getTime() - new Date(`${prev.date}T00:00:00Z`).getTime()) /
-          86_400_000
-      );
-      if (days > 0) {
-        const gain = parsedWeight - prev.weightKg;
-        averageDailyGainKg = Number((gain / days).toFixed(2));
+    setIsSaving(true);
+    try {
+      // Calculate ADG compared strictly to earlier dates (reject zero-day interval!)
+      const previousWeights = (
+        await db.weightRecords.where('animalId').equals(selectedAnimalId).toArray()
+      )
+        .filter((w) => w.date < date && w.weightKg > 0)
+        .sort((a, b) => b.date.localeCompare(a.date));
+
+      let averageDailyGainKg: number | undefined;
+      if (previousWeights.length > 0) {
+        const prev = previousWeights[0];
+        const days = Math.round(
+          (new Date(`${date}T00:00:00Z`).getTime() - new Date(`${prev.date}T00:00:00Z`).getTime()) /
+            86_400_000
+        );
+        if (days > 0) {
+          const gain = parsedWeight - prev.weightKg;
+          averageDailyGainKg = Number((gain / days).toFixed(2));
+        }
       }
-    }
 
-    const selectedAnimal = animalMap.get(selectedAnimalId);
+      const newWeight: WeightRecord = {
+        id: generateId('wt'),
+        farmId: resolvedFarmId,
+        animalId: selectedAnimalId,
+        date,
+        weightKg: parsedWeight,
+        milestone,
+        averageDailyGainKg,
+        bodyConditionScore: parsedBcs,
+        bodyConditionScale: parsedBcs !== undefined ? bcsScale : undefined,
+        evaluatorName: evaluatorName.trim() || undefined,
+        source: weightSource,
+        createdAt: Date.now()
+      };
 
-    const newWeight: WeightRecord = {
-      id: generateId('wt'),
-      farmId: selectedAnimal?.farmId,
-      animalId: selectedAnimalId,
-      date,
-      weightKg: parsedWeight,
-      milestone,
-      averageDailyGainKg,
-      bodyConditionScore: parsedBcs,
-      bodyConditionScale: parsedBcs !== undefined ? bcsScale : undefined,
-      evaluatorName: evaluatorName.trim() || undefined,
-      source: weightSource,
-      createdAt: Date.now()
-    };
+      await saveEntityWithOutbox(db.weightRecords, 'weight', 'create', newWeight);
 
-    await saveEntityWithOutbox(db.weightRecords, 'weight', 'create', newWeight);
-
-    if (selectedAnimal) {
       const parsedTarget = Number(targetSaleWeightKg);
       await saveEntityWithOutbox(db.animals, 'animal', 'update', {
         ...selectedAnimal,
@@ -142,13 +160,18 @@ export const WeightRecordsView: React.FC<WeightRecordsViewProps> = ({
         updatedAt: Date.now(),
         version: (selectedAnimal.version || 1) + 1,
       });
-    }
 
-    setWeightSource('manual');
-    setBcsScore('');
-    setTargetSaleWeightKg('');
-    setShowAddModal(false);
-    onRefresh();
+      setWeightSource('manual');
+      setBcsScore('');
+      setTargetSaleWeightKg('');
+      setShowAddModal(false);
+      onRefresh();
+    } catch (err) {
+      console.error('[WEIGHT SAVE ERROR]', err);
+      setFormError(formatSaveError(err, 'No se pudo guardar el pesaje. Intenta de nuevo.'));
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   return (
@@ -203,7 +226,11 @@ export const WeightRecordsView: React.FC<WeightRecordsViewProps> = ({
             <span>PDF</span>
           </button>
           <button
-            onClick={() => setShowAddModal(true)}
+            onClick={() => {
+              setFormError(null);
+              setDate(new Date().toISOString().split('T')[0]);
+              setShowAddModal(true);
+            }}
             className="inline-flex items-center justify-center h-10 px-4 text-[13px] font-semibold rounded-[12px] bg-[#C8602F] hover:bg-[#B15226] text-[#FFFDF9] transition-colors shadow-2xs"
           >
             <Plus className="w-4 h-4 mr-1.5" strokeWidth={2} />
@@ -331,20 +358,30 @@ export const WeightRecordsView: React.FC<WeightRecordsViewProps> = ({
                   {formError}
                 </div>
               )}
-              <div>
-                <label className="block font-bold text-gray-700 mb-1">Seleccionar Animal</label>
-                <select
-                  value={selectedAnimalId}
-                  onChange={e => setSelectedAnimalId(e.target.value)}
-                  className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl font-medium focus:ring-2 focus:ring-ranch-500"
-                >
-                  {animals.map(a => (
-                    <option key={a.id} value={a.id}>
-                      {a.earTagCode} - {a.name || 'Sin nombre'} (Actual: {a.currentWeightKg || '—'} kg)
-                    </option>
-                  ))}
-                </select>
-              </div>
+              {animals.length === 0 ? (
+                <div className="rounded-xl bg-amber-50 border border-amber-200 p-3 text-[11px] text-amber-900 flex items-start gap-2">
+                  <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                  <span>
+                    Aún no tienes animales registrados en esta finca. Registra primero un animal en el módulo de{' '}
+                    <strong>Animales</strong> para guardar pesajes.
+                  </span>
+                </div>
+              ) : (
+                <div>
+                  <label className="block font-bold text-gray-700 mb-1">Seleccionar Animal</label>
+                  <select
+                    value={selectedAnimalId}
+                    onChange={e => setSelectedAnimalId(e.target.value)}
+                    className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl font-medium focus:ring-2 focus:ring-ranch-500"
+                  >
+                    {animals.map(a => (
+                      <option key={a.id} value={a.id}>
+                        {a.earTagCode} - {a.name || 'Sin nombre'} (Actual: {a.currentWeightKg || '—'} kg)
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
 
               {/* Mode Selector: Manual (default) vs Bluetooth */}
               <div className="flex items-center justify-between gap-2 p-2.5 bg-[#FAF6EF] border border-[#E8E0D0] rounded-xl">
@@ -506,9 +543,11 @@ export const WeightRecordsView: React.FC<WeightRecordsViewProps> = ({
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 font-bold bg-ranch-600 hover:bg-ranch-700 text-white rounded-xl shadow-xs transition-colors"
+                  disabled={isSaving || animals.length === 0}
+                  className="px-5 py-2 font-bold bg-ranch-600 hover:bg-ranch-700 text-white rounded-xl shadow-xs transition-colors inline-flex items-center gap-1.5 disabled:opacity-60"
                 >
-                  Guardar Pesaje
+                  {isSaving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  <span>Guardar Pesaje</span>
                 </button>
               </div>
             </form>

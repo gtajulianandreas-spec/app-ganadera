@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useState, useEffect } from 'react';
 import {
   Calculator,
   Calendar,
@@ -22,6 +22,7 @@ import {
   calculateThi,
 } from '../../services/calculatorsEngine';
 import { generateId } from '../../utils/id';
+import { formatSaveError } from '../../utils/saveError';
 
 interface CalculatorsHubProps {
   animals: Animal[];
@@ -39,6 +40,7 @@ export const CalculatorsHub: React.FC<CalculatorsHubProps> = ({
   const todayStr = new Date().toISOString().split('T')[0];
   const currency = farm?.currency || 'COP';
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
+  const [isSavingTape, setIsSavingTape] = useState(false);
 
   // 1. Calving / Dry-off
   const [serviceDate, setServiceDate] = useState(todayStr);
@@ -70,27 +72,35 @@ export const CalculatorsHub: React.FC<CalculatorsHubProps> = ({
   const handleSaveTapeWeightToAnimal = async () => {
     const animal = animals.find(a => a.id === tapeAnimalId);
     if (!animal || tapeResult.recommendedKg <= 0) return;
-    const now = Date.now();
-    const rec: WeightRecord = {
-      id: generateId('wgt'),
-      farmId: animal.farmId,
-      animalId: animal.id,
-      date: todayStr,
-      weightKg: tapeResult.recommendedKg,
-      milestone: 'periodico',
-      source: 'tape_estimate',
-      notes: `Estimado por cinta bovinométrica (PT ${heartGirthCm} cm)`,
-      createdAt: now,
-    };
-    await saveEntityWithOutbox(db.weightRecords, 'weight', 'create', rec);
-    await saveEntityWithOutbox(db.animals, 'animal', 'update', {
-      ...animal,
-      currentWeightKg: tapeResult.recommendedKg,
-      updatedAt: now,
-      version: (animal.version || 1) + 1,
-    });
-    setSavedMsg(`Peso estimado (${tapeResult.recommendedKg} kg) guardado en ${animal.earTagCode}.`);
-    onRefresh();
+    setIsSavingTape(true);
+    try {
+      const now = Date.now();
+      const rec: WeightRecord = {
+        id: generateId('wgt'),
+        farmId: animal.farmId || farm?.id || 'farm-1',
+        animalId: animal.id,
+        date: todayStr,
+        weightKg: tapeResult.recommendedKg,
+        milestone: 'periodico',
+        source: 'tape_estimate',
+        notes: `Estimado por cinta bovinométrica (PT ${heartGirthCm} cm)`,
+        createdAt: now,
+      };
+      await saveEntityWithOutbox(db.weightRecords, 'weight', 'create', rec);
+      await saveEntityWithOutbox(db.animals, 'animal', 'update', {
+        ...animal,
+        currentWeightKg: tapeResult.recommendedKg,
+        updatedAt: now,
+        version: (animal.version || 1) + 1,
+      });
+      setSavedMsg(`Peso estimado (${tapeResult.recommendedKg} kg) guardado en ${animal.earTagCode}.`);
+      onRefresh();
+    } catch (err) {
+      console.error('[TAPE WEIGHT SAVE ERROR]', err);
+      setSavedMsg(formatSaveError(err, 'No se pudo guardar el peso estimado en la ficha.'));
+    } finally {
+      setIsSavingTape(false);
+    }
   };
 
   // 3. Aforo & UGG
@@ -124,6 +134,26 @@ export const CalculatorsHub: React.FC<CalculatorsHubProps> = ({
   const [damCheckId, setDamCheckId] = useState(
     animals.find(a => a.gender === 'female')?.id || ''
   );
+
+  useEffect(() => {
+    if (!tapeAnimalId || !animals.some(a => a.id === tapeAnimalId)) {
+      setTapeAnimalId(animals[0]?.id || '');
+    }
+    const females = animals.filter(a => a.gender === 'female');
+    if (!damCheckId || !females.some(a => a.id === damCheckId)) {
+      setDamCheckId(females[0]?.id || '');
+    }
+  }, [animals, tapeAnimalId, damCheckId]);
+
+  useEffect(() => {
+    if (!selectedPastureId || !pastures.some(p => p.id === selectedPastureId)) {
+      const first = pastures[0];
+      setSelectedPastureId(first?.id || '');
+      if (first?.areaHectares) {
+        setCalcAreaHa(String(first.areaHectares));
+      }
+    }
+  }, [pastures, selectedPastureId]);
   const inbreedingOut = useMemo(
     () => calculateInbreedingEstimate(sireCheckId || undefined, damCheckId || undefined, animals),
     [sireCheckId, damCheckId, animals]
@@ -228,7 +258,7 @@ export const CalculatorsHub: React.FC<CalculatorsHubProps> = ({
             <button
               type="button"
               onClick={handleSaveTapeWeightToAnimal}
-              disabled={!tapeAnimalId || tapeResult.recommendedKg <= 0}
+              disabled={isSavingTape || !tapeAnimalId || tapeResult.recommendedKg <= 0}
               className="px-3 py-1.5 rounded-[9px] bg-[#0F3D36] text-[#FFFDF9] font-bold disabled:opacity-40"
             >
               Guardar en ficha

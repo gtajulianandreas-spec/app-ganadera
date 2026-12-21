@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { 
   HeartPulse, 
   Plus, 
@@ -27,6 +27,7 @@ import { GpsService, type GpsCoordinateResult } from '../../services/gpsService'
 import { calculateMultiDayWithdrawalDate } from '../../services/calculatorsEngine';
 import { applyInventoryMovement } from '../../services/inventoryService';
 import { generateId } from '../../utils/id';
+import { formatSaveError } from '../../utils/saveError';
 
 interface HealthRecordsViewProps {
   healthRecords: HealthRecord[];
@@ -79,6 +80,16 @@ export const HealthRecordsView: React.FC<HealthRecordsViewProps> = ({
   const [cost, setCost] = useState('4.50');
   const [notes, setNotes] = useState('');
   const [filterType, setFilterType] = useState<string>('all');
+  const [formError, setFormError] = useState<string | null>(null);
+  const [quarError, setQuarError] = useState<string | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
+
+  // Sync animal selectors when Dexie loads or farm switches
+  useEffect(() => {
+    if (!selectedAnimalId || !animals.some(a => a.id === selectedAnimalId)) {
+      setSelectedAnimalId(animals[0]?.id || '');
+    }
+  }, [animals, selectedAnimalId]);
 
   // Schedule form state
   const [schName, setSchName] = useState('');
@@ -91,6 +102,13 @@ export const HealthRecordsView: React.FC<HealthRecordsViewProps> = ({
   // Quarantine form state
   const [quarAnimalId, setQuarAnimalId] = useState<string>(animals.find(a => a.status === 'active')?.id || '');
   const [quarReason, setQuarReason] = useState('Ingreso externo / aislamiento preventivo');
+
+  useEffect(() => {
+    const activeAnimals = animals.filter(a => a.status === 'active');
+    if (!quarAnimalId || !activeAnimals.some(a => a.id === quarAnimalId)) {
+      setQuarAnimalId(activeAnimals[0]?.id || '');
+    }
+  }, [animals, quarAnimalId]);
 
   // GPS state
   const [gpsLoading, setGpsLoading] = useState(false);
@@ -138,7 +156,16 @@ export const HealthRecordsView: React.FC<HealthRecordsViewProps> = ({
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!treatmentName.trim()) return;
+    setFormError(null);
+    const selectedAnimal = animalMap.get(selectedAnimalId);
+    if (!selectedAnimal) {
+      setFormError('Selecciona un animal válido antes de guardar el evento sanitario.');
+      return;
+    }
+    if (!treatmentName.trim()) {
+      setFormError('Ingresa el nombre del tratamiento o vacuna.');
+      return;
+    }
 
     const milkDays = withdrawalUnknown ? 0 : parseInt(withdrawalMilk, 10) || 0;
     const meatDays = withdrawalUnknown ? 0 : parseInt(withdrawalMeat, 10) || 0;
@@ -153,74 +180,83 @@ export const HealthRecordsView: React.FC<HealthRecordsViewProps> = ({
       : calculateMultiDayWithdrawalDate(date, parsedDuration, meatDays);
 
     const parsedDose = doseAmount ? parseFloat(doseAmount) : undefined;
-    const selectedAnimal = animalMap.get(selectedAnimalId);
     const recordId = generateId('hlt');
     const parsedInvQty = Number(inventoryDeductQty) || 0;
+    const resolvedFarmId =
+      selectedAnimal.farmId || (currentFarmId && currentFarmId !== 'all' ? currentFarmId : 'farm-1');
 
-    if (selectedInventoryId && parsedInvQty > 0) {
-      const invItem = inventoryItems.find(i => i.id === selectedInventoryId);
-      if (invItem) {
-        const res = applyInventoryMovement(invItem, {
-          id: generateId('mov'),
-          date,
-          type: 'out',
-          quantity: parsedInvQty,
-          referenceId: recordId,
-          notes: `Aplicación sanitaria a ${selectedAnimal?.earTagCode || selectedAnimalId}`,
-        });
-        if (res.applied) {
-          await db.inventoryItems.put(res.item);
+    setIsSaving(true);
+    try {
+      if (selectedInventoryId && parsedInvQty > 0) {
+        const invItem = inventoryItems.find(i => i.id === selectedInventoryId);
+        if (invItem) {
+          const res = applyInventoryMovement(invItem, {
+            id: generateId('mov'),
+            date,
+            type: 'out',
+            quantity: parsedInvQty,
+            referenceId: recordId,
+            notes: `Aplicación sanitaria a ${selectedAnimal.earTagCode || selectedAnimalId}`,
+          });
+          if (res.applied) {
+            await db.inventoryItems.put(res.item);
+          }
         }
       }
+
+      const record: HealthRecord = {
+        id: recordId,
+        farmId: resolvedFarmId,
+        animalId: selectedAnimalId,
+        date,
+        type,
+        treatmentName: treatmentName.trim(),
+        diagnosis: diagnosis.trim() || undefined,
+        clinicalSigns: clinicalSigns.trim() || undefined,
+        episodeStatus: 'open',
+        batchNumber: batchNumber.trim() || undefined,
+        expirationDate: expirationDate || undefined,
+        doseAmount: parsedDose,
+        doseUnit,
+        doseMl: doseUnit === 'ml' || doseUnit === 'cc' ? parsedDose : undefined,
+        frequencyHours: parsedFreq,
+        durationDays: parsedDuration,
+        administrationRoute: route,
+        veterinarianName: vetName.trim() || undefined,
+        mastitisType: type === 'mastitis' ? mastitisType : undefined,
+        affectedQuarters:
+          type === 'mastitis' && Object.values(affectedQuarters).some(Boolean)
+            ? { ...affectedQuarters }
+            : undefined,
+        withdrawalDaysMilk: milkDays,
+        withdrawalDaysMeat: meatDays,
+        withdrawalUnknown,
+        safeMilkDate,
+        safeMeatDate,
+        inventoryItemId: selectedInventoryId || undefined,
+        inventoryDeductedQty: selectedInventoryId && parsedInvQty > 0 ? parsedInvQty : undefined,
+        labSampleType: type === 'lab_exam' ? labSampleType.trim() || undefined : undefined,
+        labResultSummary: type === 'lab_exam' ? labResultSummary.trim() || undefined : undefined,
+        welfareScore: type === 'welfare' ? Number(welfareScore) || undefined : undefined,
+        cost: cost ? parseFloat(cost) : undefined,
+        gpsCoordinates: gpsLocation ? { latitude: gpsLocation.latitude, longitude: gpsLocation.longitude } : undefined,
+        notes: notes.trim() || undefined,
+        createdAt: Date.now()
+      };
+
+      await saveEntityWithOutbox(db.healthRecords, 'health', 'create', record);
+      setShowAddModal(false);
+      setGpsLocation(null);
+      setWithdrawalUnknown(false);
+      setSelectedInventoryId('');
+      setClinicalSigns('');
+      onRefresh();
+    } catch (err) {
+      console.error('[HEALTH SAVE ERROR]', err);
+      setFormError(formatSaveError(err, 'No se pudo guardar el registro sanitario. Intenta de nuevo.'));
+    } finally {
+      setIsSaving(false);
     }
-
-    const record: HealthRecord = {
-      id: recordId,
-      farmId: selectedAnimal?.farmId,
-      animalId: selectedAnimalId,
-      date,
-      type,
-      treatmentName: treatmentName.trim(),
-      diagnosis: diagnosis.trim() || undefined,
-      clinicalSigns: clinicalSigns.trim() || undefined,
-      episodeStatus: 'open',
-      batchNumber: batchNumber.trim() || undefined,
-      expirationDate: expirationDate || undefined,
-      doseAmount: parsedDose,
-      doseUnit,
-      doseMl: doseUnit === 'ml' || doseUnit === 'cc' ? parsedDose : undefined,
-      frequencyHours: parsedFreq,
-      durationDays: parsedDuration,
-      administrationRoute: route,
-      veterinarianName: vetName.trim() || undefined,
-      mastitisType: type === 'mastitis' ? mastitisType : undefined,
-      affectedQuarters:
-        type === 'mastitis' && Object.values(affectedQuarters).some(Boolean)
-          ? { ...affectedQuarters }
-          : undefined,
-      withdrawalDaysMilk: milkDays,
-      withdrawalDaysMeat: meatDays,
-      withdrawalUnknown,
-      safeMilkDate,
-      safeMeatDate,
-      inventoryItemId: selectedInventoryId || undefined,
-      inventoryDeductedQty: selectedInventoryId && parsedInvQty > 0 ? parsedInvQty : undefined,
-      labSampleType: type === 'lab_exam' ? labSampleType.trim() || undefined : undefined,
-      labResultSummary: type === 'lab_exam' ? labResultSummary.trim() || undefined : undefined,
-      welfareScore: type === 'welfare' ? Number(welfareScore) || undefined : undefined,
-      cost: cost ? parseFloat(cost) : undefined,
-      gpsCoordinates: gpsLocation ? { latitude: gpsLocation.latitude, longitude: gpsLocation.longitude } : undefined,
-      notes: notes.trim() || undefined,
-      createdAt: Date.now()
-    };
-
-    await saveEntityWithOutbox(db.healthRecords, 'health', 'create', record);
-    setShowAddModal(false);
-    setGpsLocation(null);
-    setWithdrawalUnknown(false);
-    setSelectedInventoryId('');
-    setClinicalSigns('');
-    onRefresh();
   };
 
   const handleCloseEpisode = async (record: HealthRecord) => {
@@ -293,29 +329,38 @@ export const HealthRecordsView: React.FC<HealthRecordsViewProps> = ({
 
   const handlePutInQuarantine = async (e: React.FormEvent) => {
     e.preventDefault();
+    setQuarError(null);
     const animal = animalMap.get(quarAnimalId);
-    if (!animal) return;
-    const updatedAnimal: Animal = {
-      ...animal,
-      status: 'quarantined',
-      updatedAt: Date.now(),
-      version: (animal.version || 1) + 1,
-    };
-    await saveEntityWithOutbox(db.animals, 'animal', 'update', updatedAnimal);
-    await saveEntityWithOutbox(db.healthRecords, 'health', 'create', {
-      id: generateId('hlt'),
-      farmId: animal.farmId,
-      animalId: animal.id,
-      date: todayStr,
-      type: 'quarantine',
-      treatmentName: 'Ingreso a Cuarentena',
-      diagnosis: quarReason.trim() || 'Aislamiento preventivo',
-      episodeStatus: 'open',
-      withdrawalDaysMilk: 0,
-      withdrawalDaysMeat: 0,
-      createdAt: Date.now(),
-    });
-    onRefresh();
+    if (!animal) {
+      setQuarError('Selecciona un animal activo para enviar a cuarentena.');
+      return;
+    }
+    try {
+      const updatedAnimal: Animal = {
+        ...animal,
+        status: 'quarantined',
+        updatedAt: Date.now(),
+        version: (animal.version || 1) + 1,
+      };
+      await saveEntityWithOutbox(db.animals, 'animal', 'update', updatedAnimal);
+      await saveEntityWithOutbox(db.healthRecords, 'health', 'create', {
+        id: generateId('hlt'),
+        farmId: animal.farmId || (currentFarmId !== 'all' ? currentFarmId : 'farm-1'),
+        animalId: animal.id,
+        date: todayStr,
+        type: 'quarantine',
+        treatmentName: 'Ingreso a Cuarentena',
+        diagnosis: quarReason.trim() || 'Aislamiento preventivo',
+        episodeStatus: 'open',
+        withdrawalDaysMilk: 0,
+        withdrawalDaysMeat: 0,
+        createdAt: Date.now(),
+      });
+      onRefresh();
+    } catch (err) {
+      console.error('[QUARANTINE SAVE ERROR]', err);
+      setQuarError(formatSaveError(err, 'No se pudo enviar el animal a cuarentena.'));
+    }
   };
 
   const handleReleaseQuarantine = async (animal: Animal) => {
@@ -401,7 +446,11 @@ export const HealthRecordsView: React.FC<HealthRecordsViewProps> = ({
             <span>PDF</span>
           </button>
           <button
-            onClick={() => setShowAddModal(true)}
+            onClick={() => {
+              setFormError(null);
+              setDate(new Date().toISOString().split('T')[0]);
+              setShowAddModal(true);
+            }}
             className="inline-flex items-center justify-center h-10 px-4 text-[13px] font-semibold rounded-[12px] bg-[#C8602F] hover:bg-[#B15226] text-[#FFFDF9] shadow-2xs transition-colors whitespace-nowrap"
           >
             <Plus className="w-4 h-4 mr-1.5" strokeWidth={2} />
@@ -652,6 +701,11 @@ export const HealthRecordsView: React.FC<HealthRecordsViewProps> = ({
 
       {subTab === 'quarantine' && (
         <div className="space-y-4 text-xs">
+          {quarError && (
+            <div className="rounded-xl bg-rose-50 border border-rose-200 p-3 text-rose-800 font-semibold">
+              {quarError}
+            </div>
+          )}
           <form onSubmit={handlePutInQuarantine} className="bg-[#FFFDF9] border border-[#E8E0D0] rounded-[18px] p-4 grid grid-cols-1 sm:grid-cols-4 gap-2.5">
             <select
               value={quarAnimalId}
@@ -930,6 +984,16 @@ export const HealthRecordsView: React.FC<HealthRecordsViewProps> = ({
             </div>
 
             <form onSubmit={handleSave} className="space-y-4 text-xs">
+              {formError && (
+                <div className="rounded-xl bg-rose-50 border border-rose-200 p-2.5 text-[11px] text-rose-800 font-semibold">
+                  {formError}
+                </div>
+              )}
+              {animals.length === 0 && (
+                <div className="rounded-xl bg-amber-50 border border-amber-200 p-3 text-[11px] text-amber-900">
+                  Aún no tienes animales registrados en esta finca. Registra primero un animal en el módulo de <strong>Animales</strong>.
+                </div>
+              )}
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block font-semibold text-gray-700 mb-1">Animal</label>
@@ -1355,9 +1419,11 @@ export const HealthRecordsView: React.FC<HealthRecordsViewProps> = ({
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-ranch-600 text-white rounded-xl font-semibold hover:bg-ranch-700 shadow-xs"
+                  disabled={isSaving || animals.length === 0}
+                  className="px-4 py-2 bg-ranch-600 text-white rounded-xl font-semibold hover:bg-ranch-700 shadow-xs inline-flex items-center gap-1.5 disabled:opacity-60"
                 >
-                  Guardar Tratamiento
+                  {isSaving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  <span>Guardar Tratamiento</span>
                 </button>
               </div>
             </form>

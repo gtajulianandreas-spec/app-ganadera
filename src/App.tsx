@@ -770,6 +770,7 @@ const MainApp: React.FC = () => {
                 <WeightRecordsView
                   weights={displayedWeights}
                   animals={displayedAnimals}
+                  currentFarmId={selectedFarmId}
                   onRefresh={loadDatabaseState}
                 />
               )}

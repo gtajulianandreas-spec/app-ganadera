@@ -45,6 +45,7 @@ import { FinancialEngine } from '../../services/financialEngine';
 import { db } from '../../db';
 import { saveEntityWithOutbox } from '../../db/mutations';
 import { generateId } from '../../utils/id';
+import { formatSaveError } from '../../utils/saveError';
 import { useFarmContext } from '../../context/FarmContext';
 
 interface FinancialDashboardProps {
@@ -97,6 +98,9 @@ export const FinancialDashboard: React.FC<FinancialDashboardProps> = ({
   const [finTab, setFinTab] = useState<'overview' | 'ar_ap' | 'credits_assets'>('overview');
   const [showCostRules, setShowCostRules] = useState(false);
   const [proFeedback, setProFeedback] = useState<string | null>(null);
+  const [proError, setProError] = useState<string | null>(null);
+  const [txError, setTxError] = useState<string | null>(null);
+  const [isSavingTx, setIsSavingTx] = useState(false);
   const [costRules, setCostRules] = useState<CostAllocationRules>(
     activeFarm?.costAllocationRules || DEFAULT_COST_ALLOCATION_RULES
   );
@@ -171,14 +175,23 @@ export const FinancialDashboard: React.FC<FinancialDashboardProps> = ({
   );
 
   const persistFarmUpdate = async (patch: Partial<Farm>, msg: string) => {
-    if (!activeFarm) return;
-    await saveEntityWithOutbox(db.farms, 'farm', 'update', {
-      ...activeFarm,
-      ...patch,
-      updatedAt: Date.now(),
-    });
-    setProFeedback(msg);
-    onRefresh();
+    if (!activeFarm) {
+      setProError('No hay una finca activa seleccionada.');
+      return;
+    }
+    setProError(null);
+    try {
+      await saveEntityWithOutbox(db.farms, 'farm', 'update', {
+        ...activeFarm,
+        ...patch,
+        updatedAt: Date.now(),
+      });
+      setProFeedback(msg);
+      onRefresh();
+    } catch (err) {
+      console.error('[FINANCE FARM UPDATE ERROR]', err);
+      setProError(formatSaveError(err, 'No se pudieron guardar los cambios en el predio.'));
+    }
   };
 
   const handleSaveCostRules = async (e: React.FormEvent) => {
@@ -192,8 +205,12 @@ export const FinancialDashboard: React.FC<FinancialDashboardProps> = ({
 
   const handleAddArAp = async (e: React.FormEvent) => {
     e.preventDefault();
+    setProError(null);
     const total = Number(arAmount);
-    if (!arParty.trim() || !Number.isFinite(total) || total <= 0) return;
+    if (!arParty.trim() || !Number.isFinite(total) || total <= 0) {
+      setProError('Ingresa el tercero y un monto mayor a 0.');
+      return;
+    }
     const rec: AccountReceivablePayable = {
       id: generateId('arap'),
       kind: arKind,
@@ -320,9 +337,13 @@ export const FinancialDashboard: React.FC<FinancialDashboardProps> = ({
 
   const handleAddCarcass = async (e: React.FormEvent) => {
     e.preventDefault();
+    setProError(null);
     const live = Number(carcassLive);
     const cw = Number(carcassWeight);
-    if (!carcassTag.trim() || live <= 0 || cw <= 0) return;
+    if (!carcassTag.trim() || !Number.isFinite(live) || live <= 0 || !Number.isFinite(cw) || cw <= 0) {
+      setProError('Ingresa chapeta, peso vivo y peso en canal mayores a 0.');
+      return;
+    }
     const rec: CarcassRecord = {
       id: generateId('car'),
       date: new Date().toISOString().split('T')[0],
@@ -371,8 +392,16 @@ export const FinancialDashboard: React.FC<FinancialDashboardProps> = ({
 
   const handleSaveTransaction = async (e: React.FormEvent) => {
     e.preventDefault();
+    setTxError(null);
     const parsedAmount = Number(amount);
-    if (!description.trim() || !Number.isFinite(parsedAmount) || parsedAmount <= 0) return;
+    if (!description.trim()) {
+      setTxError('Ingresa una descripción o concepto para el movimiento.');
+      return;
+    }
+    if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
+      setTxError('Ingresa un monto válido mayor a 0.');
+      return;
+    }
 
     const targetFarmId =
       selectedFarmId && selectedFarmId !== 'all' ? selectedFarmId : farms[0]?.id || 'farm-1';
@@ -393,14 +422,22 @@ export const FinancialDashboard: React.FC<FinancialDashboardProps> = ({
       createdAt: Date.now()
     };
 
-    await saveEntityWithOutbox(db.financialRecords, 'finance', 'create', newRecord);
-
-    setShowAddModal(false);
-    setDescription('');
-    setQuantity('');
-    setUnitPrice('');
-    setCounterpartyName('');
-    onRefresh();
+    setIsSavingTx(true);
+    try {
+      await saveEntityWithOutbox(db.financialRecords, 'finance', 'create', newRecord);
+      setShowAddModal(false);
+      setDescription('');
+      setQuantity('');
+      setUnitPrice('');
+      setCounterpartyName('');
+      setTxError(null);
+      onRefresh();
+    } catch (err) {
+      console.error('[FINANCE TX SAVE ERROR]', err);
+      setTxError(formatSaveError(err, 'No se pudo guardar el movimiento financiero. Intenta de nuevo.'));
+    } finally {
+      setIsSavingTx(false);
+    }
   };
 
   const fmtMoney = (v: number) => `${activeCurrency} ${Math.round(v).toLocaleString('es-CO')}`;
@@ -458,7 +495,11 @@ export const FinancialDashboard: React.FC<FinancialDashboardProps> = ({
             <span>PDF</span>
           </button>
           <button
-            onClick={() => setShowAddModal(true)}
+            onClick={() => {
+              setTxError(null);
+              setDate(new Date().toISOString().split('T')[0]);
+              setShowAddModal(true);
+            }}
             className="inline-flex items-center justify-center h-10 px-4 text-[13px] font-semibold rounded-[12px] bg-[#C8602F] hover:bg-[#B15226] text-[#FFFDF9] transition-colors shadow-2xs whitespace-nowrap"
           >
             <Plus className="w-4 h-4 mr-1.5" strokeWidth={2} />
@@ -492,6 +533,13 @@ export const FinancialDashboard: React.FC<FinancialDashboardProps> = ({
           );
         })}
       </div>
+
+      {proError && (
+        <div className="p-3 rounded-[12px] bg-[#FBE4DF] border border-[#F2C0B6] text-xs font-semibold text-[#9B3321] flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          <span>{proError}</span>
+        </div>
+      )}
 
       {proFeedback && (
         <div className="p-3 rounded-[12px] bg-[#EEF4E3] border border-[#C5D9A3] text-xs font-semibold text-[#2F5D3A] flex items-center gap-2">
@@ -1048,6 +1096,11 @@ export const FinancialDashboard: React.FC<FinancialDashboardProps> = ({
             </h2>
 
             <form onSubmit={handleSaveTransaction} className="space-y-3 text-xs">
+              {txError && (
+                <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 font-semibold">
+                  {txError}
+                </div>
+              )}
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block font-bold text-gray-700 mb-1">Tipo</label>
@@ -1213,9 +1266,10 @@ export const FinancialDashboard: React.FC<FinancialDashboardProps> = ({
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 font-bold bg-ranch-600 hover:bg-ranch-700 text-white rounded-xl shadow-xs transition-colors"
+                  disabled={isSavingTx}
+                  className="px-5 py-2 font-bold bg-ranch-600 hover:bg-ranch-700 text-white rounded-xl shadow-xs transition-colors disabled:opacity-60"
                 >
-                  Guardar Movimiento
+                  {isSavingTx ? 'Guardando...' : 'Guardar Movimiento'}
                 </button>
               </div>
             </form>

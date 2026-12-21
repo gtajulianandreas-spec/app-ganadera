@@ -17,7 +17,8 @@ import {
   type StageTransitionCandidate 
 } from '../../services/stageTransitionEngine';
 import { db } from '../../db';
-import { syncEngine } from '../../sync/engine';
+import { saveEntityWithOutbox } from '../../db/mutations';
+import { formatSaveError } from '../../utils/saveError';
 
 interface StageTransitionModalProps {
   farm: Farm;
@@ -78,13 +79,13 @@ export const StageTransitionModal: React.FC<StageTransitionModalProps> = ({
         stageConfig: activeConfig,
         updatedAt: Date.now()
       };
-      await db.farms.put(updatedFarm);
-      await syncEngine.queueAction('farm', 'update', updatedFarm.id, updatedFarm);
+      await saveEntityWithOutbox(db.farms, 'farm', 'update', updatedFarm);
       setSuccessMessage('¡Configuración de etapas guardada con éxito para esta finca!');
       setTimeout(() => setSuccessMessage(null), 3500);
       onUpdated();
     } catch (err) {
       console.error('Error saving stage config:', err);
+      setSuccessMessage(formatSaveError(err, 'No se pudo guardar la configuración de etapas.'));
     }
   };
 
@@ -98,8 +99,7 @@ export const StageTransitionModal: React.FC<StageTransitionModalProps> = ({
         stageConfig: activeConfig,
         updatedAt: Date.now()
       };
-      await db.farms.put(updatedFarm);
-      await syncEngine.queueAction('farm', 'update', updatedFarm.id, updatedFarm);
+      await saveEntityWithOutbox(db.farms, 'farm', 'update', updatedFarm);
 
       // 2. Transition animals
       const count = await StageTransitionEngine.applyTransitions(candidates);
@@ -110,6 +110,7 @@ export const StageTransitionModal: React.FC<StageTransitionModalProps> = ({
       }, 1800);
     } catch (err) {
       console.error('Error applying transitions:', err);
+      setSuccessMessage(formatSaveError(err, 'No se pudieron aplicar las transiciones de etapa.'));
     } finally {
       setIsApplying(false);
     }
