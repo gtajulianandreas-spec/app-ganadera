@@ -35,6 +35,7 @@ export interface MilkingRecord {
   calfConsumptionLiters?: number;
   milkerName?: string;
   notes?: string;
+  deletedAt?: number;
   createdAt: number;
 }
 
@@ -53,6 +54,7 @@ export interface WeightRecord {
   evaluatorName?: string;
   source: 'manual' | 'bluetooth_scale' | 'tape_estimate';
   notes?: string;
+  deletedAt?: number;
   createdAt: number;
 }
 
@@ -114,5 +116,6 @@ export interface HealthRecord {
     longitude: number;
   };
   notes?: string;
+  deletedAt?: number;
   createdAt: number;
 }

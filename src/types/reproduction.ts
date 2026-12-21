@@ -47,6 +47,7 @@ export interface ReproductionEvent {
   calfGender?: 'female' | 'male';
   calfWeightKg?: number;
   notes?: string;
+  deletedAt?: number;
   createdAt: number;
   updatedAt: number;
 }

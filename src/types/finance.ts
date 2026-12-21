@@ -40,6 +40,7 @@ export interface FinancialRecord {
   linkedLotId?: string;
   invoiceNumber?: string;
   paymentMethod: 'cash' | 'transfer' | 'credit';
+  deletedAt?: number;
   createdAt: number;
 }
 

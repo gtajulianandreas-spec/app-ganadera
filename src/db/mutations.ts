@@ -133,3 +133,18 @@ export async function saveEntityWithOutbox<T extends { id: string }>(
 
   await syncEngine.notifyStatus();
 }
+
+/**
+ * Performs a logical delete (tombstone `deletedAt`) inside the same atomic outbox
+ * transaction so operational records can be voided cleanly offline and synced.
+ */
+export async function softDeleteEntityWithOutbox<T extends { id: string; deletedAt?: number }>(
+  table: EntityTable<T, 'id'>,
+  entityType: SyncOutboxAction['entityType'],
+  record: T
+): Promise<void> {
+  await saveEntityWithOutbox(table, entityType, 'delete', {
+    ...record,
+    deletedAt: Date.now(),
+  });
+}

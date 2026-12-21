@@ -8,6 +8,7 @@ import {
   Loader2,
   Droplets,
   UserCheck,
+  Trash2,
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -27,9 +28,13 @@ import {
 } from '../../types/production';
 import type { Animal, Farm } from '../../types/animal';
 import { db } from '../../db';
-import { saveEntityWithOutbox } from '../../db/mutations';
+import { saveEntityWithOutbox, softDeleteEntityWithOutbox } from '../../db/mutations';
 import { generateId } from '../../utils/id';
+import { formatSaveError } from '../../utils/saveError';
+import { readLastPref, saveLastPref } from '../../utils/formPrefs';
 import { computeDailyHerdMilkTotals } from '../../services/productionAnalytics';
+import { useOptionalAuth } from '../../context/AuthContext';
+import { useToast } from '../../context/ToastContext';
 
 interface MilkRecordsViewProps {
   milkings: MilkingRecord[];
@@ -48,8 +53,12 @@ export const MilkRecordsView: React.FC<MilkRecordsViewProps> = ({
   farms = [],
   onRefresh,
 }) => {
+  const authState = useOptionalAuth();
+  const { showToast } = useToast();
   const [showAddModal, setShowAddModal] = useState(false);
   const [filterMode, setFilterMode] = useState<MilkFilterMode>('all');
+  const [confirmVoidId, setConfirmVoidId] = useState<string | null>(null);
+  const [voidingId, setVoidingId] = useState<string | null>(null);
 
   const milkableAnimals = useMemo(
     () => animals.filter(a => a.purpose === 'milk' || a.gender === 'female'),
@@ -76,6 +85,9 @@ export const MilkRecordsView: React.FC<MilkRecordsViewProps> = ({
   const [somaticCells, setSomaticCells] = useState<string>('');
   const [sampleOrigin, setSampleOrigin] = useState<'animal' | 'tanque'>('tanque');
   const [calfLiters, setCalfLiters] = useState<string>('');
+  const [milkerName, setMilkerName] = useState<string>(
+    () => authState?.user?.fullName || readLastPref('milker_name')
+  );
   const [formError, setFormError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
 
@@ -102,10 +114,27 @@ export const MilkRecordsView: React.FC<MilkRecordsViewProps> = ({
     setFormError(null);
     setModalFarmId(defaultFarmId);
     setDate(new Date().toISOString().split('T')[0]);
+    if (!milkerName) {
+      setMilkerName(authState?.user?.fullName || readLastPref('milker_name'));
+    }
     setMilkedCowsCount(prev =>
       prev !== '' ? prev : milkableAnimals.length > 0 ? String(milkableAnimals.length) : ''
     );
     setShowAddModal(true);
+  };
+
+  const handleVoidRecord = async (record: MilkingRecord) => {
+    setVoidingId(record.id);
+    try {
+      await softDeleteEntityWithOutbox(db.milkingRecords, 'milking', record);
+      setConfirmVoidId(null);
+      showToast('Registro de ordeño anulado.');
+      onRefresh();
+    } catch (err) {
+      showToast(formatSaveError(err, 'No se pudo anular el registro de ordeño.'), 'error');
+    } finally {
+      setVoidingId(null);
+    }
   };
 
   const filteredMilkings = useMemo(() => {
@@ -236,13 +265,16 @@ export const MilkRecordsView: React.FC<MilkRecordsViewProps> = ({
       sampleOrigin: recordScope === 'herd_tank' ? 'tanque' : sampleOrigin,
       calfConsumptionLiters:
         calfLiters !== '' && Number.isFinite(Number(calfLiters)) ? Number(calfLiters) : undefined,
-      milkerName: 'Carlos M.',
+      milkerName: milkerName.trim() || undefined,
       createdAt: Date.now(),
     };
 
     setIsSaving(true);
     try {
       await saveEntityWithOutbox(db.milkingRecords, 'milking', 'create', newMilking);
+      if (milkerName.trim()) {
+        saveLastPref('milker_name', milkerName.trim());
+      }
       setLiters('');
       setDiscardedLiters('0');
       setCalfLiters('');
@@ -251,10 +283,20 @@ export const MilkRecordsView: React.FC<MilkRecordsViewProps> = ({
       setSomaticCells('');
       setFormError(null);
       setShowAddModal(false);
+      showToast(
+        recordScope === 'herd_tank'
+          ? `Ordeño guardado: ${parsedLiters} L (Tanque general).`
+          : `Ordeño guardado: ${parsedLiters} L.`
+      );
       onRefresh();
     } catch (err) {
       console.error('[MILKING SAVE ERROR]', err);
-      setFormError('No se pudo guardar el registro de ordeño. Verifica tu espacio local e intenta nuevamente.');
+      setFormError(
+        formatSaveError(
+          err,
+          'No se pudo guardar el registro de ordeño. Verifica tu espacio local e intenta nuevamente.'
+        )
+      );
     } finally {
       setIsSaving(false);
     }
@@ -428,13 +470,14 @@ export const MilkRecordsView: React.FC<MilkRecordsViewProps> = ({
                 <th className="py-3 px-4 text-right">Descartada</th>
                 <th className="py-3 px-4 text-right">Grasa / Prot / RCS</th>
                 <th className="py-3 px-4 text-right">Ternero</th>
-                <th className="py-3 px-5">Operador</th>
+                <th className="py-3 px-4">Operador</th>
+                <th className="py-3 px-4 text-right">Acciones</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E8E0D0]/70">
               {sortedMilkings.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="py-8 px-5 text-center text-xs text-[#6B7A74]">
+                  <td colSpan={9} className="py-8 px-5 text-center text-xs text-[#6B7A74]">
                     Aún no hay registros de ordeño en esta vista. Pulsa{' '}
                     <strong>Registrar ordeño</strong> para empezar.
                   </td>
@@ -499,6 +542,37 @@ export const MilkRecordsView: React.FC<MilkRecordsViewProps> = ({
                         {m.calfConsumptionLiters ? `${m.calfConsumptionLiters} L` : '0 L'}
                       </td>
                       <td className="py-2.5 px-4 text-gray-500">{m.milkerName || '—'}</td>
+                      <td className="py-2.5 px-4 text-right whitespace-nowrap">
+                        {confirmVoidId === m.id ? (
+                          <div className="inline-flex items-center gap-1">
+                            <button
+                              type="button"
+                              disabled={voidingId === m.id}
+                              onClick={() => void handleVoidRecord(m)}
+                              className="px-2 py-0.5 rounded bg-rose-600 text-white text-[10px] font-bold hover:bg-rose-700 disabled:opacity-50"
+                            >
+                              Sí
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmVoidId(null)}
+                              className="px-2 py-0.5 rounded bg-gray-100 text-gray-700 text-[10px] font-semibold hover:bg-gray-200"
+                            >
+                              No
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmVoidId(m.id)}
+                            aria-label="Anular registro de ordeño"
+                            title="Anular registro"
+                            className="p-1.5 rounded-lg text-gray-400 hover:text-rose-600 hover:bg-rose-50 transition-colors"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </td>
                     </tr>
                   );
                 })
@@ -759,6 +833,19 @@ export const MilkRecordsView: React.FC<MilkRecordsViewProps> = ({
                     <option value="tanque">Tanque</option>
                   </select>
                 </div>
+              </div>
+
+              <div>
+                <label className="block font-semibold text-gray-700 mb-1">
+                  Operador / Ordeñador <span className="font-normal text-gray-400">(opcional)</span>
+                </label>
+                <input
+                  type="text"
+                  value={milkerName}
+                  onChange={e => setMilkerName(e.target.value)}
+                  placeholder="ej. Nombre del ordeñador"
+                  className="w-full px-3 py-1.5 bg-gray-50 border border-gray-200 rounded-xl"
+                />
               </div>
 
               {formError && (

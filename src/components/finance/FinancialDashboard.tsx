@@ -15,7 +15,8 @@ import {
   Receipt,
   Landmark,
   Wrench,
-  Check
+  Check,
+  Trash2,
 } from 'lucide-react';
 import { 
   ResponsiveContainer, 
@@ -43,10 +44,11 @@ import {
 } from '../../types/financePro';
 import { FinancialEngine } from '../../services/financialEngine';
 import { db } from '../../db';
-import { saveEntityWithOutbox } from '../../db/mutations';
+import { saveEntityWithOutbox, softDeleteEntityWithOutbox } from '../../db/mutations';
 import { generateId } from '../../utils/id';
 import { formatSaveError } from '../../utils/saveError';
 import { useFarmContext } from '../../context/FarmContext';
+import { useToast } from '../../context/ToastContext';
 
 interface FinancialDashboardProps {
   financials: FinancialRecord[];
@@ -92,6 +94,7 @@ export const FinancialDashboard: React.FC<FinancialDashboardProps> = ({
   reproEvents = [],
   onRefresh
 }) => {
+  const { showToast } = useToast();
   const { selectedFarmId, currentFarm, farms } = useFarmContext();
   const activeFarm: Farm | undefined = currentFarm || farms[0];
   const activeCurrency = activeFarm?.currency || 'COP';
@@ -101,6 +104,8 @@ export const FinancialDashboard: React.FC<FinancialDashboardProps> = ({
   const [proError, setProError] = useState<string | null>(null);
   const [txError, setTxError] = useState<string | null>(null);
   const [isSavingTx, setIsSavingTx] = useState(false);
+  const [confirmVoidId, setConfirmVoidId] = useState<string | null>(null);
+  const [voidingId, setVoidingId] = useState<string | null>(null);
   const [costRules, setCostRules] = useState<CostAllocationRules>(
     activeFarm?.costAllocationRules || DEFAULT_COST_ALLOCATION_RULES
   );
@@ -127,7 +132,7 @@ export const FinancialDashboard: React.FC<FinancialDashboardProps> = ({
   const [assetCost, setAssetCost] = useState('18000000');
   const [assetLife, setAssetLife] = useState('10');
   const [assetSalvage, setAssetSalvage] = useState('1800000');
-  const [settleBuyer, setSettleBuyer] = useState('Colanta / Alquería');
+  const [settleBuyer, setSettleBuyer] = useState('');
   const [settleLiters, setSettleLiters] = useState('1500');
   const [settleBasePrice, setSettleBasePrice] = useState('1950');
   const [settleFatBonus, setSettleFatBonus] = useState('120');
@@ -144,7 +149,7 @@ export const FinancialDashboard: React.FC<FinancialDashboardProps> = ({
   const [description, setDescription] = useState('');
   const [quantity, setQuantity] = useState('');
   const [unitPrice, setUnitPrice] = useState('');
-  const [amount, setAmount] = useState<string>('150000');
+  const [amount, setAmount] = useState<string>('');
   const [counterpartyName, setCounterpartyName] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<'cash' | 'transfer' | 'credit'>('transfer');
   const [accountingStatus, setAccountingStatus] = useState<'paid' | 'accrued'>('paid');
@@ -427,10 +432,16 @@ export const FinancialDashboard: React.FC<FinancialDashboardProps> = ({
       await saveEntityWithOutbox(db.financialRecords, 'finance', 'create', newRecord);
       setShowAddModal(false);
       setDescription('');
+      setAmount('');
       setQuantity('');
       setUnitPrice('');
       setCounterpartyName('');
       setTxError(null);
+      showToast(
+        txType === 'income'
+          ? `Ingreso guardado (${fmtMoney(parsedAmount)}).`
+          : `Egreso guardado (${fmtMoney(parsedAmount)}).`
+      );
       onRefresh();
     } catch (err) {
       console.error('[FINANCE TX SAVE ERROR]', err);
@@ -757,6 +768,7 @@ export const FinancialDashboard: React.FC<FinancialDashboardProps> = ({
                 <th className="py-3 px-4">Categoría</th>
                 <th className="py-3 px-4">Descripción / Contraparte</th>
                 <th className="py-3 px-4 text-right">Monto ({activeCurrency})</th>
+                <th className="py-3 px-4 text-right">Acciones</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
@@ -788,6 +800,49 @@ export const FinancialDashboard: React.FC<FinancialDashboardProps> = ({
                     rec.type === 'income' ? 'text-emerald-600' : 'text-rose-600'
                   }`}>
                     {rec.type === 'income' ? '+' : '-'}{fmtMoney(rec.amount)}
+                  </td>
+                  <td className="py-2.5 px-4 text-right whitespace-nowrap">
+                    {confirmVoidId === rec.id ? (
+                      <span className="inline-flex items-center gap-1">
+                        <button
+                          type="button"
+                          disabled={voidingId === rec.id}
+                          onClick={async () => {
+                            setVoidingId(rec.id);
+                            try {
+                              await softDeleteEntityWithOutbox(db.financialRecords, 'finance', rec);
+                              setConfirmVoidId(null);
+                              showToast('Movimiento anulado correctamente.');
+                              onRefresh();
+                            } catch (err) {
+                              showToast(formatSaveError(err, 'No se pudo anular el movimiento.'), 'error');
+                            } finally {
+                              setVoidingId(null);
+                            }
+                          }}
+                          className="px-2 py-0.5 rounded bg-rose-600 text-white text-[10px] font-bold"
+                        >
+                          Sí
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmVoidId(null)}
+                          className="px-2 py-0.5 rounded bg-gray-100 text-gray-700 text-[10px] font-semibold"
+                        >
+                          No
+                        </button>
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmVoidId(rec.id)}
+                        aria-label="Anular movimiento"
+                        title="Anular registro"
+                        className="p-1.5 rounded-lg text-gray-400 hover:text-rose-600 hover:bg-rose-50 transition-colors"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                   </td>
                 </tr>
                 );

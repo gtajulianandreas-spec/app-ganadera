@@ -1,13 +1,15 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { Scale, Plus, Bluetooth, TrendingUp, Target, FileSpreadsheet, FileText, Usb, AlertCircle, Loader2 } from 'lucide-react';
+import { Scale, Plus, Bluetooth, TrendingUp, Target, FileSpreadsheet, FileText, Usb, AlertCircle, Loader2, Trash2 } from 'lucide-react';
 import type { WeightMilestone, WeightRecord } from '../../types/production';
 import type { Animal } from '../../types/animal';
 import { db } from '../../db';
-import { saveEntityWithOutbox } from '../../db/mutations';
+import { saveEntityWithOutbox, softDeleteEntityWithOutbox } from '../../db/mutations';
 import { computeWeightMetrics } from '../../services/productionAnalytics';
 import { readWeightFromHardwareScale } from '../../services/hardwareAdapterService';
 import { generateId } from '../../utils/id';
 import { formatSaveError } from '../../utils/saveError';
+import { readLastPref, saveLastPref } from '../../utils/formPrefs';
+import { useToast } from '../../context/ToastContext';
 
 interface WeightRecordsViewProps {
   weights: WeightRecord[];
@@ -31,17 +33,20 @@ export const WeightRecordsView: React.FC<WeightRecordsViewProps> = ({
   currentFarmId,
   onRefresh
 }) => {
+  const { showToast } = useToast();
   const [showAddModal, setShowAddModal] = useState(false);
   const [selectedAnimalId, setSelectedAnimalId] = useState<string>(animals[0]?.id || '');
-  const [weightKg, setWeightKg] = useState<string>('420');
+  const [weightKg, setWeightKg] = useState<string>('');
   const [date, setDate] = useState(() => new Date().toISOString().split('T')[0]);
   const [milestone, setMilestone] = useState<WeightMilestone>('periodico');
   const [bcsScore, setBcsScore] = useState<string>('');
   const [bcsScale, setBcsScale] = useState<'1-5' | '1-9'>('1-5');
-  const [evaluatorName, setEvaluatorName] = useState('');
+  const [evaluatorName, setEvaluatorName] = useState(() => readLastPref('evaluator_name'));
   const [targetSaleWeightKg, setTargetSaleWeightKg] = useState<string>('');
   const [formError, setFormError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [confirmVoidId, setConfirmVoidId] = useState<string | null>(null);
+  const [voidingId, setVoidingId] = useState<string | null>(null);
   const [scaleStatusMsg, setScaleStatusMsg] = useState<string | null>(null);
   const [weightSource, setWeightSource] = useState<'manual' | 'bluetooth_scale'>('manual');
   const [isBluetoothReading, setIsBluetoothReading] = useState(false);
@@ -161,10 +166,15 @@ export const WeightRecordsView: React.FC<WeightRecordsViewProps> = ({
         version: (selectedAnimal.version || 1) + 1,
       });
 
+      if (evaluatorName.trim()) {
+        saveLastPref('evaluator_name', evaluatorName.trim());
+      }
+      setWeightKg('');
       setWeightSource('manual');
       setBcsScore('');
       setTargetSaleWeightKg('');
       setShowAddModal(false);
+      showToast(`Pesaje guardado: ${parsedWeight} kg (${selectedAnimal.earTagCode}).`);
       onRefresh();
     } catch (err) {
       console.error('[WEIGHT SAVE ERROR]', err);
@@ -280,7 +290,8 @@ export const WeightRecordsView: React.FC<WeightRecordsViewProps> = ({
                 <th className="py-3 px-4 text-right">Peso</th>
                 <th className="py-3 px-4 text-right">Ganancia diaria (GDP)</th>
                 <th className="py-3 px-4 text-right">Cond. Corporal</th>
-                <th className="py-3 px-5">Fuente</th>
+                <th className="py-3 px-4">Fuente</th>
+                <th className="py-3 px-4 text-right">Acciones</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E8E0D0]/70">
@@ -322,7 +333,7 @@ export const WeightRecordsView: React.FC<WeightRecordsViewProps> = ({
                         ? `${w.bodyConditionScore} (${w.bodyConditionScale || '1-5'})`
                         : '—'}
                     </td>
-                    <td className="py-3 px-5">
+                    <td className="py-3 px-4">
                       {isBluetooth ? (
                         <span className="inline-flex items-center text-xs font-medium text-[#173B33] bg-[#FAF6EF] border border-[#E8E0D0] px-2.5 py-1 rounded-[8px]">
                           <Bluetooth className="w-3.5 h-3.5 mr-1.5 text-blue-600" />
@@ -333,6 +344,49 @@ export const WeightRecordsView: React.FC<WeightRecordsViewProps> = ({
                           <Scale className="w-3.5 h-3.5 mr-1.5 text-[#2F5D3A]" />
                           Registro manual
                         </span>
+                      )}
+                    </td>
+                    <td className="py-3 px-4 text-right whitespace-nowrap">
+                      {confirmVoidId === w.id ? (
+                        <div className="inline-flex items-center gap-1">
+                          <button
+                            type="button"
+                            disabled={voidingId === w.id}
+                            onClick={async () => {
+                              setVoidingId(w.id);
+                              try {
+                                await softDeleteEntityWithOutbox(db.weightRecords, 'weight', w);
+                                setConfirmVoidId(null);
+                                showToast('Pesaje anulado correctamente.');
+                                onRefresh();
+                              } catch (err) {
+                                showToast(formatSaveError(err, 'No se pudo anular el pesaje.'), 'error');
+                              } finally {
+                                setVoidingId(null);
+                              }
+                            }}
+                            className="px-2 py-0.5 rounded bg-rose-600 text-white text-[10px] font-bold hover:bg-rose-700 disabled:opacity-50"
+                          >
+                            Sí
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmVoidId(null)}
+                            className="px-2 py-0.5 rounded bg-gray-100 text-gray-700 text-[10px] font-semibold hover:bg-gray-200"
+                          >
+                            No
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmVoidId(w.id)}
+                          aria-label="Anular pesaje"
+                          title="Anular registro"
+                          className="p-1.5 rounded-lg text-gray-400 hover:text-rose-600 hover:bg-rose-50 transition-colors"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
                       )}
                     </td>
                   </tr>
@@ -449,6 +503,7 @@ export const WeightRecordsView: React.FC<WeightRecordsViewProps> = ({
                     step="0.5"
                     required
                     value={weightKg}
+                    placeholder="ej. 420"
                     onChange={e => {
                       setWeightKg(e.target.value);
                       setWeightSource('manual');

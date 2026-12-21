@@ -16,18 +16,21 @@ import {
   CalendarCheck,
   ShieldBan,
   Package,
-  Check
+  Check,
+  Trash2,
 } from 'lucide-react';
 import type { HealthRecord, DoseUnit } from '../../types/production';
 import type { Animal } from '../../types/animal';
 import type { HealthSchedule, InventoryItem } from '../../types/operations';
 import { db } from '../../db';
-import { saveEntityWithOutbox } from '../../db/mutations';
+import { saveEntityWithOutbox, softDeleteEntityWithOutbox } from '../../db/mutations';
 import { GpsService, type GpsCoordinateResult } from '../../services/gpsService';
 import { calculateMultiDayWithdrawalDate } from '../../services/calculatorsEngine';
 import { applyInventoryMovement } from '../../services/inventoryService';
 import { generateId } from '../../utils/id';
 import { formatSaveError } from '../../utils/saveError';
+import { readLastPref, saveLastPref } from '../../utils/formPrefs';
+import { useToast } from '../../context/ToastContext';
 
 interface HealthRecordsViewProps {
   healthRecords: HealthRecord[];
@@ -46,21 +49,22 @@ export const HealthRecordsView: React.FC<HealthRecordsViewProps> = ({
   currentFarmId = 'farm-1',
   onRefresh
 }) => {
+  const { showToast } = useToast();
   const [subTab, setSubTab] = useState<'records' | 'schedules' | 'quarantine'>('records');
   const [showAddModal, setShowAddModal] = useState(false);
   const [selectedAnimalId, setSelectedAnimalId] = useState<string>(animals[0]?.id || '');
-  const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
+  const [date, setDate] = useState(() => new Date().toISOString().split('T')[0]);
   const [type, setType] = useState<HealthRecord['type']>('vaccine');
-  const [treatmentName, setTreatmentName] = useState('Aftogan (Fiebre Aftosa)');
+  const [treatmentName, setTreatmentName] = useState('');
   const [clinicalSigns, setClinicalSigns] = useState('');
   const [frequencyHours, setFrequencyHours] = useState('24');
   const [durationDays, setDurationDays] = useState('1');
   const [doseAmount, setDoseAmount] = useState('2.0');
   const [doseUnit, setDoseUnit] = useState<DoseUnit>('ml');
   const [route, setRoute] = useState<HealthRecord['administrationRoute']>('subcutaneous');
-  const [batchNumber, setBatchNumber] = useState('LOT-2026-B');
+  const [batchNumber, setBatchNumber] = useState('');
   const [expirationDate, setExpirationDate] = useState('');
-  const [vetName, setVetName] = useState('Dr. Ricardo Rivas');
+  const [vetName, setVetName] = useState(() => readLastPref('vet_name'));
   const [withdrawalMilk, setWithdrawalMilk] = useState('0');
   const [withdrawalMeat, setWithdrawalMeat] = useState('0');
   const [withdrawalUnknown, setWithdrawalUnknown] = useState(false);
@@ -77,12 +81,14 @@ export const HealthRecordsView: React.FC<HealthRecordsViewProps> = ({
     leftRear: false,
     rightRear: false,
   });
-  const [cost, setCost] = useState('4.50');
+  const [cost, setCost] = useState('');
   const [notes, setNotes] = useState('');
   const [filterType, setFilterType] = useState<string>('all');
   const [formError, setFormError] = useState<string | null>(null);
   const [quarError, setQuarError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [confirmVoidId, setConfirmVoidId] = useState<string | null>(null);
+  const [voidingId, setVoidingId] = useState<string | null>(null);
 
   // Sync animal selectors when Dexie loads or farm switches
   useEffect(() => {
@@ -245,11 +251,18 @@ export const HealthRecordsView: React.FC<HealthRecordsViewProps> = ({
       };
 
       await saveEntityWithOutbox(db.healthRecords, 'health', 'create', record);
+      if (vetName.trim()) {
+        saveLastPref('vet_name', vetName.trim());
+      }
+      setTreatmentName('');
+      setBatchNumber('');
+      setCost('');
       setShowAddModal(false);
       setGpsLocation(null);
       setWithdrawalUnknown(false);
       setSelectedInventoryId('');
       setClinicalSigns('');
+      showToast('Registro sanitario guardado correctamente.');
       onRefresh();
     } catch (err) {
       console.error('[HEALTH SAVE ERROR]', err);
@@ -954,6 +967,47 @@ export const HealthRecordsView: React.FC<HealthRecordsViewProps> = ({
                               className="text-[10px] font-bold text-[#0F3D36] underline"
                             >
                               Cerrar
+                            </button>
+                          )}
+                          {confirmVoidId === r.id ? (
+                            <span className="inline-flex items-center gap-1 ml-1">
+                              <button
+                                type="button"
+                                disabled={voidingId === r.id}
+                                onClick={async () => {
+                                  setVoidingId(r.id);
+                                  try {
+                                    await softDeleteEntityWithOutbox(db.healthRecords, 'health', r);
+                                    setConfirmVoidId(null);
+                                    showToast('Registro sanitario anulado.');
+                                    onRefresh();
+                                  } catch (err) {
+                                    showToast(formatSaveError(err, 'No se pudo anular el registro sanitario.'), 'error');
+                                  } finally {
+                                    setVoidingId(null);
+                                  }
+                                }}
+                                className="px-1.5 py-0.5 rounded bg-rose-600 text-white text-[10px] font-bold hover:bg-rose-700 disabled:opacity-50"
+                              >
+                                Sí
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmVoidId(null)}
+                                className="px-1.5 py-0.5 rounded bg-gray-100 text-gray-700 text-[10px] font-semibold"
+                              >
+                                No
+                              </button>
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmVoidId(r.id)}
+                              aria-label="Anular registro sanitario"
+                              title="Anular registro"
+                              className="ml-auto p-1 rounded text-gray-400 hover:text-rose-600 hover:bg-rose-50 transition-colors"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
                             </button>
                           )}
                         </div>

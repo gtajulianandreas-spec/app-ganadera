@@ -1,6 +1,7 @@
 import { db } from '../db';
 import type { AiMessage, AiMode, HerdAnalysisSnapshot } from '../types/ai';
 import { FinancialEngine } from './financialEngine';
+import { computeDailyHerdMilkTotals } from './productionAnalytics';
 
 export const AI_LOCAL_ONLY_STORAGE_KEY = 'mm_ai_local_only';
 
@@ -15,16 +16,30 @@ function isAiLocalOnlyEnabled(): boolean {
 export class AiAssistantService {
   private static async loadFarmScopedCollections(farmId: string = 'all') {
     const isScoped = farmId !== 'all';
-    const [animals, reproEvents, milkings, weights, health, financials] = await Promise.all([
+    const [animalsRaw, reproRaw, milkRaw, weightsRaw, healthRaw, financialsRaw, farmsRaw] = await Promise.all([
       isScoped ? db.animals.where('farmId').equals(farmId).toArray() : db.animals.toArray(),
       isScoped ? db.reproductionEvents.where('farmId').equals(farmId).toArray() : db.reproductionEvents.toArray(),
       isScoped ? db.milkingRecords.where('farmId').equals(farmId).toArray() : db.milkingRecords.toArray(),
       isScoped ? db.weightRecords.where('farmId').equals(farmId).toArray() : db.weightRecords.toArray(),
       isScoped ? db.healthRecords.where('farmId').equals(farmId).toArray() : db.healthRecords.toArray(),
-      isScoped ? db.financialRecords.where('farmId').equals(farmId).toArray() : db.financialRecords.toArray()
+      isScoped ? db.financialRecords.where('farmId').equals(farmId).toArray() : db.financialRecords.toArray(),
+      db.farms.toArray(),
     ]);
 
-    return { animals, reproEvents, milkings, weights, health, financials };
+    const activeFarm = isScoped
+      ? farmsRaw.find(f => f.id === farmId && !f.deletedAt)
+      : farmsRaw.find(f => !f.deletedAt);
+    const currency = activeFarm?.currency || 'COP';
+
+    return {
+      animals: animalsRaw.filter(a => !a.deletedAt),
+      reproEvents: reproRaw.filter(r => !r.deletedAt),
+      milkings: milkRaw.filter(m => !m.deletedAt),
+      weights: weightsRaw.filter(w => !w.deletedAt),
+      health: healthRaw.filter(h => !h.deletedAt),
+      financials: financialsRaw.filter(f => !f.deletedAt),
+      currency,
+    };
   }
 
   // Aggregate live herd metrics into a snapshot for AI context
@@ -54,10 +69,10 @@ export class AiAssistantService {
       r.mandatoryDryOffDate && r.mandatoryDryOffDate <= thirtyDaysAheadStr
     ).length;
 
-    // Production indicators
-    const recentMilkings = milkings.slice(-14);
-    const totalMilk = recentMilkings.reduce((sum, m) => sum + m.liters, 0);
-    const avgDailyMilkLiters = recentMilkings.length > 0 ? totalMilk / (recentMilkings.length / 2) : 0;
+    // Production indicators (anti-double-counting: bulk tank prioritized per day)
+    const dailyMilk = computeDailyHerdMilkTotals(milkings).slice(-14);
+    const totalMilk = dailyMilk.reduce((sum, d) => sum + d.totalLiters, 0);
+    const avgDailyMilkLiters = dailyMilk.length > 0 ? totalMilk / dailyMilk.length : 0;
 
     const adgWeights = weights.filter(w => (w.averageDailyGainKg || 0) > 0);
     const avgAdgKg = adgWeights.length > 0 
@@ -437,21 +452,25 @@ export class AiAssistantService {
 
     // 3. Inquiries about Milk Production / Leche
     if (promptLower.includes('leche') || promptLower.includes('ordeño') || promptLower.includes('produccion') || promptLower.includes('litros')) {
-      const { milkings, financials, weights } = await this.loadFarmScopedCollections(farmId);
+      const { milkings, financials, weights, currency } = await this.loadFarmScopedCollections(farmId);
       const economics = FinancialEngine.calculateUnitEconomics(financials, milkings, weights);
+      const avgSalePrice =
+        economics.marketableMilkLiters > 0 && economics.totalMilkRevenue > 0
+          ? `${currency} ${(economics.totalMilkRevenue / economics.marketableMilkLiters).toLocaleString('es-CO', { maximumFractionDigits: 2 })}/L`
+          : 'Sin ventas registradas';
 
       return {
         id: 'msg_' + Date.now(),
         sender: 'assistant',
         timestamp: Date.now(),
         mode: 'farm_local',
-        text: `Tu hato cuenta con **${snapshot.milkingCowsCount} vacas en ordeño activo**, con una producción promedio de **${snapshot.avgDailyMilkLiters} L/día** en los registros recientes.\n\n💰 *Análisis de Rentabilidad Lechera:*\n• **Costo real por litro:** **$${economics.costPerLiterMilk} USD/L**\n• **Precio de venta promedio:** **$0.58 USD/L**\n• **Margen bruto por litro:** **$${economics.grossMarginPerLiterMilk} USD/L**\n• **Punto de equilibrio mensual:** **${economics.breakEvenMilkLitersMonthly.toLocaleString()} Litros** para cubrir costos fijos.\n\n💡 *Sugerencia:* Para optimizar el margen, suministra concentrado preferencial a las vacas de primer tercio de lactancia que superen los 16 L/día.`,
+        text: `Tu hato cuenta con **${snapshot.milkingCowsCount} vacas en ordeño activo**, con una producción promedio de **${snapshot.avgDailyMilkLiters} L/día** en los registros recientes.\n\n💰 *Análisis de Rentabilidad Lechera:*\n• **Costo real por litro:** **${currency} ${economics.costPerLiterMilk.toLocaleString('es-CO')}/L**\n• **Precio de venta promedio:** **${avgSalePrice}**\n• **Margen bruto por litro:** **${currency} ${economics.grossMarginPerLiterMilk.toLocaleString('es-CO')}/L**\n• **Punto de equilibrio mensual:** **${economics.breakEvenMilkLitersMonthly.toLocaleString('es-CO')} Litros** para cubrir costos fijos.\n\n💡 *Sugerencia:* Para optimizar el margen, suministra concentrado preferencial a las vacas de primer tercio de lactancia que superen los 16 L/día.`,
         dataCard: {
           type: 'financial_summary',
           title: 'Eficiencia y Costo del Litro de Leche',
           metrics: [
-            { label: 'Costo por Litro', value: `$${economics.costPerLiterMilk}` },
-            { label: 'Margen por Litro', value: `$${economics.grossMarginPerLiterMilk}` },
+            { label: 'Costo por Litro', value: `${currency} ${economics.costPerLiterMilk.toLocaleString('es-CO')}` },
+            { label: 'Margen por Litro', value: `${currency} ${economics.grossMarginPerLiterMilk.toLocaleString('es-CO')}` },
             { label: 'Vacas en Ordeño', value: snapshot.milkingCowsCount }
           ],
           actionLabel: 'Ver Panel Financiero'
@@ -481,7 +500,7 @@ export class AiAssistantService {
 
     // 5. Inquiries about Financials / Rentabilidad / Ganancias
     if (promptLower.includes('dinero') || promptLower.includes('finanza') || promptLower.includes('rentabilidad') || promptLower.includes('ganancia') || promptLower.includes('gasto') || promptLower.includes('utilidad')) {
-      const { milkings, financials, weights } = await this.loadFarmScopedCollections(farmId);
+      const { milkings, financials, weights, currency } = await this.loadFarmScopedCollections(farmId);
       const economics = FinancialEngine.calculateUnitEconomics(financials, milkings, weights);
 
       return {
@@ -489,14 +508,14 @@ export class AiAssistantService {
         sender: 'assistant',
         timestamp: Date.now(),
         mode: 'farm_local',
-        text: `📈 *Estado Financiero y Rentabilidad Real:*\n\n• **Ingresos Totales:** **$${economics.totalIncome.toLocaleString()} USD**\n• **Egresos Operativos:** **$${economics.totalExpense.toLocaleString()} USD**\n• **Utilidad Neta:** **$${economics.netProfit.toLocaleString()} USD**\n• **Margen Operativo:** **${economics.profitMarginPercent}%**\n\nMantener el costo por litro bajo control y optimizar la rotación de praderas maximiza la rentabilidad neta por hectárea.`,
+        text: `📈 *Estado Financiero y Rentabilidad Real:*\n\n• **Ingresos Totales:** **${currency} ${economics.totalIncome.toLocaleString('es-CO')}**\n• **Egresos Operativos:** **${currency} ${economics.totalExpense.toLocaleString('es-CO')}**\n• **Utilidad Neta:** **${currency} ${economics.netProfit.toLocaleString('es-CO')}**\n• **Margen Operativo:** **${economics.profitMarginPercent}%**\n\nMantener el costo por litro bajo control y optimizar la rotación de praderas maximiza la rentabilidad neta por hectárea.`,
         dataCard: {
           type: 'financial_summary',
           title: 'Rentabilidad Operativa Neta',
           metrics: [
-            { label: 'Ingresos', value: `$${economics.totalIncome.toLocaleString()}` },
-            { label: 'Egresos', value: `$${economics.totalExpense.toLocaleString()}` },
-            { label: 'Utilidad Neta', value: `$${economics.netProfit.toLocaleString()}` }
+            { label: 'Ingresos', value: `${currency} ${economics.totalIncome.toLocaleString('es-CO')}` },
+            { label: 'Egresos', value: `${currency} ${economics.totalExpense.toLocaleString('es-CO')}` },
+            { label: 'Utilidad Neta', value: `${currency} ${economics.netProfit.toLocaleString('es-CO')}` }
           ],
           actionLabel: 'Ver Detalle Financiero'
         }
@@ -504,12 +523,13 @@ export class AiAssistantService {
     }
 
     // Default Overview
+    const { currency: overviewCurrency } = await this.loadFarmScopedCollections(farmId);
     return {
       id: 'msg_' + Date.now(),
       sender: 'assistant',
       timestamp: Date.now(),
       mode: 'farm_local',
-      text: `Hola, soy tu **Asistente Inteligente de MUUMORIA**.\n\n📌 *Estado actual del hato:*\n• **${snapshot.totalAnimals} animales activos** (${snapshot.femalesCount} hembras, ${snapshot.malesCount} machos).\n• **${snapshot.pregnantCowsCount} vacas preñadas** con **${snapshot.upcomingCalvingsCount} partos próximos**.\n• **${snapshot.pendingDryOffCount} vacas en fecha de secado obligatorio**.\n• **${snapshot.avgDailyMilkLiters} L/día** de producción lechera promedio.\n• **Utilidad neta registrada:** **$${snapshot.monthlyNetProfit.toLocaleString()} USD**.\n\nPuedes hacerme preguntas sobre **tu hato** o activar el **Consultor Global** para preguntas zootécnicas externas (fármacos, IATF, pasturas, formulación de dietas).`,
+      text: `Hola, soy tu **Asistente Inteligente de MUUMORIA**.\n\n📌 *Estado actual del hato:*\n• **${snapshot.totalAnimals} animales activos** (${snapshot.femalesCount} hembras, ${snapshot.malesCount} machos).\n• **${snapshot.pregnantCowsCount} vacas preñadas** con **${snapshot.upcomingCalvingsCount} partos próximos**.\n• **${snapshot.pendingDryOffCount} vacas en fecha de secado obligatorio**.\n• **${snapshot.avgDailyMilkLiters} L/día** de producción lechera promedio.\n• **Utilidad neta registrada:** **${overviewCurrency} ${snapshot.monthlyNetProfit.toLocaleString('es-CO')}**.\n\nPuedes hacerme preguntas sobre **tu hato** o activar el **Consultor Global** para preguntas zootécnicas externas (fármacos, IATF, pasturas, formulación de dietas).`,
       dataCard: {
         type: 'reproduction_alert',
         title: 'Ficha Resumen del Hato',

@@ -15,6 +15,7 @@ import {
   Sparkles,
   ArrowRight,
   Loader2,
+  Trash2,
 } from 'lucide-react';
 import type { MaternalOutcome, PregnancyResult, ReproductionEvent, ServiceProtocol } from '../../types/reproduction';
 import type { Animal } from '../../types/animal';
@@ -23,11 +24,13 @@ import { ReproductionEngine } from '../../services/reproductionEngine';
 import { calculateInbreedingEstimate } from '../../services/calculatorsEngine';
 import { applyInventoryMovement } from '../../services/inventoryService';
 import { db } from '../../db';
-import { saveEntityWithOutbox } from '../../db/mutations';
+import { saveEntityWithOutbox, softDeleteEntityWithOutbox } from '../../db/mutations';
 import { resolveAnimalPhoto } from '../../services/samplePhotos';
 import { useFarmContext } from '../../context/FarmContext';
+import { useToast } from '../../context/ToastContext';
 import { generateId } from '../../utils/id';
 import { formatSaveError } from '../../utils/saveError';
+import { readLastPref, saveLastPref } from '../../utils/formPrefs';
 
 interface ReproductionDashboardProps {
   animals: Animal[];
@@ -42,15 +45,18 @@ export const ReproductionDashboard: React.FC<ReproductionDashboardProps> = ({
   inventoryItems = [],
   onRefresh
 }) => {
+  const { showToast } = useToast();
   const [activeSubTab, setActiveSubTab] = useState<'gestation' | 'dryoff'>('gestation');
   const [showEventModal, setShowEventModal] = useState(false);
   const [showDryOffModal, setShowDryOffModal] = useState(false);
+  const [confirmVoidId, setConfirmVoidId] = useState<string | null>(null);
+  const [voidingId, setVoidingId] = useState<string | null>(null);
 
   // General event form
   const [selectedAnimalId, setSelectedAnimalId] = useState<string>(animals[0]?.id || '');
   const [eventType, setEventType] = useState<ReproductionEvent['eventType']>('insemination');
-  const [eventDate, setEventDate] = useState(new Date().toISOString().split('T')[0]);
-  const [sireCode, setSireCode] = useState('STRAW-HOL-990');
+  const [eventDate, setEventDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [sireCode, setSireCode] = useState('');
   const [serviceProtocol, setServiceProtocol] = useState<ServiceProtocol>('ia_convencional');
   const [strawsUsed, setStrawsUsed] = useState<string>('1');
   const [donorId, setDonorId] = useState('');
@@ -75,7 +81,7 @@ export const ReproductionDashboard: React.FC<ReproductionDashboardProps> = ({
   const [weaningWeightKg, setWeaningWeightKg] = useState('165');
   const [eventError, setEventError] = useState<string | null>(null);
   const [eventNotes, setEventNotes] = useState('');
-  const [technician, setTechnician] = useState('Dr. Ricardo Rivas');
+  const [technician, setTechnician] = useState(() => readLastPref('vet_name'));
   const [selectedGeneticItemId, setSelectedGeneticItemId] = useState('');
   const [selectedSireAnimalId, setSelectedSireAnimalId] = useState('');
 
@@ -104,8 +110,8 @@ export const ReproductionDashboard: React.FC<ReproductionDashboardProps> = ({
   // Specialized Dry-off form
   const [dryOffCowId, setDryOffCowId] = useState<string>(animals[0]?.id || '');
   const [dryOffDate, setDryOffDate] = useState(() => new Date().toISOString().split('T')[0]);
-  const [dryOffProduct, setDryOffProduct] = useState('Cefalonio Intramamario (Cefa-Dry) + Sellador Bismuto');
-  const [dryOffNotes, setDryOffNotes] = useState('Secado brusco con aplicación de tubo en los 4 cuartos');
+  const [dryOffProduct, setDryOffProduct] = useState('');
+  const [dryOffNotes, setDryOffNotes] = useState('');
   const [dryOffError, setDryOffError] = useState<string | null>(null);
   const [isSavingEvent, setIsSavingEvent] = useState(false);
   const [isSavingDryOff, setIsSavingDryOff] = useState(false);
@@ -387,10 +393,14 @@ export const ReproductionDashboard: React.FC<ReproductionDashboardProps> = ({
       }
     }
 
+      if (technician.trim()) {
+        saveLastPref('vet_name', technician.trim());
+      }
       setEventNotes('');
       setCalf1Tag('');
       setCalf2Tag('');
       setShowEventModal(false);
+      showToast('Evento reproductivo guardado.');
       onRefresh();
     } catch (err) {
       console.error('[REPRO EVENT SAVE ERROR]', err);
@@ -433,6 +443,7 @@ export const ReproductionDashboard: React.FC<ReproductionDashboardProps> = ({
       });
 
       setShowDryOffModal(false);
+      showToast('Secado registrado correctamente.');
       onRefresh();
     } catch (err) {
       console.error('[DRY OFF SAVE ERROR]', err);
@@ -851,12 +862,13 @@ export const ReproductionDashboard: React.FC<ReproductionDashboardProps> = ({
                     <th className="py-2.5 px-4">Terapia Mamaria Aplicada</th>
                     <th className="py-2.5 px-4">Estado</th>
                     <th className="py-2.5 px-4">Notas</th>
+                    <th className="py-2.5 px-4 text-right">Acciones</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100">
                   {dryOffEvents.length === 0 ? (
                     <tr>
-                      <td colSpan={5} className="py-8 text-center text-gray-400">
+                      <td colSpan={6} className="py-8 text-center text-gray-400">
                         No hay eventos de secado formalmente guardados aún.
                       </td>
                     </tr>
@@ -880,6 +892,49 @@ export const ReproductionDashboard: React.FC<ReproductionDashboardProps> = ({
                             </span>
                           </td>
                           <td className="py-3 px-4 text-gray-500">{d.notes || '—'}</td>
+                          <td className="py-3 px-4 text-right whitespace-nowrap">
+                            {confirmVoidId === d.id ? (
+                              <span className="inline-flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  disabled={voidingId === d.id}
+                                  onClick={async () => {
+                                    setVoidingId(d.id);
+                                    try {
+                                      await softDeleteEntityWithOutbox(db.reproductionEvents, 'reproduction', d);
+                                      setConfirmVoidId(null);
+                                      showToast('Secado anulado correctamente.');
+                                      onRefresh();
+                                    } catch (err) {
+                                      showToast(formatSaveError(err, 'No se pudo anular el evento.'), 'error');
+                                    } finally {
+                                      setVoidingId(null);
+                                    }
+                                  }}
+                                  className="px-2 py-0.5 rounded bg-rose-600 text-white text-[10px] font-bold"
+                                >
+                                  Sí
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmVoidId(null)}
+                                  className="px-2 py-0.5 rounded bg-gray-100 text-gray-700 text-[10px] font-semibold"
+                                >
+                                  No
+                                </button>
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setConfirmVoidId(d.id)}
+                                aria-label="Anular secado"
+                                title="Anular registro"
+                                className="p-1.5 rounded-lg text-gray-400 hover:text-rose-600 hover:bg-rose-50 transition-colors"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </td>
                         </tr>
                       );
                     })

@@ -23,6 +23,7 @@ import { GpsService, type GpsCoordinateResult } from '../../services/gpsService'
 import { StageTransitionEngine } from '../../services/stageTransitionEngine';
 import { generateId } from '../../utils/id';
 import { formatSaveError } from '../../utils/saveError';
+import { useToast } from '../../context/ToastContext';
 
 interface CreateAnimalModalProps {
   lots: Lot[];
@@ -48,6 +49,7 @@ export const CreateAnimalModal: React.FC<CreateAnimalModalProps> = ({
   const [tattooCode, setTattooCode] = useState('');
   const [brandMark, setBrandMark] = useState('');
   const [otherIdentifiers, setOtherIdentifiers] = useState('');
+  const { showToast } = useToast();
   const [name, setName] = useState('');
   const [species, setSpecies] = useState<Species>('bovine');
   const [gender, setGender] = useState<Gender>('female');
@@ -284,6 +286,7 @@ export const CreateAnimalModal: React.FC<CreateAnimalModalProps> = ({
     setIsSaving(true);
     try {
       await saveEntityWithOutbox(db.animals, 'animal', 'create', newAnimal);
+      showToast(`Animal ${newAnimal.earTagCode} registrado.`);
       onCreated(newAnimal);
       onClose();
     } catch (err) {
