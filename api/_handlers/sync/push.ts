@@ -127,11 +127,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
         }
 
         if (action.entityType === 'farm' && action.actionType === 'create') {
-          const existingOwnerRes = await query<{ exists: number }>(
-            `SELECT 1 AS exists FROM farm_memberships WHERE farm_id = $1 AND user_id <> $2 AND revoked_at IS NULL LIMIT 1`,
+          const existingOwnerRes = await client.query<{ has_other: boolean }>(
+            `SELECT farm_has_other_active_member($1, $2) AS has_other`,
             [farmId, session.userId]
           );
-          if (existingOwnerRes.rows.length > 0) {
+          if (existingOwnerRes.rows[0]?.has_other) {
             await client.query(`DELETE FROM sync_applied_events WHERE event_id = $1`, [action.id]);
             rejected.push({ id: action.id, reason: 'Farm already exists and belongs to another user' });
             continue;

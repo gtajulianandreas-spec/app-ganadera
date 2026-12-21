@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { SignJWT, jwtVerify } from 'jose';
-import { query, withTransaction } from './db.js';
+import { query, withTransaction, withUserTransaction } from './db.js';
 import { getServerPepper } from './env.js';
 
 export type BillingCycle = 'monthly' | 'annual' | 'lifetime';
@@ -285,14 +285,16 @@ export async function getBillingCatalog(): Promise<{
 export async function isActiveFarmMember(userId: string, farmId: string): Promise<boolean> {
   if (!userId || !farmId) return false;
   try {
-    const res = await query<{ role: string }>(
-      `SELECT role
-       FROM farm_memberships
-       WHERE farm_id = $1 AND user_id = $2 AND revoked_at IS NULL
-       LIMIT 1`,
-      [farmId, userId]
-    );
-    return Boolean(res.rowCount && res.rowCount > 0);
+    return await withUserTransaction(userId, async (client) => {
+      const res = await client.query<{ role: string }>(
+        `SELECT role
+         FROM farm_memberships
+         WHERE farm_id = $1 AND user_id = $2 AND revoked_at IS NULL
+         LIMIT 1`,
+        [farmId, userId]
+      );
+      return Boolean(res.rowCount && res.rowCount > 0);
+    });
   } catch {
     return false;
   }
@@ -327,15 +329,8 @@ export async function resolveEffectiveEntitlement(
       effectiveFarmId = farmId;
       try {
         const ownerRes = await query<{ user_id: string; full_name: string }>(
-          `SELECT fm.user_id, u.full_name
-           FROM farm_memberships fm
-           INNER JOIN users u ON u.id = fm.user_id
-           WHERE fm.farm_id = $1
-             AND fm.revoked_at IS NULL
-             AND fm.role IN ('owner', 'admin')
-           ORDER BY CASE WHEN fm.role = 'owner' THEN 0 ELSE 1 END, fm.created_at ASC
-           LIMIT 1`,
-          [farmId]
+          `SELECT user_id, full_name FROM get_farm_billing_owner($1, $2)`,
+          [farmId, userId]
         );
         const owner = ownerRes.rows[0];
         if (owner && owner.user_id !== userId) {

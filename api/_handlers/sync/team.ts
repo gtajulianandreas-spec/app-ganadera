@@ -211,17 +211,15 @@ export async function handleMembers(req: VercelRequest, res: VercelResponse): Pr
           [farmId, targetUserId]
         );
         // Only revoke global sessions for device-only accounts that have no other active farm memberships
-        const targetInfoRes = await client.query<{ is_device_account: boolean; other_active_count: string }>(
+        const targetInfoRes = await client.query<{ is_device_account: boolean; has_other_active_farm: boolean }>(
           `SELECT u.is_device_account,
-                  (SELECT COUNT(*)::text
-                   FROM farm_memberships fm
-                   WHERE fm.user_id = u.id AND fm.farm_id <> $2 AND fm.revoked_at IS NULL) AS other_active_count
+                  user_has_other_active_farm(u.id, $2) AS has_other_active_farm
            FROM users u
            WHERE u.id = $1`,
           [targetUserId, farmId]
         );
         const targetInfo = targetInfoRes.rows[0];
-        if (targetInfo?.is_device_account && Number(targetInfo.other_active_count || 0) === 0) {
+        if (targetInfo?.is_device_account && !targetInfo.has_other_active_farm) {
           await client.query(
             `UPDATE user_sessions SET revoked_at = NOW() WHERE user_id = $1 AND revoked_at IS NULL`,
             [targetUserId]
@@ -406,11 +404,7 @@ export async function handleJoinCode(req: VercelRequest, res: VercelResponse): P
         created_by_user_id: string;
       }>(
         `SELECT id, farm_id, role, max_uses, uses_count, created_by_user_id
-         FROM farm_invites
-         WHERE code_hash = $1
-           AND revoked_at IS NULL
-           AND expires_at > NOW()
-         FOR UPDATE`,
+         FROM lookup_active_farm_invite($1)`,
         [codeHash]
       );
 
@@ -423,6 +417,7 @@ export async function handleJoinCode(req: VercelRequest, res: VercelResponse): P
       let userFullName = existingSession?.fullName || parsed.data.fullName;
 
       if (targetUserId) {
+        await client.query(`SELECT set_config('app.current_user_id', $1, true)`, [targetUserId]);
         const currentMembership = await client.query<{ role: string; revoked_at: Date | null }>(
           `SELECT role, revoked_at FROM farm_memberships WHERE farm_id = $1 AND user_id = $2`,
           [invite.farm_id, targetUserId]
@@ -447,6 +442,19 @@ export async function handleJoinCode(req: VercelRequest, res: VercelResponse): P
             };
           }
         }
+      }
+
+      // Atomically consume the invite via SECURITY DEFINER helper before writing user/membership
+      const consumeRes = await client.query<{ consumed: boolean }>(
+        `SELECT consume_farm_invite($1, $2) AS consumed`,
+        [invite.id, codeHash]
+      );
+      if (!consumeRes.rows[0]?.consumed) {
+        return { ok: false as const, error: 'Código de finca inválido, vencido o agotado.', status: 404 };
+      }
+
+      if (!targetUserId) {
+        const optionalEmail = parsed.data.email?.trim().toLowerCase() || null;
         const userIns = await client.query<{ id: string }>(
           `INSERT INTO users (
              email, email_verified, full_name, role, status, is_device_account, device_label, created_by_user_id
@@ -455,6 +463,7 @@ export async function handleJoinCode(req: VercelRequest, res: VercelResponse): P
           [optionalEmail, parsed.data.fullName, invite.role, parsed.data.deviceLabel, invite.created_by_user_id]
         );
         targetUserId = userIns.rows[0].id;
+        await client.query(`SELECT set_config('app.current_user_id', $1, true)`, [targetUserId]);
       }
 
       await client.query(
@@ -468,11 +477,6 @@ export async function handleJoinCode(req: VercelRequest, res: VercelResponse): P
            revoked_at = NULL,
            updated_at = NOW()`,
         [invite.farm_id, targetUserId, invite.role, parsed.data.deviceLabel, invite.id]
-      );
-
-      await client.query(
-        `UPDATE farm_invites SET uses_count = uses_count + 1 WHERE id = $1`,
-        [invite.id]
       );
 
       return {

@@ -65,8 +65,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
             (SELECT COUNT(DISTINCT user_id) FROM user_identities WHERE provider = 'google')::text AS google_users,
             (SELECT COUNT(*) FROM users WHERE deleted_at IS NULL AND created_at >= NOW() - interval '24 hours')::text AS recent_signups_24h,
             (SELECT COUNT(*) FROM user_sessions WHERE revoked_at IS NULL AND expires_at > NOW())::text AS active_sessions,
-            (SELECT COUNT(DISTINCT farm_id) FROM farm_memberships)::text AS total_farms,
-            (SELECT COUNT(*) FROM farm_entities WHERE deleted_at IS NULL)::text AS total_entities
+            fs.total_farms::text AS total_farms,
+            fs.total_entities::text AS total_entities
+          FROM get_platform_admin_farm_stats() fs
         `),
         query<{
           id: string;

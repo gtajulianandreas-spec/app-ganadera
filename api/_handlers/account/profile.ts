@@ -26,7 +26,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     }
 
     if (req.method === 'GET') {
-      const [userRes, identitiesRes, consentsRes, farmsRes, entitlementRes, entities] = await Promise.all([
+      const [userRes, identitiesRes, consentsRes, entitlementRes, scopedFarmData] = await Promise.all([
         query<{
           id: string;
           email: string | null;
@@ -60,10 +60,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
            ORDER BY consented_at DESC`,
           [session.userId]
         ),
-        query<{ farm_id: string; role: string; created_at: string }>(
-          `SELECT farm_id, role, created_at FROM farm_memberships WHERE user_id = $1 AND revoked_at IS NULL`,
-          [session.userId]
-        ),
         query<{
           plan_id: string | null;
           provider: string;
@@ -78,36 +74,45 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
           [session.userId]
         ).catch(() => ({ rows: [] })),
         withUserTransaction(session.userId, async (client) => {
-          const resRows = await client.query<{
-            farm_id: string;
-            entity_type: string;
-            entity_id: string;
-            payload: Record<string, unknown>;
-            deleted_at: Date | null;
-            updated_at: Date;
-            member_role: string;
-          }>(
-            `SELECT fe.farm_id, fe.entity_type, fe.entity_id, fe.payload, fe.deleted_at, fe.updated_at, fm.role AS member_role
-             FROM farm_entities fe
-             INNER JOIN farm_memberships fm
-               ON fm.farm_id = fe.farm_id
-              AND fm.user_id = $1
-              AND fm.revoked_at IS NULL
-             ORDER BY fe.farm_id, fe.entity_type, fe.updated_at DESC
-             LIMIT 5000`,
-            [session.userId]
-          );
-          return resRows.rows
-            .filter(r => canReadEntityType(r.member_role, r.entity_type))
-            .map(r => ({
-              farmId: r.farm_id,
-              entityType: r.entity_type,
-              entityId: r.entity_id,
-              deleted: r.deleted_at !== null,
-              updatedAt: r.updated_at,
-              payload: r.payload,
-            }));
-        }).catch(() => []),
+          const [farmsRows, resRows] = await Promise.all([
+            client.query<{ farm_id: string; role: string; created_at: string }>(
+              `SELECT farm_id, role, created_at FROM farm_memberships WHERE user_id = $1 AND revoked_at IS NULL`,
+              [session.userId]
+            ),
+            client.query<{
+              farm_id: string;
+              entity_type: string;
+              entity_id: string;
+              payload: Record<string, unknown>;
+              deleted_at: Date | null;
+              updated_at: Date;
+              member_role: string;
+            }>(
+              `SELECT fe.farm_id, fe.entity_type, fe.entity_id, fe.payload, fe.deleted_at, fe.updated_at, fm.role AS member_role
+               FROM farm_entities fe
+               INNER JOIN farm_memberships fm
+                 ON fm.farm_id = fe.farm_id
+                AND fm.user_id = $1
+                AND fm.revoked_at IS NULL
+               ORDER BY fe.farm_id, fe.entity_type, fe.updated_at DESC
+               LIMIT 5000`,
+              [session.userId]
+            ),
+          ]);
+          return {
+            farmMemberships: farmsRows.rows,
+            farmEntities: resRows.rows
+              .filter(r => canReadEntityType(r.member_role, r.entity_type))
+              .map(r => ({
+                farmId: r.farm_id,
+                entityType: r.entity_type,
+                entityId: r.entity_id,
+                deleted: r.deleted_at !== null,
+                updatedAt: r.updated_at,
+                payload: r.payload,
+              })),
+          };
+        }).catch(() => ({ farmMemberships: [], farmEntities: [] })),
       ]);
 
       await recordSecurityEvent(req, 'account_data_exported', session.userId);
@@ -117,9 +122,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
         account: userRes.rows[0] || null,
         identities: identitiesRes.rows,
         consents: consentsRes.rows,
-        farmMemberships: farmsRes.rows,
+        farmMemberships: scopedFarmData.farmMemberships,
         entitlement: entitlementRes.rows[0] || null,
-        farmEntities: entities,
+        farmEntities: scopedFarmData.farmEntities,
       });
       return;
     }
@@ -253,12 +258,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
         await client.query(
           `DELETE FROM farm_entities fe
            WHERE fe.owner_user_id = $1
-             AND NOT EXISTS (
-               SELECT 1 FROM farm_memberships fm
-               WHERE fm.farm_id = fe.farm_id
-                 AND fm.user_id <> $1
-                 AND fm.revoked_at IS NULL
-             )`,
+             AND NOT farm_has_other_active_member(fe.farm_id, $1)`,
           [session.userId]
         );
         await client.query(`DELETE FROM farm_invites WHERE created_by_user_id = $1`, [session.userId]);
