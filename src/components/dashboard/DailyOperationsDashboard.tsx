@@ -23,6 +23,7 @@ import type { UserRole } from '../../types/userRole';
 import { USER_ROLES } from '../../types/userRole';
 import type { SmartAlertItem } from '../alerts/SmartAlertsModal';
 import type { AppTab } from '../layout/Sidebar';
+import { computeDailyHerdMilkTotals } from '../../services/productionAnalytics';
 import {
   canRoleViewFinances,
   resolveFarmProfileCapabilities,
@@ -101,12 +102,13 @@ export const DailyOperationsDashboard: React.FC<DailyOperationsDashboardProps> =
       return d.toISOString().split('T')[0];
     })();
 
-    const milkToday = milkingRecords
-      .filter(m => m.date === todayStr)
-      .reduce((sum, m) => sum + Math.max(0, m.liters - (m.discardedLiters || 0)), 0);
-    const milk7d = milkingRecords
-      .filter(m => m.date >= sevenDaysAgo && m.date <= todayStr)
-      .reduce((sum, m) => sum + Math.max(0, m.liters - (m.discardedLiters || 0)), 0);
+    const dailyMilkTotals = computeDailyHerdMilkTotals(milkingRecords);
+    const milkToday = dailyMilkTotals
+      .filter(d => d.date === todayStr)
+      .reduce((sum, d) => sum + d.marketableLiters, 0);
+    const milk7d = dailyMilkTotals
+      .filter(d => d.date >= sevenDaysAgo && d.date <= todayStr)
+      .reduce((sum, d) => sum + d.marketableLiters, 0);
 
     const weighedAnimals = activeAnimals.filter(a => (a.currentWeightKg || 0) > 0);
     const avgWeight =

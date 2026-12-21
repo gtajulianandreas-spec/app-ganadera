@@ -7,6 +7,7 @@ import {
   type CostAllocationRules,
   type FarmAsset,
 } from '../types/financePro';
+import { computeDailyHerdMilkTotals } from './productionAnalytics';
 
 export interface AdvancedUnitKpisSummary {
   costPerPregnancy: number | null;
@@ -82,13 +83,12 @@ export class FinancialEngine {
       }
     }
 
-    // Total vs Discarded vs Marketable milk production (TASK-039 & TASK-101)
+    // Total vs Discarded vs Marketable milk production (anti double-counting: tank > individual per date)
     let totalMilkProducedLiters = 0;
     let totalDiscardedMilkLiters = 0;
-    for (const m of milkings) {
-      const disc = Math.max(0, Math.min(m.liters, m.discardedLiters || 0));
-      totalMilkProducedLiters += m.liters;
-      totalDiscardedMilkLiters += disc;
+    for (const day of computeDailyHerdMilkTotals(milkings)) {
+      totalMilkProducedLiters += day.totalLiters;
+      totalDiscardedMilkLiters += day.discardedLiters;
     }
     const marketableMilkLiters = Math.max(0, totalMilkProducedLiters - totalDiscardedMilkLiters);
 

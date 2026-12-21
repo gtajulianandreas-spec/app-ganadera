@@ -1,5 +1,52 @@
 import type { Animal } from '../types/animal';
-import type { MilkingRecord, WeightRecord } from '../types/production';
+import { isBulkTankMilking, type MilkingRecord, type WeightRecord } from '../types/production';
+
+export interface DailyHerdMilkTotal {
+  date: string;
+  totalLiters: number;
+  discardedLiters: number;
+  marketableLiters: number;
+  source: 'herd_tank' | 'individual';
+}
+
+/**
+ * Aggregates daily herd milk totals WITHOUT double-counting:
+ * when a date has at least one `herd_tank` (bulk tank) weighing, only bulk tank
+ * records are summed for that date so biweekly/monthly individual cow weighings
+ * on the same day do not inflate the daily total.
+ */
+export function computeDailyHerdMilkTotals(milkings: MilkingRecord[]): DailyHerdMilkTotal[] {
+  const byDate = new Map<string, MilkingRecord[]>();
+  for (const m of milkings) {
+    const list = byDate.get(m.date) || [];
+    list.push(m);
+    byDate.set(m.date, list);
+  }
+
+  return Array.from(byDate.entries())
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([date, list]) => {
+      const tankRecords = list.filter(isBulkTankMilking);
+      const hasTank = tankRecords.length > 0;
+      const chosen = hasTank ? tankRecords : list;
+
+      let totalLiters = 0;
+      let discardedLiters = 0;
+      for (const m of chosen) {
+        const disc = Math.max(0, Math.min(m.liters, m.discardedLiters || 0));
+        totalLiters += m.liters;
+        discardedLiters += disc;
+      }
+
+      return {
+        date,
+        totalLiters,
+        discardedLiters,
+        marketableLiters: Math.max(0, totalLiters - discardedLiters),
+        source: hasTank ? 'herd_tank' : 'individual',
+      };
+    });
+}
 import type { ReproductionEvent } from '../types/reproduction';
 
 export interface LactationCurvePoint {
@@ -63,6 +110,7 @@ export function buildLactationSummaries(
 ): LactationSummary[] {
   const milkByAnimal = new Map<string, MilkingRecord[]>();
   for (const m of milkings) {
+    if (isBulkTankMilking(m)) continue;
     const arr = milkByAnimal.get(m.animalId) || [];
     arr.push(m);
     milkByAnimal.set(m.animalId, arr);

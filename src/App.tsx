@@ -760,6 +760,8 @@ const MainApp: React.FC = () => {
                 <MilkRecordsView
                   milkings={displayedMilking}
                   animals={displayedAnimals}
+                  currentFarmId={selectedFarmId}
+                  farms={farms}
                   onRefresh={loadDatabaseState}
                 />
               )}

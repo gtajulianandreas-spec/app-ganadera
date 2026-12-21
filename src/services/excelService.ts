@@ -1,6 +1,6 @@
 import type { Row } from 'write-excel-file/browser';
 import type { Animal, LifeStage, Gender, Species, AnimalPurpose, Pasture } from '../types/animal';
-import type { MilkingRecord, WeightRecord, HealthRecord } from '../types/production';
+import { isBulkTankMilking, type MilkingRecord, type WeightRecord, type HealthRecord } from '../types/production';
 import type { FinancialRecord } from '../types/finance';
 import { computeWeightMetrics } from './productionAnalytics';
 import { db } from '../db';
@@ -365,20 +365,23 @@ export class ExcelService {
     animalMap: Map<string, Animal>
   ): Promise<void> {
     const rows = records.map(r => {
-      const a = animalMap.get(r.animalId);
+      const isTank = isBulkTankMilking(r);
+      const a = isTank ? undefined : animalMap.get(r.animalId);
       const discarded = r.discardedLiters || 0;
       return {
         Fecha: r.date,
+        Tipo: isTank ? 'Tanque general' : 'Por vaca',
         Turno: r.shift === 'AM' ? 'Mañana' : r.shift === 'NOON' ? 'Mediodía' : 'Tarde',
-        Chapeta: a?.earTagCode || r.animalId,
-        Nombre: a?.name || '',
+        Chapeta: isTank ? 'TANQUE GENERAL' : (a?.earTagCode || r.animalId),
+        Nombre: isTank ? 'Pesaje general del hato' : (a?.name || ''),
+        'Vacas ordeñadas': isTank ? (r.milkedCowsCount ?? '') : '',
         'Litros totales': r.liters,
         'Leche descartada (L)': discarded,
         'Comercializable (L)': Number(Math.max(0, r.liters - discarded).toFixed(2)),
         'Grasa (%)': r.fatPercentage ?? '',
         'Proteína (%)': r.proteinPercentage ?? '',
         'RCS (x1000)': r.somaticCellCount ?? '',
-        Muestra: r.sampleOrigin === 'tanque' ? 'Tanque' : 'Individual',
+        Muestra: r.sampleOrigin === 'tanque' || isTank ? 'Tanque' : 'Individual',
       };
     });
     await this.downloadExcelSheet(

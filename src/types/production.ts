@@ -1,9 +1,25 @@
 export type MilkDiscardReason = 'retiro_medicamento' | 'mastitis' | 'calostro' | 'otro';
 
+export type MilkingRecordScope = 'herd_tank' | 'individual';
+
+export const HERD_TANK_ANIMAL_ID = '__HERD_TANK__';
+
+export function isBulkTankMilking(
+  record: Pick<MilkingRecord, 'recordScope' | 'animalId'>
+): boolean {
+  return (
+    record.recordScope === 'herd_tank' ||
+    record.animalId === HERD_TANK_ANIMAL_ID ||
+    !record.animalId
+  );
+}
+
 export interface MilkingRecord {
   id: string;
   farmId?: string;
   animalId: string;
+  recordScope?: MilkingRecordScope;
+  milkedCowsCount?: number;
   date: string; // YYYY-MM-DD
   shift: 'AM' | 'PM' | 'NOON';
   liters: number;
