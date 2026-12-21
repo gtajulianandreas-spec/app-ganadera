@@ -178,7 +178,7 @@ export const CreateFarmModal: React.FC<CreateFarmModalProps> = ({
         <div className="flex items-center justify-between border-b border-[#E8E0D0] pb-3">
           <div>
             {isOnboardingStep && !isEditing && (
-              <span className="inline-block mb-1 px-2.5 py-0.5 rounded-full bg-[#DDEBC8] text-[#2F5D3A] text-[10px] font-bold uppercase tracking-wider">
+              <span className="inline-block mb-1 px-2.5 py-0.5 rounded-md bg-[#EEF4E3] text-[#2F5D3A] text-xs font-medium">
                 Paso 1 de 2 · Configura tu finca o hato
               </span>
             )}
@@ -253,10 +253,21 @@ export const CreateFarmModal: React.FC<CreateFarmModalProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div>
-              <div className="flex items-center justify-between mb-1">
-                <label className="font-semibold text-[#173B33]">Área del predio</label>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="min-w-0">
+              <label className="block font-medium text-[#173B33] mb-1">Área del predio</label>
+              <div className="flex items-stretch gap-2">
+                <div className="relative min-w-0 flex-1">
+                  <Ruler className="w-3.5 h-3.5 text-[#6B7A74] absolute left-2.5 top-2.5 pointer-events-none" strokeWidth={1.5} />
+                  <input
+                    type="number"
+                    step="0.1"
+                    min="0"
+                    value={areaValue}
+                    onChange={e => setAreaValue(e.target.value)}
+                    className="w-full pl-8 pr-2.5 py-2 bg-[#FAF6EF] border border-[#E8E0D0] rounded-[10px] text-xs text-[#173B33] tabular-nums"
+                  />
+                </div>
                 <select
                   aria-label="Unidad de área"
                   value={areaUnit}
@@ -270,32 +281,21 @@ export const CreateFarmModal: React.FC<CreateFarmModalProps> = ({
                         : String(Number(currentHa.toFixed(2)))
                     );
                   }}
-                  className="px-1.5 py-0.5 bg-[#FAF6EF] border border-[#E8E0D0] rounded-[6px] text-[10px] font-semibold text-[#173B33]"
+                  className="shrink-0 px-2.5 py-2 bg-[#FAF6EF] border border-[#E8E0D0] rounded-[10px] text-xs font-medium text-[#173B33]"
                 >
-                  <option value="ha">Hectáreas (ha)</option>
-                  <option value="fanegadas">Fanegadas (0.64 ha)</option>
+                  <option value="ha">Hectáreas</option>
+                  <option value="fanegadas">Fanegadas</option>
                 </select>
               </div>
-              <div className="relative">
-                <Ruler className="w-3.5 h-3.5 text-[#6B7A74] absolute left-2.5 top-2.5" />
-                <input
-                  type="number"
-                  step="0.1"
-                  min="0"
-                  value={areaValue}
-                  onChange={e => setAreaValue(e.target.value)}
-                  className="w-full pl-8 pr-3 py-2 bg-[#FAF6EF] border border-[#E8E0D0] rounded-[10px] text-xs text-[#173B33] tabular-nums"
-                />
-              </div>
-              <span className="block text-[10px] text-[#6B7A74] mt-0.5 tabular-nums">
+              <span className="block text-[11px] text-[#6B7A74] mt-1 tabular-nums">
                 {areaUnit === 'fanegadas'
                   ? `≈ ${convertAreaToHectares(parseFloat(areaValue) || 0, 'fanegadas').toFixed(2)} ha`
                   : `≈ ${hectaresToFanegadas(parseFloat(areaValue) || 0).toFixed(2)} fanegadas`}
               </span>
             </div>
 
-            <div>
-              <label className="block font-semibold text-[#173B33] mb-1">Propósito ganadero</label>
+            <div className="min-w-0">
+              <label className="block font-medium text-[#173B33] mb-1">Propósito ganadero</label>
               <select
                 value={purpose}
                 onChange={e => setPurpose(e.target.value as FarmPurpose)}
@@ -308,15 +308,17 @@ export const CreateFarmModal: React.FC<CreateFarmModalProps> = ({
                 <option value="mixed">Mixto integral</option>
               </select>
             </div>
+          </div>
 
-            <div>
-              <label className="block font-semibold text-[#173B33] mb-1">Moneda</label>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="min-w-0">
+              <label className="block font-medium text-[#173B33] mb-1">Moneda</label>
               <div className="relative">
-                <DollarSign className="w-3.5 h-3.5 text-[#6B7A74] absolute left-2.5 top-2.5" />
+                <DollarSign className="w-3.5 h-3.5 text-[#6B7A74] absolute left-2.5 top-2.5 pointer-events-none" strokeWidth={1.5} />
                 <select
                   value={currency}
                   onChange={e => setCurrency(e.target.value)}
-                  className="w-full pl-8 pr-3 py-2 bg-[#FAF6EF] border border-[#E8E0D0] rounded-[10px] text-xs text-[#173B33]"
+                  className="w-full pl-8 pr-2.5 py-2 bg-[#FAF6EF] border border-[#E8E0D0] rounded-[10px] text-xs text-[#173B33]"
                 >
                   <option value="USD">USD ($)</option>
                   <option value="COP">COP ($)</option>
@@ -326,11 +328,8 @@ export const CreateFarmModal: React.FC<CreateFarmModalProps> = ({
                 </select>
               </div>
             </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block font-semibold text-[#173B33] mb-1">País</label>
+            <div className="min-w-0">
+              <label className="block font-medium text-[#173B33] mb-1">País</label>
               <input
                 type="text"
                 value={country}
@@ -338,13 +337,13 @@ export const CreateFarmModal: React.FC<CreateFarmModalProps> = ({
                 className="w-full px-3 py-2 bg-[#FAF6EF] border border-[#E8E0D0] rounded-[10px] text-xs text-[#173B33]"
               />
             </div>
-            <div>
-              <label className="block font-semibold text-[#173B33] mb-1">Raza predominante</label>
+            <div className="min-w-0">
+              <label className="block font-medium text-[#173B33] mb-1">Raza predominante</label>
               <input
                 type="text"
                 value={cattleBreedDefault}
                 onChange={e => setCattleBreedDefault(e.target.value)}
-                placeholder="Ej: Girolando, Brahman..."
+                placeholder="Ej: Girolando, Brahman"
                 className="w-full px-3 py-2 bg-[#FAF6EF] border border-[#E8E0D0] rounded-[10px] text-xs text-[#173B33]"
               />
             </div>

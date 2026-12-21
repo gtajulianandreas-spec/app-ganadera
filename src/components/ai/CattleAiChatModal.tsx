@@ -38,6 +38,20 @@ interface CattleAiChatModalProps {
   onNavigateToTab?: (tab: string) => void;
 }
 
+function renderFormattedAiText(text: string): React.ReactNode {
+  const parts = text.split(/(\*\*[^*\n]+\*\*)/g);
+  return parts.map((part, idx) => {
+    if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+      return (
+        <strong key={idx} className="font-semibold">
+          {part.slice(2, -2)}
+        </strong>
+      );
+    }
+    return part;
+  });
+}
+
 export const CattleAiChatModal: React.FC<CattleAiChatModalProps> = ({
   farmId = 'all',
   initialPrompt,
@@ -473,7 +487,7 @@ export const CattleAiChatModal: React.FC<CattleAiChatModalProps> = ({
                 )}
 
                 <div className="whitespace-pre-line leading-relaxed">
-                  {msg.text}
+                  {renderFormattedAiText(msg.text)}
                 </div>
 
                 {/* Structured Interactive Data Card */}
@@ -484,7 +498,7 @@ export const CattleAiChatModal: React.FC<CattleAiChatModalProps> = ({
                       : 'bg-emerald-50/70 border-emerald-200'
                   }`}>
                     <div className="flex items-center justify-between">
-                      <span className={`font-bold text-[11px] uppercase tracking-wider ${
+                      <span className={`font-medium text-xs ${
                         msg.dataCard.type === 'external_reference' ? 'text-blue-900' : 'text-emerald-900'
                       }`}>
                         {msg.dataCard.title}
@@ -499,7 +513,7 @@ export const CattleAiChatModal: React.FC<CattleAiChatModalProps> = ({
                     <div className="grid grid-cols-3 gap-2 pt-1 border-t border-emerald-200/50">
                       {msg.dataCard.metrics.map((m, idx) => (
                         <div key={idx} className="bg-white/80 p-2 rounded-lg text-center shadow-2xs">
-                          <span className="text-gray-500 block text-[9px] font-medium uppercase truncate">
+                          <span className="text-gray-500 block text-[11px] font-medium truncate">
                             {m.label}
                           </span>
                           <span className="font-semibold text-gray-900 text-xs mt-0.5 block truncate">
