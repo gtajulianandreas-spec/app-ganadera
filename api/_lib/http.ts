@@ -73,7 +73,15 @@ export function serializeCookie(name: string, value: string, options: CookieOpti
   const parts = [`${name}=${encodeURIComponent(value)}`];
   parts.push(`Path=${options.path || '/'}`);
   if (options.maxAgeSeconds !== undefined) {
-    parts.push(`Max-Age=${Math.max(0, Math.floor(options.maxAgeSeconds))}`);
+    const clamped = Math.max(0, Math.floor(options.maxAgeSeconds));
+    parts.push(`Max-Age=${clamped}`);
+    parts.push(
+      `Expires=${
+        clamped === 0
+          ? 'Thu, 01 Jan 1970 00:00:00 GMT'
+          : new Date(Date.now() + clamped * 1000).toUTCString()
+      }`
+    );
   }
   if (options.httpOnly !== false) {
     parts.push('HttpOnly');

@@ -3,7 +3,7 @@ import { query } from '../../_lib/db.js';
 import { resolveEffectiveEntitlement } from '../../_lib/billing.js';
 import { isVerifiedSuperAdmin } from '../../_lib/env.js';
 import { sendJson } from '../../_lib/http.js';
-import { getAuthenticatedSession } from '../../_lib/session.js';
+import { getAuthenticatedSession, refreshSessionCookiesIfNeeded } from '../../_lib/session.js';
 
 export default async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
   if (req.method !== 'GET') {
@@ -17,6 +17,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       sendJson(res, 200, { authenticated: false, user: null });
       return;
     }
+
+    refreshSessionCookiesIfNeeded(req, res, session);
 
     const identitiesRes = await query<{ provider: string; email: string; email_verified: boolean; created_at: string }>(
       `SELECT provider, email, email_verified, created_at FROM user_identities WHERE user_id = $1`,
@@ -70,8 +72,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       leaseToken: license?.leaseToken || null,
     });
   } catch (err) {
-    // Graceful response when backend DB is not yet provisioned in local offline dev
+    // Avoid logging users out during transient DB hiccups / Neon cold starts
     console.warn('[AUTH SESSION]', err);
+    if (process.env.DATABASE_URL) {
+      sendJson(res, 503, {
+        ok: false,
+        transientError: true,
+        error: 'Servicio temporalmente no disponible.',
+      });
+      return;
+    }
     sendJson(res, 200, { authenticated: false, user: null, backendConfigured: false });
   }
 }

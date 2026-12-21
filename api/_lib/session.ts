@@ -7,8 +7,11 @@ import { getServerPepper, isProduction } from './env.js';
 export const SESSION_COOKIE_NAME = 'ag_session';
 export const CSRF_COOKIE_NAME = 'ag_csrf';
 
-export const IDLE_TIMEOUT_SECONDS = 7 * 24 * 60 * 60; // 7 days sliding inactivity
-export const MAX_SESSION_AGE_SECONDS = 30 * 24 * 60 * 60; // 30 days absolute max
+export const COOKIE_MAX_AGE_SECONDS = 400 * 24 * 60 * 60; // 400 days (RFC 6265bis / browser max cap)
+export const IDLE_TIMEOUT_SECONDS = COOKIE_MAX_AGE_SECONDS; // 400 days sliding inactivity
+export const MAX_SESSION_AGE_SECONDS = COOKIE_MAX_AGE_SECONDS; // 400 days rolling session window
+export const COOKIE_REFRESH_INTERVAL_MS = 12 * 60 * 60 * 1000; // Re-stamp cookies every 12h
+export const COOKIE_RENEW_THRESHOLD_MS = 395 * 24 * 60 * 60 * 1000; // Upgrade/renew if < 395 days left
 
 export interface AuthenticatedSession {
   sessionId: string;
@@ -148,14 +151,15 @@ export async function getAuthenticatedSession(req: VercelRequest): Promise<Authe
   if (res.rowCount === 0) return null;
   const row = res.rows[0];
 
-  // Throttled sliding inactivity refresh (max once every 5 minutes per session)
+  // Throttled rolling refresh (max once every 5 minutes per session)
   await query(
     `UPDATE user_sessions
      SET last_seen_at = NOW(),
-         idle_expires_at = LEAST(expires_at, NOW() + ($2 || ' seconds')::interval)
+         idle_expires_at = NOW() + ($2 || ' seconds')::interval,
+         expires_at = GREATEST(expires_at, NOW() + ($3 || ' seconds')::interval)
      WHERE id = $1
        AND last_seen_at < NOW() - interval '5 minutes'`,
-    [sessionId, IDLE_TIMEOUT_SECONDS]
+    [sessionId, IDLE_TIMEOUT_SECONDS, MAX_SESSION_AGE_SECONDS]
   );
 
   return {
@@ -176,6 +180,59 @@ export async function getAuthenticatedSession(req: VercelRequest): Promise<Authe
     lastSeenAt: row.last_seen_at,
     expiresAt: row.expires_at,
   };
+}
+
+/**
+ * Re-stamps `ag_session` and `ag_csrf` with the maximum 400-day rolling lifetime
+ * whenever the session hasn't been seen in 12h or its remaining lifetime is < 395 days
+ * (which also seamlessly upgrades existing 30-day sessions).
+ */
+export function refreshSessionCookiesIfNeeded(
+  req: VercelRequest,
+  res: VercelResponse,
+  session: AuthenticatedSession,
+  nowMs: number = Date.now()
+): boolean {
+  const lastSeenMs = Date.parse(session.lastSeenAt);
+  const expiresMs = Date.parse(session.expiresAt);
+  const needsRefresh =
+    !Number.isFinite(lastSeenMs) ||
+    nowMs - lastSeenMs >= COOKIE_REFRESH_INTERVAL_MS ||
+    !Number.isFinite(expiresMs) ||
+    expiresMs - nowMs < COOKIE_RENEW_THRESHOLD_MS;
+
+  if (!needsRefresh) return false;
+
+  const cookies = parseCookies(req);
+  const rawSessionToken = cookies[SESSION_COOKIE_NAME];
+  if (!rawSessionToken || sha256(rawSessionToken) !== session.sessionId) {
+    return false;
+  }
+
+  appendSetCookie(
+    res,
+    serializeCookie(SESSION_COOKIE_NAME, rawSessionToken, {
+      httpOnly: true,
+      secure: isProduction(),
+      sameSite: 'Lax',
+      maxAgeSeconds: COOKIE_MAX_AGE_SECONDS,
+    })
+  );
+
+  const rawCsrfToken = cookies[CSRF_COOKIE_NAME];
+  if (rawCsrfToken && sha256(rawCsrfToken) === session.csrfTokenHash) {
+    appendSetCookie(
+      res,
+      serializeCookie(CSRF_COOKIE_NAME, rawCsrfToken, {
+        httpOnly: false,
+        secure: isProduction(),
+        sameSite: 'Lax',
+        maxAgeSeconds: COOKIE_MAX_AGE_SECONDS,
+      })
+    );
+  }
+
+  return true;
 }
 
 export async function revokeSessionById(sessionId: string): Promise<void> {

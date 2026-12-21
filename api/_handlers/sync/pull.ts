@@ -4,7 +4,7 @@ import { resolveEffectiveEntitlement } from '../../_lib/billing.js';
 import { sendJson } from '../../_lib/http.js';
 import { checkRateLimit } from '../../_lib/rateLimit.js';
 import { canReadEntityType } from '../../_lib/rbac.js';
-import { getAuthenticatedSession } from '../../_lib/session.js';
+import { getAuthenticatedSession, refreshSessionCookiesIfNeeded } from '../../_lib/session.js';
 import { logError } from '../../_lib/logger.js';
 
 export default async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
@@ -19,6 +19,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       sendJson(res, 401, { ok: false, error: 'Autenticación requerida' });
       return;
     }
+
+    refreshSessionCookiesIfNeeded(req, res, session);
 
     const rl = await checkRateLimit(`sync_pull:${session.userId}`, 120, 60, 60);
     if (!rl.allowed) {

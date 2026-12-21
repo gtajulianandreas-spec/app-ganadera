@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { db, purgeUserLocalData, switchDatabaseTenant } from '../db';
 import { saveSignedEntitlementSnapshot } from '../services/billingService';
 import { syncEngine } from '../sync/engine';
@@ -123,6 +123,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [urlVerifyToken, setUrlVerifyToken] = useState<string | null>(null);
   const [urlResetToken, setUrlResetToken] = useState<string | null>(null);
   const [urlAuthError, setUrlAuthError] = useState<string | null>(null);
+  const lastRefreshAtRef = useRef<number>(0);
 
   const apiFetch = useCallback(async (url: string, init: RequestInit = {}) => {
     const method = (init.method || 'GET').toUpperCase();
@@ -177,6 +178,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
   }, [user?.id, apiFetch]);
 
+  // Request persistent browser storage so mobile PWAs keep offline data & auth state longer
+  useEffect(() => {
+    if (!user?.id || typeof navigator === 'undefined') return;
+    navigator.storage?.persist?.().catch(() => {});
+  }, [user?.id]);
+
   const refreshSession = useCallback(async () => {
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       setIsOffline(true);
@@ -198,6 +205,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         writeCachedUserSnapshot(null);
         setIdentities([]);
         setLatestConsent(null);
+        lastRefreshAtRef.current = Date.now();
         return;
       }
 
@@ -207,6 +215,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       const data = await res.json();
       setBackendConfigured(data.backendConfigured !== false);
+      lastRefreshAtRef.current = Date.now();
 
       if (data.authenticated && data.user) {
         setUser(data.user);
@@ -216,7 +225,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (data.entitlement) {
           saveSignedEntitlementSnapshot(data.user.id, data.entitlement, data.leaseToken);
         }
-      } else {
+      } else if (data.backendConfigured !== false) {
         setUser(null);
         writeCachedUserSnapshot(null);
         setIdentities([]);
@@ -268,12 +277,29 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       refreshSession();
     };
     const handleOffline = () => setIsOffline(true);
+    const handleVisibilityChange = () => {
+      if (
+        typeof document !== 'undefined' &&
+        document.visibilityState === 'visible' &&
+        typeof navigator !== 'undefined' &&
+        navigator.onLine &&
+        Date.now() - lastRefreshAtRef.current >= 6 * 60 * 60 * 1000
+      ) {
+        void refreshSession();
+      }
+    };
 
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', handleVisibilityChange);
+    }
     return () => {
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', handleVisibilityChange);
+      }
     };
   }, [refreshSession]);
 
