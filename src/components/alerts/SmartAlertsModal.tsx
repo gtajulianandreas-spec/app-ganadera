@@ -71,31 +71,31 @@ export const SmartAlertsModal: React.FC<SmartAlertsModalProps> = ({
       <div className="bg-white rounded-3xl max-w-xl w-full shadow-2xl border border-gray-100 overflow-hidden flex flex-col max-h-[88vh] animate-in fade-in zoom-in-95 duration-150">
         
         {/* Header */}
-        <div className="bg-gradient-to-r from-gray-900 via-ranch-900 to-gray-900 text-white px-5 sm:px-6 py-4 flex items-center justify-between">
+        <div className="bg-[#0F3D36] text-[#FFFDF9] px-5 sm:px-6 py-4 flex items-center justify-between border-b border-[#0B2F2A]">
           <div className="flex items-center space-x-3">
-            <div className="w-10 h-10 rounded-2xl bg-white/10 flex items-center justify-center text-amber-300 relative">
-              <Bell className="w-5 h-5" />
+            <div className="w-10 h-10 rounded-xl bg-white/10 flex items-center justify-center text-[#C5D9A3] relative">
+              <Bell className="w-5 h-5" strokeWidth={1.5} />
               {alerts.length > 0 && (
-                <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-rose-500 text-[10px] font-extrabold flex items-center justify-center text-white border-2 border-gray-900">
+                <span className="absolute -top-1 -right-1 min-w-4 h-4 px-1 rounded-full bg-[#C8602F] text-[10px] font-mono font-medium flex items-center justify-center text-white border border-[#0F3D36]">
                   {alerts.length}
                 </span>
               )}
             </div>
             <div>
-              <h2 className="text-base sm:text-lg font-bold">Centro de Alertas Ganaderas</h2>
-              <p className="text-xs text-gray-300">
-                {countCritical > 0 
-                  ? `🚨 ${countCritical} alertas críticas de inocuidad o manejo prioritario`
-                  : 'Recordatorios automáticos en tiempo real calculados desde tu base local'}
+              <h2 className="font-display text-base sm:text-lg font-medium">Centro de alertas ganaderas</h2>
+              <p className="text-xs text-[#D4E3DC]">
+                {countCritical > 0
+                  ? `${countCritical} alertas críticas de inocuidad o manejo prioritario`
+                  : 'Recordatorios automáticos calculados desde tu base local'}
               </p>
             </div>
           </div>
 
           <button
             onClick={onClose}
-            className="p-1.5 rounded-full hover:bg-white/15 text-gray-300 hover:text-white transition-colors"
+            className="p-1.5 rounded-[10px] hover:bg-white/15 text-[#D4E3DC] hover:text-white transition-colors"
           >
-            <X className="w-5 h-5" />
+            <X className="w-5 h-5" strokeWidth={1.5} />
           </button>
         </div>
 
@@ -202,7 +202,7 @@ export const SmartAlertsModal: React.FC<SmartAlertsModalProps> = ({
           {filteredAlerts.length === 0 ? (
             <div className="py-12 text-center text-gray-400">
               <CheckCircle2 className="w-12 h-12 text-emerald-500 mx-auto mb-2" />
-              <p className="text-sm font-bold text-gray-700">¡Hato en Perfecto Estado!</p>
+              <p className="text-sm font-medium text-[#173B33]">Hato al día</p>
               <p className="text-xs text-gray-500 mt-1">
                 No hay alertas activas de retiro farmacológico, secado urgente ni partos atrasados en este momento.
               </p>
@@ -215,7 +215,7 @@ export const SmartAlertsModal: React.FC<SmartAlertsModalProps> = ({
               return (
                 <div
                   key={alert.id}
-                  className={`p-3.5 rounded-2xl border transition-all flex items-start justify-between gap-3 ${
+                  className={`p-3.5 rounded-2xl border transition-colors flex items-start justify-between gap-3 ${
                     isCritical
                       ? 'bg-rose-50/80 border-rose-200 text-rose-950'
                       : isWarning

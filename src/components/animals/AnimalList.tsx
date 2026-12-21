@@ -494,7 +494,7 @@ export const AnimalList: React.FC<AnimalListProps> = ({
                     <h3 className="font-display text-lg font-bold text-[#173B33]">
                       {hasActiveFilters
                         ? 'Sin resultados'
-                        : '¡Tu finca está lista!'}
+                        : 'Tu finca está lista'}
                     </h3>
                     <p className="text-[#6B7A74] text-xs font-medium mt-1 max-w-xs mx-auto">
                       {hasActiveFilters
@@ -596,7 +596,7 @@ export const AnimalList: React.FC<AnimalListProps> = ({
                             <h3 className="font-display text-lg font-bold text-[#173B33]">
                               {hasActiveFilters
                                 ? 'No hay coincidencias'
-                                : '¡Tu finca está lista! Agrega tu primer animal'}
+                                : 'Tu finca está lista. Agrega tu primer animal'}
                             </h3>
                             <p className="text-[#6B7A74] text-[13px] font-medium mt-1">
                               {hasActiveFilters
@@ -738,7 +738,7 @@ export const AnimalList: React.FC<AnimalListProps> = ({
                   <div
                     key={animal.id}
                     onClick={() => onSelectAnimal(animal)}
-                    className="bg-[#FAF6EF]/60 rounded-[16px] border border-[#E8E0D0] overflow-hidden hover:bg-[#F7F2E7] transition-all cursor-pointer group flex flex-col"
+                    className="bg-[#FAF6EF]/60 rounded-2xl border border-[#E8E0D0] overflow-hidden hover:bg-[#F7F2E7] transition-colors cursor-pointer group flex flex-col"
                   >
                     <div className="h-44 bg-[#F1EADB] relative overflow-hidden">
                       <img

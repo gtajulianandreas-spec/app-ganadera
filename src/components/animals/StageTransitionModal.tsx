@@ -5,7 +5,6 @@ import {
   CheckCircle2, 
   ArrowRight, 
   Layers, 
-  Sparkles, 
   Save, 
   AlertCircle,
   HelpCircle
@@ -80,7 +79,7 @@ export const StageTransitionModal: React.FC<StageTransitionModalProps> = ({
         updatedAt: Date.now()
       };
       await saveEntityWithOutbox(db.farms, 'farm', 'update', updatedFarm);
-      setSuccessMessage('¡Configuración de etapas guardada con éxito para esta finca!');
+      setSuccessMessage('Configuración de etapas guardada para esta finca.');
       setTimeout(() => setSuccessMessage(null), 3500);
       onUpdated();
     } catch (err) {
@@ -103,7 +102,7 @@ export const StageTransitionModal: React.FC<StageTransitionModalProps> = ({
 
       // 2. Transition animals
       const count = await StageTransitionEngine.applyTransitions(candidates);
-      setSuccessMessage(`¡Se han reclasificado y actualizado con éxito ${count} animales a su etapa correspondiente!`);
+      setSuccessMessage(`Se reclasificaron y actualizaron ${count} animales a su etapa correspondiente.`);
       setTimeout(() => {
         setSuccessMessage(null);
         onUpdated();
@@ -121,23 +120,23 @@ export const StageTransitionModal: React.FC<StageTransitionModalProps> = ({
       <div className="bg-white rounded-3xl max-w-2xl w-full shadow-2xl border border-gray-100 overflow-hidden flex flex-col max-h-[90vh] animate-in fade-in zoom-in-95 duration-200">
         
         {/* Header */}
-        <div className="bg-gradient-to-r from-emerald-800 to-ranch-800 text-white px-5 sm:px-6 py-4 flex items-center justify-between">
+        <div className="bg-[#0F3D36] text-[#FFFDF9] px-5 sm:px-6 py-4 flex items-center justify-between border-b border-[#0B2F2A]">
           <div className="flex items-center space-x-3">
-            <div className="w-10 h-10 rounded-xl bg-white/10 flex items-center justify-center text-emerald-300">
-              <Settings2 className="w-6 h-6" />
+            <div className="w-10 h-10 rounded-xl bg-white/10 flex items-center justify-center text-[#C5D9A3]">
+              <Settings2 className="w-5 h-5" strokeWidth={1.5} />
             </div>
             <div>
-              <h3 className="text-base sm:text-lg font-bold">Configuración de Etapas de Crecimiento</h3>
-              <p className="text-xs text-emerald-200">
-                Finca: <span className="font-semibold text-white">{farm.name}</span> • Adaptada a su manejo zootécnico
+              <h3 className="font-display text-base sm:text-lg font-medium">Configuración de etapas de crecimiento</h3>
+              <p className="text-xs text-[#D4E3DC]">
+                Finca: <span className="font-medium text-white">{farm.name}</span> · Adaptada a su manejo zootécnico
               </p>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="p-1.5 rounded-full hover:bg-white/20 text-emerald-100 hover:text-white transition-colors"
+            className="p-1.5 rounded-[10px] hover:bg-white/15 text-[#D4E3DC] hover:text-white transition-colors"
           >
-            <X className="w-5 h-5" />
+            <X className="w-5 h-5" strokeWidth={1.5} />
           </button>
         </div>
 
@@ -145,27 +144,27 @@ export const StageTransitionModal: React.FC<StageTransitionModalProps> = ({
         <div className="p-5 sm:p-6 overflow-y-auto flex-1 space-y-6 text-sm text-gray-700">
           
           {/* Explanation Banner */}
-          <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 flex items-start space-x-3">
-            <Sparkles className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
-            <div className="text-xs sm:text-sm text-emerald-900 leading-relaxed">
-              <span className="font-bold">Personalización por Finca y Raza:</span> Cada ganadería maneja diferentes
-              tiempos de destete y ceba (e.g. razas cebú vs europeas). Define los meses límite y el sistema
-              recomendará y reclasificará automáticamente los animales según su fecha de nacimiento real.
+          <div className="bg-[#EEF4E3] border border-[#C9DDA8] rounded-2xl p-4 flex items-start space-x-3">
+            <Settings2 className="w-4 h-4 text-[#2F5D3A] shrink-0 mt-0.5" strokeWidth={1.5} />
+            <div className="text-xs sm:text-sm text-[#173B33] leading-relaxed">
+              <span className="font-medium">Personalización por finca y raza:</span> Cada ganadería maneja diferentes
+              tiempos de destete y ceba (p. ej. razas cebú vs europeas). Define los meses límite y el sistema
+              recomendará y reclasificará los animales según su fecha de nacimiento real.
             </div>
           </div>
 
           {/* Configuration Form */}
-          <div className="bg-gray-50 rounded-2xl p-4 sm:p-5 border border-gray-200 space-y-4">
-            <h4 className="text-xs font-bold text-gray-500 uppercase tracking-wider flex items-center">
-              <Layers className="w-4 h-4 mr-1.5 text-gray-600" />
-              Límites de Edad por Etapa (en meses)
+          <div className="bg-[#FAF6EF] rounded-2xl p-4 sm:p-5 border border-[#E8E0D0] space-y-4">
+            <h4 className="text-xs font-medium text-[#6B7A74] flex items-center">
+              <Layers className="w-4 h-4 mr-1.5 text-[#6B7A74]" strokeWidth={1.5} />
+              Límites de edad por etapa (en meses)
             </h4>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               {/* Calf */}
-              <div className="bg-white p-3.5 rounded-xl border border-gray-200 shadow-2xs">
-                <label className="block text-xs font-bold text-gray-800 mb-1">
-                  🍼 Ternero / Lactante
+              <div className="bg-[#FFFDF9] p-4 rounded-xl border border-[#E8E0D0]">
+                <label className="block text-xs font-medium text-[#173B33] mb-1">
+                  Ternero / Lactante
                 </label>
                 <div className="text-[11px] text-gray-500 mb-2">Desde nacimiento hasta:</div>
                 <div className="flex items-center space-x-2">
@@ -184,7 +183,7 @@ export const StageTransitionModal: React.FC<StageTransitionModalProps> = ({
               {/* Weaned / Levante */}
               <div className="bg-white p-3.5 rounded-xl border border-gray-200 shadow-2xs">
                 <label className="block text-xs font-bold text-gray-800 mb-1">
-                  🌱 Levante / Desteto
+                  Levante / Desteto
                 </label>
                 <div className="text-[11px] text-gray-500 mb-2">Destetado hasta:</div>
                 <div className="flex items-center space-x-2">
@@ -203,7 +202,7 @@ export const StageTransitionModal: React.FC<StageTransitionModalProps> = ({
               {/* Juvenile / Ceba */}
               <div className="bg-white p-3.5 rounded-xl border border-gray-200 shadow-2xs">
                 <label className="block text-xs font-bold text-gray-800 mb-1">
-                  🐂 Novillo / Ceba
+                  Novillo / Ceba
                 </label>
                 <div className="text-[11px] text-gray-500 mb-2">Crecimiento hasta:</div>
                 <div className="flex items-center space-x-2">
@@ -270,7 +269,7 @@ export const StageTransitionModal: React.FC<StageTransitionModalProps> = ({
               <div className="bg-emerald-50/60 border border-emerald-200 rounded-xl p-4 text-center">
                 <CheckCircle2 className="w-8 h-8 text-emerald-600 mx-auto mb-1.5" />
                 <p className="text-xs font-bold text-emerald-900">
-                  ¡Excelente! Todos los animales de esta finca tienen su etapa actualizada conforme a su edad.
+                  Todos los animales de esta finca tienen su etapa actualizada conforme a su edad.
                 </p>
               </div>
             ) : (
@@ -336,7 +335,7 @@ export const StageTransitionModal: React.FC<StageTransitionModalProps> = ({
               disabled={isApplying || candidates.length === 0}
               className="w-full sm:w-auto inline-flex items-center justify-center px-5 py-2 border border-transparent shadow-xs text-xs font-bold rounded-xl text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 transition-colors"
             >
-              <Sparkles className="w-4 h-4 mr-1.5 text-yellow-300" />
+              <CheckCircle2 className="w-4 h-4 mr-1.5" strokeWidth={1.5} />
               {isApplying ? 'Reclasificando...' : `Reclasificar ${candidates.length} Animales Ahora`}
             </button>
           </div>

@@ -108,14 +108,14 @@ ${suggestedFeature.trim() || 'Ninguna por ahora.'}
       <div className="bg-white rounded-3xl max-w-xl w-full shadow-2xl border border-gray-100 overflow-hidden flex flex-col max-h-[90vh] animate-in fade-in zoom-in-95 duration-150">
         
         {/* Header */}
-        <div className="bg-gradient-to-r from-ranch-900 via-ranch-800 to-emerald-900 text-white px-5 sm:px-6 py-4 flex items-center justify-between">
+        <div className="bg-[#0F3D36] text-[#FFFDF9] px-5 sm:px-6 py-4 flex items-center justify-between border-b border-[#0B2F2A]">
           <div className="flex items-center space-x-3">
-            <div className="w-10 h-10 rounded-2xl bg-white/10 flex items-center justify-center text-yellow-300">
-              <Share2 className="w-5 h-5" />
+            <div className="w-10 h-10 rounded-xl bg-white/10 flex items-center justify-center text-[#C5D9A3]">
+              <Share2 className="w-5 h-5" strokeWidth={1.5} />
             </div>
             <div>
-              <h2 className="text-base sm:text-lg font-bold">Compartir App & Canal de Feedback</h2>
-              <p className="text-xs text-emerald-200">
+              <h2 className="font-display text-base sm:text-lg font-medium">Compartir app y feedback</h2>
+              <p className="text-xs text-[#D4E3DC]">
                 Pruebas externas con ganaderos y recolección de observaciones
               </p>
             </div>
@@ -123,9 +123,9 @@ ${suggestedFeature.trim() || 'Ninguna por ahora.'}
 
           <button
             onClick={onClose}
-            className="p-1.5 rounded-full hover:bg-white/15 text-white/80 hover:text-white transition-colors"
+            className="p-1.5 rounded-[10px] hover:bg-white/15 text-[#D4E3DC] hover:text-white transition-colors"
           >
-            <X className="w-5 h-5" />
+            <X className="w-5 h-5" strokeWidth={1.5} />
           </button>
         </div>
 
@@ -200,7 +200,7 @@ ${suggestedFeature.trim() || 'Ninguna por ahora.'}
                     {copied ? (
                       <>
                         <Check className="w-3.5 h-3.5 mr-1.5 text-yellow-300" />
-                        ¡Mensaje Copiado!
+                        Mensaje copiado
                       </>
                     ) : (
                       <>
@@ -288,7 +288,7 @@ ${suggestedFeature.trim() || 'Ninguna por ahora.'}
                   </button>
                 ))}
                 <span className="text-xs font-bold text-gray-700 ml-2">
-                  {rating === 5 ? '¡Excelente!' : rating === 4 ? 'Muy buena' : rating === 3 ? 'Aceptable' : 'Por mejorar'}
+                  {rating === 5 ? 'Excelente' : rating === 4 ? 'Muy buena' : rating === 3 ? 'Aceptable' : 'Por mejorar'}
                 </span>
               </div>
             </div>
@@ -383,7 +383,7 @@ ${suggestedFeature.trim() || 'Ninguna por ahora.'}
               onClick={handleCopyLink}
               className="inline-flex items-center px-4 py-2 rounded-xl bg-ranch-600 hover:bg-ranch-700 text-white font-bold text-xs shadow-xs transition-colors"
             >
-              {copied ? '¡Copiado!' : 'Copiar Enlace'}
+              {copied ? 'Copiado' : 'Copiar enlace'}
             </button>
           )}
         </div>

@@ -492,7 +492,7 @@ const MainApp: React.FC = () => {
         className="min-h-screen flex flex-col items-center justify-center p-6 text-center"
         style={{ background: 'linear-gradient(180deg, #0F3D36 0%, #0B2F2A 100%)' }}
       >
-        <div className="w-24 h-24 rounded-3xl bg-[#EBE2D1] border border-[#E8E0D0] p-3 flex items-center justify-center mb-4 animate-pulse shadow-lg">
+        <div className="w-20 h-20 rounded-2xl bg-[#EBE2D1] border border-[#E8E0D0] p-3 flex items-center justify-center mb-4">
           <img
             src="/brand/logo/logo.svg"
             alt="MUUMORIA"

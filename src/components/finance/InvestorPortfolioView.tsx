@@ -154,31 +154,29 @@ export const InvestorPortfolioView: React.FC<InvestorPortfolioViewProps> = ({
     <div className="space-y-6">
       
       {/* Top Investor Title & Scope */}
-      <div className="bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white rounded-3xl p-6 sm:p-8 shadow-xl border border-indigo-800/40 relative overflow-hidden">
-        <div className="absolute top-0 right-0 w-80 h-80 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none" />
-        
-        <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
+      <div className="bg-[#0F3D36] text-[#FFFDF9] rounded-2xl p-6 sm:p-8 border border-[#0B2F2A]">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
           <div className="space-y-2 max-w-xl">
-            <div className="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-indigo-500/20 text-indigo-300 text-xs font-bold border border-indigo-400/30">
-              <Briefcase className="w-3.5 h-3.5" />
-              <span>Tablero Ejecutivo de Inversión y Capital Agropecuario</span>
+            <div className="inline-flex items-center space-x-2 text-[#B5CEC3] text-xs font-medium">
+              <Briefcase className="w-4 h-4" strokeWidth={1.5} />
+              <span>Tablero ejecutivo de inversión y capital agropecuario</span>
             </div>
-            <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
-              {isGlobal ? 'Consolidado Patrimonial de Todas las Fincas' : activeFarm?.name || 'Hacienda Ganadera'}
+            <h2 className="font-display text-2xl sm:text-3xl font-medium tracking-tight text-[#FFFDF9]">
+              {isGlobal ? 'Consolidado patrimonial de todas las fincas' : activeFarm?.name || 'Hacienda ganadera'}
             </h2>
-            <p className="text-sm text-indigo-200 leading-relaxed">
-              Valoración en tiempo real del inventario semoviente, rentabilidad por hectárea, 
+            <p className="text-sm text-[#D4E3DC] leading-relaxed">
+              Valoración en tiempo real del inventario semoviente, rentabilidad por hectárea,
               estructura de costos y capital biológico activo.
             </p>
           </div>
 
-          <div className="bg-white/10 backdrop-blur-md rounded-2xl p-5 border border-white/15 text-right min-w-[220px]">
-            <div className="text-xs uppercase tracking-wider font-bold text-indigo-200">Valoración Total del Hato</div>
-            <div className="text-3xl sm:text-4xl font-black text-white mt-1">
+          <div className="bg-white/10 rounded-2xl p-5 border border-white/15 text-right min-w-[220px]">
+            <div className="text-xs font-medium text-[#D4E3DC]">Valoración total del hato</div>
+            <div className="font-display text-3xl sm:text-4xl font-medium text-[#FFFDF9] mt-1 tabular-nums">
               {currencySymbol}{assetValuation.totalValue.toLocaleString('en-US', { maximumFractionDigits: 0 })}
             </div>
-            <div className="text-xs text-emerald-300 font-semibold mt-1 flex items-center justify-end">
-              <TrendingUp className="w-3.5 h-3.5 mr-1" />
+            <div className="text-xs text-[#C5D9A3] font-medium mt-1 flex items-center justify-end tabular-nums">
+              <TrendingUp className="w-3.5 h-3.5 mr-1" strokeWidth={1.5} />
               {assetValuation.totalHead} cabezas activas en inventario
             </div>
           </div>
@@ -187,166 +185,92 @@ export const InvestorPortfolioView: React.FC<InvestorPortfolioViewProps> = ({
 
       {/* KPI Cards Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        
-        {/* KPI 1: Margen Operativo */}
-        <div className="bg-white rounded-2xl p-5 border border-gray-200 shadow-2xs">
-          <div className="flex items-center justify-between text-gray-500 text-xs font-bold uppercase tracking-wider mb-2">
-            <span>Margen Operativo</span>
-            <div className="w-8 h-8 rounded-lg bg-emerald-100 flex items-center justify-center text-emerald-700">
-              <TrendingUp className="w-4 h-4" />
-            </div>
+        <div className="bg-[#FFFDF9] rounded-2xl p-5 border border-[#E8E0D0]">
+          <div className="flex items-center justify-between text-[#6B7A74] text-xs font-medium mb-2">
+            <span>Margen operativo</span>
+            <TrendingUp className="w-4 h-4 text-[#6B7A74]" strokeWidth={1.5} />
           </div>
-          <div className="text-2xl font-black text-gray-900">
+          <div className="font-display text-2xl font-medium text-[#173B33] tabular-nums">
             {financialMetrics.profitMargin.toFixed(1)}%
           </div>
-          <p className="text-xs text-gray-500 mt-1">
+          <p className="text-xs text-[#6B7A74] mt-1 tabular-nums">
             Utilidad neta: {currencySymbol}{financialMetrics.netProfit.toLocaleString('en-US', { maximumFractionDigits: 0 })}
           </p>
         </div>
 
-        {/* KPI 2: Rentabilidad por Hectárea */}
-        <div className="bg-white rounded-2xl p-5 border border-gray-200 shadow-2xs">
-          <div className="flex items-center justify-between text-gray-500 text-xs font-bold uppercase tracking-wider mb-2">
-            <span>Rentabilidad / Ha</span>
-            <div className="w-8 h-8 rounded-lg bg-indigo-100 flex items-center justify-center text-indigo-700">
-              <Award className="w-4 h-4" />
-            </div>
+        <div className="bg-[#FFFDF9] rounded-2xl p-5 border border-[#E8E0D0]">
+          <div className="flex items-center justify-between text-[#6B7A74] text-xs font-medium mb-2">
+            <span>Rentabilidad / ha</span>
+            <Award className="w-4 h-4 text-[#6B7A74]" strokeWidth={1.5} />
           </div>
-          <div className="text-2xl font-black text-gray-900">
-            {currencySymbol}{financialMetrics.profitPerHectare.toFixed(1)} <span className="text-sm font-semibold text-gray-500">/ Ha</span>
+          <div className="font-display text-2xl font-medium text-[#173B33] tabular-nums">
+            {currencySymbol}{financialMetrics.profitPerHectare.toFixed(1)} <span className="text-sm font-normal text-[#6B7A74]">/ ha</span>
           </div>
-          <p className="text-xs text-gray-500 mt-1">
-            Superficie productiva: {financialMetrics.totalHectares} Hectáreas
+          <p className="text-xs text-[#6B7A74] mt-1 tabular-nums">
+            Superficie productiva: {financialMetrics.totalHectares} hectáreas
           </p>
         </div>
 
-        {/* KPI 3: Densidad de Capital Semoviente */}
-        <div className="bg-white rounded-2xl p-5 border border-gray-200 shadow-2xs">
-          <div className="flex items-center justify-between text-gray-500 text-xs font-bold uppercase tracking-wider mb-2">
-            <span>Densidad de Capital</span>
-            <div className="w-8 h-8 rounded-lg bg-purple-100 flex items-center justify-center text-purple-700">
-              <Landmark className="w-4 h-4" />
-            </div>
+        <div className="bg-[#FFFDF9] rounded-2xl p-5 border border-[#E8E0D0]">
+          <div className="flex items-center justify-between text-[#6B7A74] text-xs font-medium mb-2">
+            <span>Densidad de capital</span>
+            <Landmark className="w-4 h-4 text-[#6B7A74]" strokeWidth={1.5} />
           </div>
-          <div className="text-2xl font-black text-gray-900">
-            {currencySymbol}{financialMetrics.assetValuePerHectare.toFixed(0)} <span className="text-sm font-semibold text-gray-500">/ Ha</span>
+          <div className="font-display text-2xl font-medium text-[#173B33] tabular-nums">
+            {currencySymbol}{financialMetrics.assetValuePerHectare.toFixed(0)} <span className="text-sm font-normal text-[#6B7A74]">/ ha</span>
           </div>
-          <p className="text-xs text-gray-500 mt-1">
+          <p className="text-xs text-[#6B7A74] mt-1">
             Valor de ganado por hectárea
           </p>
         </div>
 
-        {/* KPI 4: Flujo de Ingresos */}
-        <div className="bg-white rounded-2xl p-5 border border-gray-200 shadow-2xs">
-          <div className="flex items-center justify-between text-gray-500 text-xs font-bold uppercase tracking-wider mb-2">
-            <span>Ingresos Totales</span>
-            <div className="w-8 h-8 rounded-lg bg-blue-100 flex items-center justify-center text-blue-700">
-              <DollarSign className="w-4 h-4" />
-            </div>
+        <div className="bg-[#FFFDF9] rounded-2xl p-5 border border-[#E8E0D0]">
+          <div className="flex items-center justify-between text-[#6B7A74] text-xs font-medium mb-2">
+            <span>Ingresos totales</span>
+            <DollarSign className="w-4 h-4 text-[#6B7A74]" strokeWidth={1.5} />
           </div>
-          <div className="text-2xl font-black text-gray-900">
+          <div className="font-display text-2xl font-medium text-[#173B33] tabular-nums">
             {currencySymbol}{financialMetrics.income.toLocaleString('en-US', { maximumFractionDigits: 0 })}
           </div>
-          <p className="text-xs text-gray-500 mt-1">
+          <p className="text-xs text-[#6B7A74] mt-1 tabular-nums">
             Costos operativos: {currencySymbol}{financialMetrics.expense.toLocaleString('en-US', { maximumFractionDigits: 0 })}
           </p>
         </div>
-
       </div>
 
       {/* Capital Breakdown by Livestock Category */}
-      <div className="bg-white rounded-2xl p-6 border border-gray-200 shadow-2xs">
-        <h3 className="text-base font-bold text-gray-900 mb-4 flex items-center">
-          <PieChart className="w-5 h-5 mr-2 text-indigo-600" />
-          Composición del Portafolio y Distribución de Capital Biológico
+      <div className="bg-[#FFFDF9] rounded-2xl p-6 border border-[#E8E0D0]">
+        <h3 className="text-base font-medium text-[#173B33] mb-4 flex items-center gap-2">
+          <PieChart className="w-4 h-4 text-[#6B7A74]" strokeWidth={1.5} />
+          <span>Composición del portafolio y distribución de capital biológico</span>
         </h3>
 
         <div className="space-y-4">
-          {/* Cows */}
-          <div>
-            <div className="flex justify-between text-xs font-bold text-gray-800 mb-1">
-              <span>🐄 Vacas Adultas en Producción ({assetValuation.countCows} cabezas)</span>
-              <span>
-                {currencySymbol}{assetValuation.adultCowsValue.toLocaleString('en-US', { maximumFractionDigits: 0 })} (
-                {assetValuation.totalValue > 0 ? ((assetValuation.adultCowsValue / assetValuation.totalValue) * 100).toFixed(1) : 0}%)
-              </span>
-            </div>
-            <div className="w-full bg-gray-100 rounded-full h-3 overflow-hidden">
-              <div 
-                className="bg-blue-600 h-3 rounded-full transition-all duration-500"
-                style={{ width: `${assetValuation.totalValue > 0 ? (assetValuation.adultCowsValue / assetValuation.totalValue) * 100 : 0}%` }}
-              />
-            </div>
-          </div>
-
-          {/* Steers / Juveniles */}
-          <div>
-            <div className="flex justify-between text-xs font-bold text-gray-800 mb-1">
-              <span>🐂 Novillos de Ceba y Novillas ({assetValuation.countJuveniles} cabezas)</span>
-              <span>
-                {currencySymbol}{assetValuation.juvenilesValue.toLocaleString('en-US', { maximumFractionDigits: 0 })} (
-                {assetValuation.totalValue > 0 ? ((assetValuation.juvenilesValue / assetValuation.totalValue) * 100).toFixed(1) : 0}%)
-              </span>
-            </div>
-            <div className="w-full bg-gray-100 rounded-full h-3 overflow-hidden">
-              <div 
-                className="bg-emerald-600 h-3 rounded-full transition-all duration-500"
-                style={{ width: `${assetValuation.totalValue > 0 ? (assetValuation.juvenilesValue / assetValuation.totalValue) * 100 : 0}%` }}
-              />
-            </div>
-          </div>
-
-          {/* Weaned */}
-          <div>
-            <div className="flex justify-between text-xs font-bold text-gray-800 mb-1">
-              <span>🌱 Ganado en Levante / Desteto ({assetValuation.countWeaned} cabezas)</span>
-              <span>
-                {currencySymbol}{assetValuation.weanedValue.toLocaleString('en-US', { maximumFractionDigits: 0 })} (
-                {assetValuation.totalValue > 0 ? ((assetValuation.weanedValue / assetValuation.totalValue) * 100).toFixed(1) : 0}%)
-              </span>
-            </div>
-            <div className="w-full bg-gray-100 rounded-full h-3 overflow-hidden">
-              <div 
-                className="bg-amber-500 h-3 rounded-full transition-all duration-500"
-                style={{ width: `${assetValuation.totalValue > 0 ? (assetValuation.weanedValue / assetValuation.totalValue) * 100 : 0}%` }}
-              />
-            </div>
-          </div>
-
-          {/* Bulls */}
-          <div>
-            <div className="flex justify-between text-xs font-bold text-gray-800 mb-1">
-              <span>👑 Toros Reproductores ({assetValuation.countBulls} cabezas)</span>
-              <span>
-                {currencySymbol}{assetValuation.bullsValue.toLocaleString('en-US', { maximumFractionDigits: 0 })} (
-                {assetValuation.totalValue > 0 ? ((assetValuation.bullsValue / assetValuation.totalValue) * 100).toFixed(1) : 0}%)
-              </span>
-            </div>
-            <div className="w-full bg-gray-100 rounded-full h-3 overflow-hidden">
-              <div 
-                className="bg-purple-600 h-3 rounded-full transition-all duration-500"
-                style={{ width: `${assetValuation.totalValue > 0 ? (assetValuation.bullsValue / assetValuation.totalValue) * 100 : 0}%` }}
-              />
-            </div>
-          </div>
-
-          {/* Calves */}
-          <div>
-            <div className="flex justify-between text-xs font-bold text-gray-800 mb-1">
-              <span>🍼 Terneros Lactantes ({assetValuation.countCalves} cabezas)</span>
-              <span>
-                {currencySymbol}{assetValuation.calvesValue.toLocaleString('en-US', { maximumFractionDigits: 0 })} (
-                {assetValuation.totalValue > 0 ? ((assetValuation.calvesValue / assetValuation.totalValue) * 100).toFixed(1) : 0}%)
-              </span>
-            </div>
-            <div className="w-full bg-gray-100 rounded-full h-3 overflow-hidden">
-              <div 
-                className="bg-rose-500 h-3 rounded-full transition-all duration-500"
-                style={{ width: `${assetValuation.totalValue > 0 ? (assetValuation.calvesValue / assetValuation.totalValue) * 100 : 0}%` }}
-              />
-            </div>
-          </div>
-
+          {[
+            { label: `Vacas adultas en producción (${assetValuation.countCows} cabezas)`, value: assetValuation.adultCowsValue, color: 'bg-[#0F3D36]' },
+            { label: `Novillos de ceba y novillas (${assetValuation.countJuveniles} cabezas)`, value: assetValuation.juvenilesValue, color: 'bg-[#486859]' },
+            { label: `Ganado en levante / desteto (${assetValuation.countWeaned} cabezas)`, value: assetValuation.weanedValue, color: 'bg-[#7A9486]' },
+            { label: `Toros reproductores (${assetValuation.countBulls} cabezas)`, value: assetValuation.bullsValue, color: 'bg-[#A7B9AE]' },
+            { label: `Terneros lactantes (${assetValuation.countCalves} cabezas)`, value: assetValuation.calvesValue, color: 'bg-[#CDD7D0]' },
+          ].map(row => {
+            const pct = assetValuation.totalValue > 0 ? (row.value / assetValuation.totalValue) * 100 : 0;
+            return (
+              <div key={row.label}>
+                <div className="flex justify-between text-xs font-medium text-[#173B33] mb-1.5">
+                  <span>{row.label}</span>
+                  <span className="font-mono tabular-nums text-[#6B7A74]">
+                    {currencySymbol}{row.value.toLocaleString('en-US', { maximumFractionDigits: 0 })} ({pct.toFixed(1)}%)
+                  </span>
+                </div>
+                <div className="w-full bg-[#F1EADB] rounded-full h-2 overflow-hidden">
+                  <div
+                    className={`${row.color} h-2 rounded-full transition-[width] duration-300`}
+                    style={{ width: `${pct}%` }}
+                  />
+                </div>
+              </div>
+            );
+          })}
         </div>
       </div>
 

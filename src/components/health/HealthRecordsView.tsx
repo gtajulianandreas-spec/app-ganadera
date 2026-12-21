@@ -18,6 +18,7 @@ import {
   Package,
   Check,
   Trash2,
+  X,
 } from 'lucide-react';
 import type { HealthRecord, DoseUnit } from '../../types/production';
 import type { Animal } from '../../types/animal';
@@ -507,7 +508,7 @@ export const HealthRecordsView: React.FC<HealthRecordsViewProps> = ({
                   {activeMilkWithdrawals.length} Animales con Leche en Retiro
                 </h4>
                 <p className="text-xs text-rose-700 mt-0.5">
-                  ¡No enviar al tanque de leche comunal! Contiene residuos de medicamentos.
+                  No enviar al tanque de leche comunal. Contiene residuos de medicamentos.
                 </p>
                 <div className="mt-2 flex flex-wrap gap-1.5">
                   {activeMilkWithdrawals.map(w => {
@@ -1053,8 +1054,8 @@ export const HealthRecordsView: React.FC<HealthRecordsViewProps> = ({
                 <Syringe className="w-5 h-5 text-ranch-600" />
                 <span>Registrar Tratamiento / Sanidad</span>
               </h3>
-              <button onClick={() => setShowAddModal(false)} className="text-gray-400 hover:text-gray-600">
-                ✕
+              <button onClick={() => setShowAddModal(false)} aria-label="Cerrar" className="p-1 rounded-lg text-gray-400 hover:text-gray-600">
+                <X className="w-4 h-4" strokeWidth={1.5} />
               </button>
             </div>
 
@@ -1394,7 +1395,7 @@ export const HealthRecordsView: React.FC<HealthRecordsViewProps> = ({
                 {gpsLocation && (
                   <div className="mt-2 text-xs text-emerald-700 bg-emerald-50 p-2 rounded-lg border border-emerald-200 flex items-center justify-between">
                     <span>
-                      📍 Lat: {gpsLocation.latitude.toFixed(5)}, Lon: {gpsLocation.longitude.toFixed(5)} (±{gpsLocation.accuracy}m)
+                      Lat: {gpsLocation.latitude.toFixed(5)}, Lon: {gpsLocation.longitude.toFixed(5)} (±{gpsLocation.accuracy}m)
                     </span>
                     <a
                       href={GpsService.getGoogleMapsUrl(gpsLocation.latitude, gpsLocation.longitude)}

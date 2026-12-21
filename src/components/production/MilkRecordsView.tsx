@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+﻿import React, { useState, useMemo, useEffect } from 'react';
 import {
   Milk,
   Plus,
@@ -528,7 +528,7 @@ export const MilkRecordsView: React.FC<MilkRecordsViewProps> = ({
                           {m.shift}
                         </span>
                       </td>
-                      <td className="py-2.5 px-4 text-right font-extrabold text-blue-600 tabular-nums whitespace-nowrap">
+                      <td className="py-2.5 px-4 text-right font-semibold text-blue-600 tabular-nums whitespace-nowrap">
                         {m.liters.toFixed(1)} L
                       </td>
                       <td className="py-2.5 px-4 text-right text-rose-700 font-semibold tabular-nums whitespace-nowrap">
@@ -605,7 +605,7 @@ export const MilkRecordsView: React.FC<MilkRecordsViewProps> = ({
                     role="tab"
                     aria-selected={recordScope === 'herd_tank'}
                     onClick={() => switchRecordScope('herd_tank')}
-                    className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-lg text-[11px] font-bold transition-all ${
+                    className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-lg text-[11px] font-medium transition-colors ${
                       recordScope === 'herd_tank'
                         ? 'bg-[#173B33] text-white shadow-xs'
                         : 'text-gray-600 hover:text-gray-900'
@@ -619,7 +619,7 @@ export const MilkRecordsView: React.FC<MilkRecordsViewProps> = ({
                     role="tab"
                     aria-selected={recordScope === 'individual'}
                     onClick={() => switchRecordScope('individual')}
-                    className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-lg text-[11px] font-bold transition-all ${
+                    className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-lg text-[11px] font-medium transition-colors ${
                       recordScope === 'individual'
                         ? 'bg-[#173B33] text-white shadow-xs'
                         : 'text-gray-600 hover:text-gray-900'

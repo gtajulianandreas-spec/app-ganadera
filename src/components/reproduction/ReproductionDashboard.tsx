@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+﻿import React, { useState, useMemo, useEffect } from 'react';
 import {
   GitBranch,
   Calendar,
@@ -12,10 +12,10 @@ import {
   PauseCircle,
   ShieldCheck,
   Syringe,
-  Sparkles,
   ArrowRight,
   Loader2,
   Trash2,
+  X,
 } from 'lucide-react';
 import type { MaternalOutcome, PregnancyResult, ReproductionEvent, ServiceProtocol } from '../../types/reproduction';
 import type { Animal } from '../../types/animal';
@@ -573,7 +573,7 @@ export const ReproductionDashboard: React.FC<ReproductionDashboardProps> = ({
                 <span className="text-[10px] font-bold uppercase tracking-wider text-[#6B7A74] block">
                   {kpi.label}
                 </span>
-                <span className="text-xl font-black text-[#173B33] tabular-nums mt-0.5 block">
+                <span className="text-xl font-semibold text-[#173B33] tabular-nums mt-0.5 block">
                   {kpi.value}
                 </span>
                 <span className="text-[10px] text-[#6B7A74]">{kpi.sub}</span>
@@ -750,7 +750,7 @@ export const ReproductionDashboard: React.FC<ReproductionDashboardProps> = ({
                 <PauseCircle className="w-3.5 h-3.5" />
                 <span>Protocolo de Vaca Seca (60 Días de Descanso Mamario)</span>
               </div>
-              <h2 className="text-xl font-extrabold tracking-tight">
+              <h2 className="text-xl font-semibold tracking-tight">
                 Módulo Especial de Secado y Terapia Mamaria
               </h2>
               <p className="text-xs text-amber-200 leading-relaxed">
@@ -776,19 +776,19 @@ export const ReproductionDashboard: React.FC<ReproductionDashboardProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div className="bg-white p-4 rounded-2xl border border-amber-200 shadow-2xs">
               <div className="text-xs font-bold text-amber-800 uppercase tracking-wider">Vacas Próximas a Secar</div>
-              <div className="text-2xl font-black text-amber-900 mt-1">{dryOffAlerts.length}</div>
+              <div className="text-2xl font-semibold text-amber-900 mt-1">{dryOffAlerts.length}</div>
               <p className="text-[11px] text-gray-500 mt-0.5">En los próximos 45 días o fecha vencida</p>
             </div>
 
             <div className="bg-white p-4 rounded-2xl border border-gray-200 shadow-2xs">
               <div className="text-xs font-bold text-gray-700 uppercase tracking-wider">En Secado Activo</div>
-              <div className="text-2xl font-black text-gray-900 mt-1">{dryOffEvents.length}</div>
+              <div className="text-2xl font-semibold text-gray-900 mt-1">{dryOffEvents.length}</div>
               <p className="text-[11px] text-gray-500 mt-0.5">Vacas descansando en potrero de maternidad</p>
             </div>
 
             <div className="bg-white p-4 rounded-2xl border border-emerald-200 shadow-2xs">
               <div className="text-xs font-bold text-emerald-800 uppercase tracking-wider">Con Terapia Mamaria</div>
-              <div className="text-2xl font-black text-emerald-900 mt-1">
+              <div className="text-2xl font-semibold text-emerald-900 mt-1">
                 {dryOffEvents.filter(d => d.dryOffTherapyProduct).length}
               </div>
               <p className="text-[11px] text-gray-500 mt-0.5">Protegidas con antibiótico o sellador</p>
@@ -955,21 +955,22 @@ export const ReproductionDashboard: React.FC<ReproductionDashboardProps> = ({
       {showDryOffModal && (
         <div className="fixed inset-0 z-50 overflow-y-auto bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-3xl max-w-lg w-full shadow-2xl border border-gray-100 overflow-hidden flex flex-col">
-            <div className="bg-gradient-to-r from-amber-700 to-amber-900 text-white px-6 py-4 flex items-center justify-between">
+            <div className="bg-[#0F3D36] text-[#FFFDF9] px-6 py-4 flex items-center justify-between border-b border-[#0B2F2A]">
               <div className="flex items-center space-x-2.5">
-                <div className="w-9 h-9 rounded-xl bg-white/10 flex items-center justify-center text-amber-200">
-                  <PauseCircle className="w-5 h-5" />
+                <div className="w-9 h-9 rounded-xl bg-white/10 flex items-center justify-center text-[#C5D9A3]">
+                  <PauseCircle className="w-5 h-5" strokeWidth={1.5} />
                 </div>
                 <div>
-                  <h3 className="font-bold text-base">Registrar Secado & Terapia Mamaria</h3>
-                  <p className="text-xs text-amber-200">Protocolo profiláctico de suspensión de ordeño</p>
+                  <h3 className="font-display font-medium text-base">Registrar secado y terapia mamaria</h3>
+                  <p className="text-xs text-[#D4E3DC]">Protocolo profiláctico de suspensión de ordeño</p>
                 </div>
               </div>
               <button
                 onClick={() => setShowDryOffModal(false)}
-                className="p-1 rounded-full text-amber-200 hover:text-white hover:bg-white/10"
+                aria-label="Cerrar"
+                className="p-1.5 rounded-[10px] text-[#D4E3DC] hover:text-white hover:bg-white/15 transition-colors"
               >
-                ✕
+                <X className="w-4 h-4" strokeWidth={1.5} />
               </button>
             </div>
 

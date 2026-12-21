@@ -20,7 +20,7 @@ import {
   LogIn,
   User as UserIcon,
   Share2,
-  Sparkles,
+  MessageSquareText,
   X
 } from 'lucide-react';
 import type { Farm } from '../../types/animal';
@@ -214,9 +214,9 @@ export const Navbar: React.FC<NavbarProps> = ({
               type="text"
               value={globalSearch}
               onChange={(e) => onGlobalSearchChange?.(e.target.value)}
-              placeholder="Buscar en MUUMORIA..."
+              placeholder="Buscar"
               aria-label="Buscar en MUUMORIA"
-              className="w-full h-9 pl-9 pr-8 rounded-xl bg-[#F4EFE4] border border-[#E8E0D0] text-[13px] text-[#173B33] placeholder-[#6B7A74] focus:bg-[#FFFDF9] focus:border-[#0F3D36] transition-colors"
+              className="w-full h-9 pl-9 pr-8 rounded-[10px] bg-[#F4EFE4] border border-[#E8E0D0] text-[13px] text-[#173B33] placeholder-[#6B7A74] focus:bg-[#FFFDF9] focus:border-[#0F3D36] transition-colors"
             />
             {globalSearch && (
               <button
@@ -298,7 +298,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 <div className="my-1.5 border-t border-[#E8E0D0]" />
 
                 {/* Role Switcher */}
-                <div className="px-4 py-1 text-[10px] font-semibold uppercase tracking-[0.08em] text-[#6B7A74]">
+                <div className="px-4 py-1 text-xs font-medium text-[#6B7A74]">
                   Perfil de trabajo ({USER_ROLES[effectiveRole].shortLabel})
                 </div>
                 <div className="max-h-44 overflow-y-auto">
@@ -314,15 +314,15 @@ export const Navbar: React.FC<NavbarProps> = ({
                           setIsAccountMenuOpen(false);
                         }}
                         className={`w-full flex items-center justify-between px-4 py-2 text-xs text-left hover:bg-[#FAF6EF] transition-colors ${
-                          isSelected ? 'bg-[#EEF4E3] font-semibold text-[#173B33]' : 'text-[#173B33]'
+                          isSelected ? 'bg-[#EEF4E3] font-medium text-[#173B33]' : 'text-[#173B33]'
                         }`}
                       >
                         <div className="flex items-center space-x-2 min-w-0">
-                          {roleKey === 'admin' && <Shield className="w-3.5 h-3.5 text-[#0F3D36]" strokeWidth={1.6} />}
-                          {roleKey === 'zootechnician' && <Dna className="w-3.5 h-3.5 text-[#2F5D3A]" strokeWidth={1.6} />}
-                          {roleKey === 'investor' && <Briefcase className="w-3.5 h-3.5 text-[#173B33]" strokeWidth={1.6} />}
-                          {roleKey === 'veterinarian' && <Stethoscope className="w-3.5 h-3.5 text-[#C8602F]" strokeWidth={1.6} />}
-                          {roleKey === 'worker' && <UserCheck className="w-3.5 h-3.5 text-[#6B7A74]" strokeWidth={1.6} />}
+                          {roleKey === 'admin' && <Shield className="w-4 h-4 text-[#6B7A74]" strokeWidth={1.5} />}
+                          {roleKey === 'zootechnician' && <Dna className="w-4 h-4 text-[#6B7A74]" strokeWidth={1.5} />}
+                          {roleKey === 'investor' && <Briefcase className="w-4 h-4 text-[#6B7A74]" strokeWidth={1.5} />}
+                          {roleKey === 'veterinarian' && <Stethoscope className="w-4 h-4 text-[#6B7A74]" strokeWidth={1.5} />}
+                          {roleKey === 'worker' && <UserCheck className="w-4 h-4 text-[#6B7A74]" strokeWidth={1.5} />}
                           <span className="truncate">{r.title}</span>
                         </div>
                         {isSelected && <Check className="w-3.5 h-3.5 text-[#2F5D3A] shrink-0" />}
@@ -334,7 +334,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 <div className="my-1.5 border-t border-[#E8E0D0]" />
 
                 {/* Quick System Tools */}
-                <div className="px-4 py-1 text-[10px] font-semibold uppercase tracking-[0.08em] text-[#6B7A74]">
+                <div className="px-4 py-1 text-xs font-medium text-[#6B7A74]">
                   Herramientas
                 </div>
 
@@ -346,8 +346,8 @@ export const Navbar: React.FC<NavbarProps> = ({
                   }}
                   className="w-full flex items-center space-x-2.5 px-4 py-2 text-xs text-left hover:bg-[#FAF6EF] text-[#173B33]"
                 >
-                  <Sparkles className="w-3.5 h-3.5 text-[#C8602F]" strokeWidth={1.6} />
-                  <span>Asistente IA Ganadero</span>
+                  <MessageSquareText className="w-4 h-4 text-[#6B7A74]" strokeWidth={1.5} />
+                  <span>Asistente IA ganadero</span>
                 </button>
 
                 <button

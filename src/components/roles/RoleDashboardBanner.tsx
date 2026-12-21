@@ -69,9 +69,12 @@ export const RoleDashboardBanner: React.FC<RoleDashboardBannerProps> = ({
 
   if (currentRole === 'owner' || currentRole === 'admin') {
     const farmProfile = !isGlobalView && currentFarm ? resolveFarmProfileCapabilities(currentFarm) : null;
+    const farmEyebrow = isGlobalView
+      ? 'Vista consolidada'
+      : 'Hacienda activa';
     const farmTitle = isGlobalView
-      ? 'TODAS LAS HACIENDAS'
-      : (currentFarm?.name || 'HACIENDA LA PRADERA').toUpperCase();
+      ? 'Todas las haciendas'
+      : currentFarm?.name || 'Hacienda La Pradera';
     const farmSubtitle = isGlobalView
       ? `${farms.length} fincas consolidadas · Operación integral`
       : `${currentFarm?.areaHectares || 85} ha · ${currentFarm?.location || currentFarm?.country || 'Valle de Ubaté, Cundinamarca'}${
@@ -81,18 +84,18 @@ export const RoleDashboardBanner: React.FC<RoleDashboardBannerProps> = ({
     return (
       <section
         aria-label="Resumen de hacienda"
-        className="relative rounded-[20px] bg-[#EFE7D6] border border-[#E8E0D0] overflow-visible shadow-[0_2px_8px_rgba(0,0,0,0.04)]"
+        className="relative rounded-[20px] bg-[#EFE7D6] border border-[#E8E0D0] overflow-visible shadow-[0_1px_2px_rgba(23,59,51,0.05)]"
       >
         <div className="relative flex flex-col md:flex-row items-stretch justify-between min-h-[172px] rounded-[20px] overflow-hidden">
           {/* Left Copy */}
           <div className="relative z-10 flex flex-col justify-center px-6 sm:px-8 py-6 md:w-[58%]">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#5B6B64]">
-              {farmTitle}
+            <p className="text-xs font-medium text-[#5B6B64]">
+              {farmEyebrow}
             </p>
-            <h2 className="font-display text-2xl sm:text-[32px] font-bold text-[#173B33] tracking-tight leading-[1.15] mt-1.5">
-              Tu hato, bajo control.
+            <h2 className="font-display text-2xl sm:text-[32px] font-medium text-[#173B33] tracking-tight leading-[1.15] mt-1">
+              {farmTitle}
             </h2>
-            <p className="text-[13px] sm:text-[14px] text-[#5B6B64] font-medium mt-1.5">
+            <p className="text-[13px] sm:text-[14px] text-[#5B6B64] font-normal mt-1.5">
               {farmSubtitle}
             </p>
 
@@ -100,9 +103,9 @@ export const RoleDashboardBanner: React.FC<RoleDashboardBannerProps> = ({
               <button
                 type="button"
                 onClick={() => setIsFarmPickerOpen((prev) => !prev)}
-                className="inline-flex items-center gap-2 h-9 px-3.5 rounded-[11px] bg-[#FAF6EF]/80 hover:bg-[#FFFDF9] border border-[#D4CBB8] text-[13px] font-semibold text-[#173B33] transition-colors cursor-pointer"
+                className="inline-flex items-center gap-2 h-9 px-3 rounded-[10px] bg-[#FAF6EF]/90 hover:bg-[#FFFDF9] border border-[#D4CBB8] text-[13px] font-medium text-[#173B33] transition-colors cursor-pointer"
               >
-                <ArrowLeftRight className="w-3.5 h-3.5 text-[#486859]" strokeWidth={1.7} />
+                <ArrowLeftRight className="w-4 h-4 text-[#6B7A74]" strokeWidth={1.5} />
                 <span>Cambiar hacienda</span>
               </button>
 
@@ -110,17 +113,17 @@ export const RoleDashboardBanner: React.FC<RoleDashboardBannerProps> = ({
                 <button
                   type="button"
                   onClick={() => onEditFarm(currentFarm)}
-                  className="inline-flex items-center gap-1.5 h-9 px-3 rounded-[11px] bg-[#FAF6EF]/60 hover:bg-[#FFFDF9] border border-[#D4CBB8] text-[12px] font-semibold text-[#173B33] transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1.5 h-9 px-3 rounded-[10px] bg-[#FAF6EF]/70 hover:bg-[#FFFDF9] border border-[#D4CBB8] text-[13px] font-medium text-[#173B33] transition-colors cursor-pointer"
                   title="Editar perfil de esta hacienda"
                 >
-                  <Pencil className="w-3.5 h-3.5 text-[#486859]" strokeWidth={1.7} />
+                  <Pencil className="w-4 h-4 text-[#6B7A74]" strokeWidth={1.5} />
                   <span>Editar finca</span>
                 </button>
               )}
 
               {isFarmPickerOpen && (
                 <div className="absolute left-0 mt-2 w-72 bg-[#FFFDF9] rounded-2xl shadow-xl border border-[#E8E0D0] py-2 z-40">
-                  <div className="px-3.5 py-1 text-[10px] font-semibold uppercase tracking-[0.08em] text-[#6B7A74]">
+                  <div className="px-3.5 py-1 text-xs font-medium text-[#6B7A74]">
                     Haciendas disponibles
                   </div>
                   <button
@@ -213,8 +216,8 @@ export const RoleDashboardBanner: React.FC<RoleDashboardBannerProps> = ({
             </div>
             <div>
               <div className="flex items-center flex-wrap gap-2">
-                <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#2F5D3A]">
-                  Perfil Zootécnico
+                <span className="text-xs font-medium text-[#2F5D3A]">
+                  Perfil zootécnico
                 </span>
                 <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-[#FFFDF9] border border-[#E8E0D0] text-[#173B33] font-semibold">
                   Nutrición, GDP y Genética
@@ -259,8 +262,8 @@ export const RoleDashboardBanner: React.FC<RoleDashboardBannerProps> = ({
             </div>
             <div>
               <div className="flex items-center flex-wrap gap-2">
-                <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#2F5D3A]">
-                  Perfil Inversionista
+                <span className="text-xs font-medium text-[#2F5D3A]">
+                  Perfil inversionista
                 </span>
                 <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-[#FFFDF9] border border-[#E8E0D0] text-[#173B33] font-semibold">
                   Patrimonio y Rentabilidad
@@ -292,8 +295,8 @@ export const RoleDashboardBanner: React.FC<RoleDashboardBannerProps> = ({
             </div>
             <div>
               <div className="flex items-center flex-wrap gap-2">
-                <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#9E431B]">
-                  Perfil Médico Veterinario
+                <span className="text-xs font-medium text-[#9E431B]">
+                  Perfil médico veterinario
                 </span>
                 {withdrawalCount > 0 && (
                   <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-[#C8602F] text-[#FFFDF9] font-semibold flex items-center">
@@ -326,8 +329,8 @@ export const RoleDashboardBanner: React.FC<RoleDashboardBannerProps> = ({
               <UserCheck className="w-5 h-5" strokeWidth={1.6} />
             </div>
             <div>
-              <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#2F5D3A]">
-                Perfil Mayordomo / Operario
+              <span className="text-xs font-medium text-[#2F5D3A]">
+                Perfil mayordomo / operario
               </span>
               <p className="text-[13px] text-[#6B7A74] mt-1 font-medium">
                 Registro rápido en potrero y sala de ordeño. Interfaz simplificada sin métricas contables.

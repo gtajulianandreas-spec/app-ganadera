@@ -1,8 +1,7 @@
-import React, { useState } from 'react';
+﻿import React, { useState } from 'react';
 import {
   X,
   Check,
-  Sparkles,
   ShieldCheck,
   WifiOff,
   CreditCard,
@@ -149,14 +148,14 @@ export const PricingPlansModal: React.FC<PricingPlansModalProps> = ({
             }`}
           >
             <div className="space-y-1">
-              <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider">
-                <Sparkles className="w-4 h-4 text-[#2F5D3A]" />
+              <div className="flex items-center gap-2 text-xs font-medium">
+                <ShieldCheck className="w-4 h-4 text-[#2F5D3A]" strokeWidth={1.5} />
                 <span>
                   {isReadOnly
                     ? 'Licencia en modo solo lectura'
                     : catalog.config.promoActive
-                    ? 'Acceso Promocional Gratuito Activo'
-                    : 'Estado de Licencia'}
+                    ? 'Acceso promocional gratuito activo'
+                    : 'Estado de licencia'}
                 </span>
               </div>
               <p className="text-xs sm:text-[13px] leading-relaxed">
@@ -230,18 +229,18 @@ export const PricingPlansModal: React.FC<PricingPlansModalProps> = ({
                       : 'text-[#486859] hover:text-[#173B33]'
                   }`}
                 >
-                  🇨🇴 COP (Colombia)
+                  COP · Colombia
                 </button>
                 <button
                   type="button"
                   onClick={() => setPreferredCurrency('USD')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                  className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
                     preferredCurrency === 'USD'
                       ? 'bg-[#0F3D36] text-[#FFFDF9]'
                       : 'text-[#486859] hover:text-[#173B33]'
                   }`}
                 >
-                  🌎 USD (Global)
+                  USD · Global
                 </button>
               </div>
             )}
@@ -257,7 +256,7 @@ export const PricingPlansModal: React.FC<PricingPlansModalProps> = ({
               return (
                 <div
                   key={plan.planId}
-                  className={`rounded-2xl border p-5 flex flex-col justify-between transition-all ${
+                  className={`rounded-2xl border p-5 flex flex-col justify-between transition-colors ${
                     isAnnual
                       ? 'border-2 border-[#0F3D36] bg-[#FAF6EF] shadow-md relative'
                       : 'border-[#E8E0D0] bg-[#FFFDF9]'
@@ -289,7 +288,7 @@ export const PricingPlansModal: React.FC<PricingPlansModalProps> = ({
 
                     <div className="mt-4 pb-4 border-b border-[#E8E0D0]">
                       <div className="flex items-baseline gap-1.5">
-                        <span className="text-2xl font-extrabold text-[#173B33] tabular-nums">
+                        <span className="text-2xl font-semibold text-[#173B33] tabular-nums">
                           {formatPlanPrice(plan, preferredCurrency)}
                         </span>
                         <span className="text-xs text-[#6B7A74]">

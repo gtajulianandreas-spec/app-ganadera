@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+﻿import React, { useState, useMemo } from 'react';
 import { 
   DollarSign, 
   TrendingUp, 
@@ -589,7 +589,7 @@ export const FinancialDashboard: React.FC<FinancialDashboardProps> = ({
             <span className="text-xs font-semibold uppercase tracking-wider">Costo por Kg Carne</span>
             <Scale className="w-4 h-4 text-amber-600" />
           </div>
-          <div className="text-2xl font-extrabold text-gray-900 tracking-tight tabular-nums">
+          <div className="text-2xl font-semibold text-gray-900 tracking-tight tabular-nums">
             {fmtMoney(economics.costPerKgGain)} <span className="text-xs font-semibold text-gray-500">/kg</span>
           </div>
           <div className="mt-2.5 text-xs flex items-center justify-between text-gray-600 pt-2.5 border-t border-gray-100 tabular-nums">
@@ -608,7 +608,7 @@ export const FinancialDashboard: React.FC<FinancialDashboardProps> = ({
             <span className="text-xs font-semibold uppercase tracking-wider">Flujo de Caja Efectivo</span>
             <TrendingUp className={`w-4 h-4 ${economics.netCashFlow >= 0 ? 'text-emerald-600' : 'text-rose-600'}`} />
           </div>
-          <div className={`text-2xl font-extrabold tracking-tight tabular-nums ${economics.netCashFlow >= 0 ? 'text-emerald-700' : 'text-rose-600'}`}>
+          <div className={`text-2xl font-semibold tracking-tight tabular-nums ${economics.netCashFlow >= 0 ? 'text-emerald-700' : 'text-rose-600'}`}>
             {economics.netCashFlow >= 0 ? fmtMoney(economics.netCashFlow) : `-${fmtMoney(Math.abs(economics.netCashFlow))}`}
           </div>
           <div className="mt-2.5 text-xs flex items-center justify-between text-gray-600 pt-2.5 border-t border-gray-100 tabular-nums">
@@ -625,7 +625,7 @@ export const FinancialDashboard: React.FC<FinancialDashboardProps> = ({
             <span className="text-xs font-semibold uppercase tracking-wider">Punto de Equilibrio</span>
             <PieIcon className="w-4 h-4 text-ranch-600" />
           </div>
-          <div className="text-2xl font-extrabold text-gray-900 tracking-tight tabular-nums">
+          <div className="text-2xl font-semibold text-gray-900 tracking-tight tabular-nums">
             {economics.breakEvenMilkLitersMonthly.toLocaleString('es-CO')} <span className="text-xs font-semibold text-gray-500">L/mes</span>
           </div>
           <div className="mt-2.5 text-xs text-gray-500 pt-2.5 border-t border-gray-100">
@@ -796,7 +796,7 @@ export const FinancialDashboard: React.FC<FinancialDashboardProps> = ({
                       <div className="text-[10px] text-gray-500">{rec.counterpartyName}</div>
                     )}
                   </td>
-                  <td className={`py-2.5 px-4 text-right font-extrabold whitespace-nowrap tabular-nums ${
+                  <td className={`py-2.5 px-4 text-right font-semibold whitespace-nowrap tabular-nums ${
                     rec.type === 'income' ? 'text-emerald-600' : 'text-rose-600'
                   }`}>
                     {rec.type === 'income' ? '+' : '-'}{fmtMoney(rec.amount)}

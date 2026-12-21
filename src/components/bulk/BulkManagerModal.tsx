@@ -836,7 +836,7 @@ export const BulkManagerModal: React.FC<BulkManagerModalProps> = ({
               <div className="w-16 h-16 rounded-full bg-emerald-100 text-emerald-600 mx-auto flex items-center justify-center">
                 <Check className="w-8 h-8" />
               </div>
-              <h3 className="text-lg font-bold text-gray-900">¡Importación Exitosa!</h3>
+              <h3 className="text-lg font-medium text-[#173B33]">Importación completada</h3>
               <p className="text-sm text-gray-600 max-w-md mx-auto">
                 Se han añadido <span className="font-bold text-emerald-700">{importedSuccessCount} animales</span> al inventario de la finca con sus chapetas y razas registrados.
               </p>

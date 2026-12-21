@@ -183,21 +183,21 @@ export const DailyOperationsDashboard: React.FC<DailyOperationsDashboardProps> =
   return (
     <div className="space-y-5">
       {/* Header Banner */}
-      <div className="bg-[#FFFDF9] border border-[#E8E0D0] rounded-[20px] p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div className="bg-[#FFFDF9] border border-[#E8E0D0] rounded-2xl p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
-          <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-[#2F5D3A]">
-            <span>Panel Operativo Diario</span>
+          <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-[#6B7A74]">
+            <span>Panel operativo diario</span>
             <span>·</span>
             <span className="capitalize">{todayLabel}</span>
           </div>
-          <h2 className="font-display text-xl sm:text-2xl font-bold text-[#173B33] mt-1">
-            {isGlobal ? 'Consolidado de Todas tus Fincas' : farm?.name || 'Mi Hacienda Ganadera'}
+          <h2 className="font-display text-xl sm:text-2xl font-medium text-[#173B33] mt-1">
+            {isGlobal ? 'Consolidado de todas tus fincas' : farm?.name || 'Mi hacienda ganadera'}
           </h2>
           <p className="text-xs text-[#6B7A74] mt-0.5">
             {farm
               ? `${farmProfile.purposeLabel} · Modalidad ${farmProfile.modalityLabel} · `
               : ''}
-            Perfil activo: <strong className="text-[#173B33]">{USER_ROLES[currentRole].title}</strong>
+            Perfil activo: <span className="font-medium text-[#173B33]">{USER_ROLES[currentRole].title}</span>
           </p>
         </div>
 
@@ -206,9 +206,9 @@ export const DailyOperationsDashboard: React.FC<DailyOperationsDashboardProps> =
           <button
             type="button"
             onClick={onOpenCreateAnimal}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[10px] bg-[#C8602F] hover:bg-[#B15226] text-[#FFFDF9] text-xs font-bold shadow-2xs"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[10px] bg-[#C8602F] hover:bg-[#B15226] text-[#FFFDF9] text-xs font-medium transition-colors"
           >
-            <Plus className="w-4 h-4" />
+            <Plus className="w-4 h-4" strokeWidth={1.5} />
             <span>Nuevo animal</span>
           </button>
 
@@ -216,9 +216,9 @@ export const DailyOperationsDashboard: React.FC<DailyOperationsDashboardProps> =
             <button
               type="button"
               onClick={() => onNavigateTab('milking')}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-[10px] bg-[#FAF6EF] hover:bg-[#F1EADB] border border-[#E8E0D0] text-[#173B33] text-xs font-semibold"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-[10px] bg-[#FAF6EF] hover:bg-[#F1EADB] border border-[#E8E0D0] text-[#173B33] text-xs font-medium transition-colors"
             >
-              <Milk className="w-3.5 h-3.5 text-[#0F3D36]" />
+              <Milk className="w-4 h-4 text-[#6B7A74]" strokeWidth={1.5} />
               <span>Ordeño</span>
             </button>
           )}
@@ -227,9 +227,9 @@ export const DailyOperationsDashboard: React.FC<DailyOperationsDashboardProps> =
             <button
               type="button"
               onClick={() => onNavigateTab('weights')}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-[10px] bg-[#FAF6EF] hover:bg-[#F1EADB] border border-[#E8E0D0] text-[#173B33] text-xs font-semibold"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-[10px] bg-[#FAF6EF] hover:bg-[#F1EADB] border border-[#E8E0D0] text-[#173B33] text-xs font-medium transition-colors"
             >
-              <Scale className="w-3.5 h-3.5 text-[#0F3D36]" />
+              <Scale className="w-4 h-4 text-[#6B7A74]" strokeWidth={1.5} />
               <span>Pesaje</span>
             </button>
           )}
@@ -237,44 +237,44 @@ export const DailyOperationsDashboard: React.FC<DailyOperationsDashboardProps> =
           <button
             type="button"
             onClick={() => onNavigateTab('pastures')}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-[10px] bg-[#FAF6EF] hover:bg-[#F1EADB] border border-[#E8E0D0] text-[#173B33] text-xs font-semibold"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-[10px] bg-[#FAF6EF] hover:bg-[#F1EADB] border border-[#E8E0D0] text-[#173B33] text-xs font-medium transition-colors"
           >
-            <Sprout className="w-3.5 h-3.5 text-[#2F5D3A]" />
+            <Sprout className="w-4 h-4 text-[#6B7A74]" strokeWidth={1.5} />
             <span>Potreros</span>
           </button>
 
           <button
             type="button"
             onClick={onOpenBulk}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-[10px] bg-[#FAF6EF] hover:bg-[#F1EADB] border border-[#E8E0D0] text-[#173B33] text-xs font-semibold"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-[10px] bg-[#FAF6EF] hover:bg-[#F1EADB] border border-[#E8E0D0] text-[#173B33] text-xs font-medium transition-colors"
           >
-            <Layers className="w-3.5 h-3.5 text-[#0F3D36]" />
+            <Layers className="w-4 h-4 text-[#6B7A74]" strokeWidth={1.5} />
             <span>Por lote</span>
           </button>
 
           <button
             type="button"
             onClick={onOpenScanner}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-[10px] bg-[#FAF6EF] hover:bg-[#F1EADB] border border-[#E8E0D0] text-[#173B33] text-xs font-semibold"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-[10px] bg-[#FAF6EF] hover:bg-[#F1EADB] border border-[#E8E0D0] text-[#173B33] text-xs font-medium transition-colors"
           >
-            <Radio className="w-3.5 h-3.5 text-[#C8602F]" />
+            <Radio className="w-4 h-4 text-[#6B7A74]" strokeWidth={1.5} />
             <span>Chip / QR</span>
           </button>
         </div>
       </div>
 
       {/* Role + System-Adapted KPI Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <button
           type="button"
           onClick={() => onNavigateTab('animals')}
-          className="text-left bg-[#FFFDF9] border border-[#E8E0D0] hover:border-[#0F3D36]/40 rounded-[16px] p-4 transition-colors"
+          className="text-left bg-[#FFFDF9] border border-[#E8E0D0] hover:border-[#0F3D36]/40 rounded-2xl p-4 transition-colors"
         >
-          <div className="flex items-center justify-between text-xs font-semibold text-[#6B7A74]">
+          <div className="flex items-center justify-between text-xs font-medium text-[#6B7A74]">
             <span>Hato activo</span>
-            <PawPrint className="w-4 h-4 text-[#0F3D36]" />
+            <PawPrint className="w-4 h-4 text-[#6B7A74]" strokeWidth={1.5} />
           </div>
-          <p className="font-display text-2xl font-bold text-[#173B33] mt-1 tabular-nums">
+          <p className="font-display text-2xl font-medium text-[#173B33] mt-1 tabular-nums">
             {metrics.activeCount} cabezas
           </p>
           <p className="text-[11px] text-[#6B7A74] mt-1">
@@ -286,13 +286,13 @@ export const DailyOperationsDashboard: React.FC<DailyOperationsDashboardProps> =
           <button
             type="button"
             onClick={() => onNavigateTab('milking')}
-            className="text-left bg-[#FFFDF9] border border-[#E8E0D0] hover:border-[#0F3D36]/40 rounded-[16px] p-4 transition-colors"
+            className="text-left bg-[#FFFDF9] border border-[#E8E0D0] hover:border-[#0F3D36]/40 rounded-2xl p-4 transition-colors"
           >
-            <div className="flex items-center justify-between text-xs font-semibold text-[#6B7A74]">
+            <div className="flex items-center justify-between text-xs font-medium text-[#6B7A74]">
               <span>Producción de leche</span>
-              <Milk className="w-4 h-4 text-[#2F5D3A]" />
+              <Milk className="w-4 h-4 text-[#6B7A74]" strokeWidth={1.5} />
             </div>
-            <p className="font-display text-2xl font-bold text-[#173B33] mt-1 tabular-nums">
+            <p className="font-display text-2xl font-medium text-[#173B33] mt-1 tabular-nums">
               {metrics.milkToday} L hoy
             </p>
             <p className="text-[11px] text-[#6B7A74] mt-1 tabular-nums">
@@ -305,13 +305,13 @@ export const DailyOperationsDashboard: React.FC<DailyOperationsDashboardProps> =
           <button
             type="button"
             onClick={() => onNavigateTab('weights')}
-            className="text-left bg-[#FFFDF9] border border-[#E8E0D0] hover:border-[#0F3D36]/40 rounded-[16px] p-4 transition-colors"
+            className="text-left bg-[#FFFDF9] border border-[#E8E0D0] hover:border-[#0F3D36]/40 rounded-2xl p-4 transition-colors"
           >
-            <div className="flex items-center justify-between text-xs font-semibold text-[#6B7A74]">
+            <div className="flex items-center justify-between text-xs font-medium text-[#6B7A74]">
               <span>Ceba y pesajes</span>
-              <Scale className="w-4 h-4 text-[#C8602F]" />
+              <Scale className="w-4 h-4 text-[#6B7A74]" strokeWidth={1.5} />
             </div>
-            <p className="font-display text-2xl font-bold text-[#173B33] mt-1 tabular-nums">
+            <p className="font-display text-2xl font-medium text-[#173B33] mt-1 tabular-nums">
               {metrics.avgWeight} kg prom.
             </p>
             <p className="text-[11px] text-[#6B7A74] mt-1 tabular-nums">
@@ -323,13 +323,13 @@ export const DailyOperationsDashboard: React.FC<DailyOperationsDashboardProps> =
         <button
           type="button"
           onClick={() => onNavigateTab('pastures')}
-          className="text-left bg-[#FFFDF9] border border-[#E8E0D0] hover:border-[#0F3D36]/40 rounded-[16px] p-4 transition-colors"
+          className="text-left bg-[#FFFDF9] border border-[#E8E0D0] hover:border-[#0F3D36]/40 rounded-2xl p-4 transition-colors"
         >
-          <div className="flex items-center justify-between text-xs font-semibold text-[#6B7A74]">
+          <div className="flex items-center justify-between text-xs font-medium text-[#6B7A74]">
             <span>Praderas y rotaciones</span>
-            <Zap className="w-4 h-4 text-[#2F5D3A]" />
+            <Zap className="w-4 h-4 text-[#6B7A74]" strokeWidth={1.5} />
           </div>
-          <p className="font-display text-2xl font-bold text-[#173B33] mt-1 tabular-nums">
+          <p className="font-display text-2xl font-medium text-[#173B33] mt-1 tabular-nums">
             {metrics.occupiedPastures} ocup. / {metrics.readyPastures} listos
           </p>
           <p className="text-[11px] text-[#6B7A74] mt-1 tabular-nums">
@@ -342,14 +342,14 @@ export const DailyOperationsDashboard: React.FC<DailyOperationsDashboardProps> =
           <button
             type="button"
             onClick={() => onNavigateTab('finance')}
-            className="text-left bg-[#FFFDF9] border border-[#E8E0D0] hover:border-[#0F3D36]/40 rounded-[16px] p-4 transition-colors"
+            className="text-left bg-[#FFFDF9] border border-[#E8E0D0] hover:border-[#0F3D36]/40 rounded-2xl p-4 transition-colors"
           >
-            <div className="flex items-center justify-between text-xs font-semibold text-[#6B7A74]">
+            <div className="flex items-center justify-between text-xs font-medium text-[#6B7A74]">
               <span>Flujo de caja efectivo (mes)</span>
-              <DollarSign className="w-4 h-4 text-[#0F3D36]" />
+              <DollarSign className="w-4 h-4 text-[#6B7A74]" strokeWidth={1.5} />
             </div>
             <p
-              className={`font-display text-2xl font-bold mt-1 tabular-nums ${
+              className={`font-display text-2xl font-medium mt-1 tabular-nums ${
                 metrics.monthNetCash >= 0 ? 'text-[#2F5D3A]' : 'text-[#9B3321]'
               }`}
             >

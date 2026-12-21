@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+﻿import React, { useState, useEffect } from 'react';
 import { 
   X, 
   Smartphone, 
@@ -16,8 +16,7 @@ import {
   Zap, 
   Sliders,
   Volume2,
-  HardDrive,
-  Sparkles
+  HardDrive
 } from 'lucide-react';
 import { db } from '../../db';
 import { syncEngine } from '../../sync/engine';
@@ -175,29 +174,29 @@ export const MobileTesterDrawer: React.FC<MobileTesterDrawerProps> = ({
       <div className="bg-white w-full max-w-md h-full shadow-2xl flex flex-col overflow-hidden animate-in slide-in-from-right duration-200">
         
         {/* Drawer Header */}
-        <div className="px-5 py-4 bg-gradient-to-r from-purple-700 via-indigo-700 to-purple-800 text-white flex items-center justify-between">
+        <div className="px-5 py-4 bg-[#0F3D36] text-[#FFFDF9] flex items-center justify-between border-b border-[#0B2F2A]">
           <div className="flex items-center space-x-2.5">
-            <div className="w-9 h-9 rounded-xl bg-white/20 flex items-center justify-center font-bold">
-              <Smartphone className="w-5 h-5 text-purple-200" />
+            <div className="w-9 h-9 rounded-[10px] bg-white/10 flex items-center justify-center">
+              <Smartphone className="w-4 h-4 text-[#C5D9A3]" strokeWidth={1.5} />
             </div>
             <div>
-              <h2 className="text-sm font-extrabold tracking-tight">Harness de Pruebas Móviles & QA</h2>
-              <p className="text-[11px] text-purple-200">Simulación para lanzamiento en Play Store / App Store</p>
+              <h2 className="font-display text-sm font-medium tracking-tight">Pruebas móviles y QA</h2>
+              <p className="text-[11px] text-[#D4E3DC]">Simulación para Play Store y App Store</p>
             </div>
           </div>
-          <button onClick={onClose} className="p-1 rounded-lg text-white hover:bg-white/20">
-            <X className="w-5 h-5" />
+          <button onClick={onClose} className="p-1.5 rounded-[10px] text-[#D4E3DC] hover:text-white hover:bg-white/15 transition-colors">
+            <X className="w-4 h-4" strokeWidth={1.5} />
           </button>
         </div>
 
         {/* Emulated Device Selection */}
-        <div className="p-4 bg-purple-50/70 border-b border-purple-100">
-          <label className="block text-[11px] font-bold text-purple-900 uppercase tracking-wider mb-2">
-            Marco de Visualización (Device Mockup):
+        <div className="p-4 bg-[#FAF6EF] border-b border-[#E8E0D0]">
+          <label className="block text-xs font-medium text-[#6B7A74] mb-2">
+            Marco de visualización
           </label>
           <div className="grid grid-cols-3 gap-2 text-xs">
             {[
-              { id: 'none', label: 'Pantalla Completa' },
+              { id: 'none', label: 'Pantalla completa' },
               { id: 'iphone15', label: 'iPhone 15 Pro' },
               { id: 'galaxyS24', label: 'Galaxy S24' },
               { id: 'pixel8', label: 'Pixel 8' },
@@ -206,10 +205,10 @@ export const MobileTesterDrawer: React.FC<MobileTesterDrawerProps> = ({
               <button
                 key={d.id}
                 onClick={() => onSelectDevice(d.id as SimulatedDevice)}
-                className={`py-1.5 px-2 rounded-xl text-center font-semibold border transition-all text-[11px] ${
+                className={`py-1.5 px-2 rounded-[10px] text-center font-medium border transition-colors text-[11px] ${
                   activeDevice === d.id
-                    ? 'bg-purple-600 text-white border-purple-600 shadow-xs'
-                    : 'bg-white text-gray-700 border-gray-300 hover:bg-purple-50'
+                    ? 'bg-[#0F3D36] text-[#FFFDF9] border-[#0F3D36]'
+                    : 'bg-[#FFFDF9] text-[#173B33] border-[#E8E0D0] hover:bg-[#F1EADB]'
                 }`}
               >
                 {d.label}
@@ -219,11 +218,11 @@ export const MobileTesterDrawer: React.FC<MobileTesterDrawerProps> = ({
         </div>
 
         {/* Tab Buttons */}
-        <div className="flex border-b border-gray-200 px-4 text-xs font-bold text-gray-500 overflow-x-auto">
+        <div className="flex border-b border-[#E8E0D0] px-4 text-xs font-medium text-[#6B7A74] overflow-x-auto">
           {[
-            { id: 'hardware', label: 'Hardware Campo', icon: Radio },
-            { id: 'network', label: 'Señal Rural', icon: Wifi },
-            { id: 'stress', label: 'Carga Masiva', icon: Layers },
+            { id: 'hardware', label: 'Hardware campo', icon: Radio },
+            { id: 'network', label: 'Señal rural', icon: Wifi },
+            { id: 'stress', label: 'Carga masiva', icon: Layers },
             { id: 'diagnostics', label: 'Diagnóstico', icon: HardDrive }
           ].map(t => {
             const Icon = t.icon;
@@ -232,11 +231,11 @@ export const MobileTesterDrawer: React.FC<MobileTesterDrawerProps> = ({
               <button
                 key={t.id}
                 onClick={() => setActiveTab(t.id as any)}
-                className={`py-3 px-2 flex items-center space-x-1.5 border-b-2 transition-all shrink-0 ${
-                  isActive ? 'border-purple-600 text-purple-700 font-extrabold' : 'border-transparent hover:text-gray-900'
+                className={`py-3 px-2 flex items-center space-x-1.5 border-b-2 transition-colors shrink-0 ${
+                  isActive ? 'border-[#0F3D36] text-[#173B33]' : 'border-transparent hover:text-[#173B33]'
                 }`}
               >
-                <Icon className="w-3.5 h-3.5" />
+                <Icon className="w-3.5 h-3.5" strokeWidth={1.5} />
                 <span>{t.label}</span>
               </button>
             );
@@ -316,7 +315,7 @@ export const MobileTesterDrawer: React.FC<MobileTesterDrawerProps> = ({
                       <span className="text-[10px] font-bold uppercase block">
                         {scaleSimulation.isStable ? '✓ Peso Bloqueado' : 'Estabilizando animal...'}
                       </span>
-                      <span className="text-xl font-black font-mono">{scaleSimulation.weight} kg</span>
+                      <span className="text-xl font-semibold font-mono">{scaleSimulation.weight} kg</span>
                     </div>
                     <span className="text-[11px] font-bold">
                       {scaleSimulation.isStable ? 'Estable (OK)' : 'Fluctuando'}
@@ -418,11 +417,11 @@ export const MobileTesterDrawer: React.FC<MobileTesterDrawerProps> = ({
                   <div className="grid grid-cols-2 gap-2 text-center">
                     <div className="bg-white p-2.5 rounded-xl border border-gray-200">
                       <span className="text-[10px] text-gray-400 block font-medium">Uso Actual</span>
-                      <span className="font-extrabold text-gray-800 text-sm">{storageEstimate.usageMb} MB</span>
+                      <span className="font-semibold text-gray-800 text-sm">{storageEstimate.usageMb} MB</span>
                     </div>
                     <div className="bg-white p-2.5 rounded-xl border border-gray-200">
                       <span className="text-[10px] text-gray-400 block font-medium">Cuota Disponible</span>
-                      <span className="font-extrabold text-gray-800 text-sm">{storageEstimate.quotaMb} MB</span>
+                      <span className="font-semibold text-gray-800 text-sm">{storageEstimate.quotaMb} MB</span>
                     </div>
                   </div>
                 ) : (

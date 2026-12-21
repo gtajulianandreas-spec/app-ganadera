@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+﻿import React, { useState, useMemo } from 'react';
 import type { Animal, Lot } from '../../types/animal';
 import type { WeightRecord, MilkingRecord } from '../../types/production';
 import type { ReproductionEvent } from '../../types/reproduction';
@@ -14,7 +14,7 @@ import {
 } from 'recharts';
 import {
   TrendingUp, Activity, Scale, Award,
-  Sparkles, CheckCircle, ChevronRight, Apple, ArrowUpRight, BarChart3
+  CheckCircle, ChevronRight, Apple, ArrowUpRight, BarChart3
 } from 'lucide-react';
 
 interface ZootechnicianDashboardProps {
@@ -138,112 +138,111 @@ export const ZootechnicianDashboard: React.FC<ZootechnicianDashboardProps> = ({
   return (
     <div className="space-y-5 animate-fade-in">
       {/* Top Header Card */}
-      <div className="bg-[#EFE7D6] rounded-[20px] p-6 text-[#173B33] border border-[#E8E0D0] shadow-[0_2px_8px_rgba(0,0,0,0.04)] relative overflow-hidden">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 relative z-10">
+      <div className="bg-[#EFE7D6] rounded-2xl p-6 text-[#173B33] border border-[#E8E0D0]">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
-            <div className="inline-flex items-center space-x-2 bg-[#C9DDA8] px-3 py-1 rounded-full text-[#173B33] text-[11px] font-semibold uppercase tracking-[0.07em] mb-2">
-              <Sparkles className="w-3.5 h-3.5 text-[#2F5D3A]" strokeWidth={1.6} />
-              <span>Zootecnia y curvas productivas</span>
-            </div>
-            <h1 className="font-display text-2xl sm:text-[30px] font-bold tracking-tight text-[#173B33]">
+            <p className="text-xs font-medium text-[#5B6B64] mb-1">
+              Zootecnia y curvas productivas
+            </p>
+            <h1 className="font-display text-2xl sm:text-[30px] font-medium tracking-tight text-[#173B33]">
               Eficiencia biológica y curvas de ganancia
             </h1>
-            <p className="text-[13px] text-[#6B7A74] mt-1 max-w-xl font-medium">
-              Monitoreo científico de Ganancia Diaria de Peso (GDP), persistencia de curva de lactancia y balance nutricional por potrero.
+            <p className="text-[13px] text-[#6B7A74] mt-1 max-w-xl">
+              Monitoreo de Ganancia Diaria de Peso (GDP), persistencia de curva de lactancia y balance nutricional por potrero.
             </p>
           </div>
 
           <div className="flex items-center gap-2">
             <button
               onClick={onOpenStageConfig}
-              className="px-4 py-2.5 bg-white text-emerald-900 hover:bg-emerald-50 font-black text-xs rounded-xl shadow-md transition-all flex items-center space-x-1.5"
+              className="px-4 py-2 bg-[#FFFDF9] text-[#173B33] hover:bg-[#FAF6EF] border border-[#D4CBB8] font-medium text-xs rounded-[10px] transition-colors flex items-center gap-1.5"
             >
-              <Activity className="w-4 h-4 text-emerald-600" />
-              <span>Configurar Etapas de Finca</span>
+              <Activity className="w-4 h-4 text-[#6B7A74]" strokeWidth={1.5} />
+              <span>Configurar etapas de finca</span>
             </button>
           </div>
         </div>
 
         {/* 4 Metric Cards */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mt-6">
-          <div className="bg-white/10 backdrop-blur-md rounded-2xl p-3.5 border border-white/15">
-            <div className="flex items-center justify-between text-emerald-300 text-xs font-medium">
-              <span>GDP Promedio</span>
-              <Scale className="w-4 h-4" />
+          <div className="bg-[#FFFDF9] rounded-xl p-4 border border-[#E8E0D0]">
+            <div className="flex items-center justify-between text-[#6B7A74] text-xs font-medium">
+              <span>GDP promedio</span>
+              <Scale className="w-4 h-4 text-[#6B7A74]" strokeWidth={1.5} />
             </div>
-            <div className="text-2xl font-black mt-1 text-white">
-              +{adgStats.averageAdg} <span className="text-xs font-normal text-emerald-200">g/día</span>
+            <div className="font-display text-2xl font-medium mt-1 text-[#173B33] tabular-nums">
+              +{adgStats.averageAdg} <span className="font-sans text-xs font-normal text-[#6B7A74]">g/día</span>
             </div>
-            <div className="text-[10px] text-emerald-300/80 mt-0.5">Meta óptima: +700 g/día</div>
+            <div className="text-[11px] text-[#6B7A74] mt-0.5">Meta óptima: +700 g/día</div>
           </div>
 
-          <div className="bg-white/10 backdrop-blur-md rounded-2xl p-3.5 border border-white/15">
-            <div className="flex items-center justify-between text-emerald-300 text-xs font-medium">
-              <span>Lactancia Media</span>
-              <Activity className="w-4 h-4" />
+          <div className="bg-[#FFFDF9] rounded-xl p-4 border border-[#E8E0D0]">
+            <div className="flex items-center justify-between text-[#6B7A74] text-xs font-medium">
+              <span>Lactancia media</span>
+              <Activity className="w-4 h-4 text-[#6B7A74]" strokeWidth={1.5} />
             </div>
-            <div className="text-2xl font-black mt-1 text-white">
-              {lactationStats.averageDailyLiters} <span className="text-xs font-normal text-emerald-200">L/vaca/día</span>
+            <div className="font-display text-2xl font-medium mt-1 text-[#173B33] tabular-nums">
+              {lactationStats.averageDailyLiters} <span className="font-sans text-xs font-normal text-[#6B7A74]">L/vaca/día</span>
             </div>
-            <div className="text-[10px] text-emerald-300/80 mt-0.5">Pico estimado: {lactationStats.estimatedPeakLiters} L</div>
+            <div className="text-[11px] text-[#6B7A74] mt-0.5 tabular-nums">Pico estimado: {lactationStats.estimatedPeakLiters} L</div>
           </div>
 
-          <div className="bg-white/10 backdrop-blur-md rounded-2xl p-3.5 border border-white/15">
-            <div className="flex items-center justify-between text-emerald-300 text-xs font-medium">
-              <span>Conversión Est.</span>
-              <Apple className="w-4 h-4" />
+          <div className="bg-[#FFFDF9] rounded-xl p-4 border border-[#E8E0D0]">
+            <div className="flex items-center justify-between text-[#6B7A74] text-xs font-medium">
+              <span>Conversión est.</span>
+              <Apple className="w-4 h-4 text-[#6B7A74]" strokeWidth={1.5} />
             </div>
-            <div className="text-2xl font-black mt-1 text-white">
-              6.8:1 <span className="text-xs font-normal text-emerald-200">MS : Ganancia</span>
+            <div className="font-display text-2xl font-medium mt-1 text-[#173B33] tabular-nums">
+              6.8:1 <span className="font-sans text-xs font-normal text-[#6B7A74]">MS : ganancia</span>
             </div>
-            <div className="text-[10px] text-emerald-300/80 mt-0.5">Pasto Kikuyo / Brachiaria</div>
+            <div className="text-[11px] text-[#6B7A74] mt-0.5">Pasto Kikuyo / Brachiaria</div>
           </div>
 
-          <div className="bg-white/10 backdrop-blur-md rounded-2xl p-3.5 border border-white/15">
-            <div className="flex items-center justify-between text-emerald-300 text-xs font-medium">
-              <span>Hato Monitoreado</span>
-              <BarChart3 className="w-4 h-4" />
+          <div className="bg-[#FFFDF9] rounded-xl p-4 border border-[#E8E0D0]">
+            <div className="flex items-center justify-between text-[#6B7A74] text-xs font-medium">
+              <span>Hato monitoreado</span>
+              <BarChart3 className="w-4 h-4 text-[#6B7A74]" strokeWidth={1.5} />
             </div>
-            <div className="text-2xl font-black mt-1 text-white">
-              {filteredAnimals.length} <span className="text-xs font-normal text-emerald-200">cabezas</span>
+            <div className="font-display text-2xl font-medium mt-1 text-[#173B33] tabular-nums">
+              {filteredAnimals.length} <span className="font-sans text-xs font-normal text-[#6B7A74]">cabezas</span>
             </div>
-            <div className="text-[10px] text-emerald-300/80 mt-0.5">{lots.length} Lotes activos</div>
+            <div className="text-[11px] text-[#6B7A74] mt-0.5 tabular-nums">{lots.length} lotes activos</div>
           </div>
         </div>
       </div>
 
       {/* Lot Selector & Sub Tabs */}
-      <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-white p-3 rounded-2xl border border-gray-200 shadow-xs">
+      <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-[#FFFDF9] p-3 rounded-2xl border border-[#E8E0D0]">
         <div className="flex items-center space-x-1.5 w-full sm:w-auto">
           <button
             onClick={() => setActiveSubTab('weights')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
+            className={`px-3 py-1.5 rounded-[10px] text-xs font-medium transition-colors ${
               activeSubTab === 'weights'
-                ? 'bg-emerald-600 text-white shadow-xs'
-                : 'text-gray-600 hover:bg-gray-100'
+                ? 'bg-[#0F3D36] text-[#FFFDF9]'
+                : 'text-[#6B7A74] hover:bg-[#FAF6EF] hover:text-[#173B33]'
             }`}
           >
-            Curva de Peso & GDP
+            Curva de peso y GDP
           </button>
           <button
             onClick={() => setActiveSubTab('lactation')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
+            className={`px-3 py-1.5 rounded-[10px] text-xs font-medium transition-colors ${
               activeSubTab === 'lactation'
-                ? 'bg-emerald-600 text-white shadow-xs'
-                : 'text-gray-600 hover:bg-gray-100'
+                ? 'bg-[#0F3D36] text-[#FFFDF9]'
+                : 'text-[#6B7A74] hover:bg-[#FAF6EF] hover:text-[#173B33]'
             }`}
           >
-            Persistencia de Leche
+            Persistencia de leche
           </button>
           <button
             onClick={() => setActiveSubTab('nutrition')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
+            className={`px-3 py-1.5 rounded-[10px] text-xs font-medium transition-colors ${
               activeSubTab === 'nutrition'
-                ? 'bg-emerald-600 text-white shadow-xs'
-                : 'text-gray-600 hover:bg-gray-100'
+                ? 'bg-[#0F3D36] text-[#FFFDF9]'
+                : 'text-[#6B7A74] hover:bg-[#FAF6EF] hover:text-[#173B33]'
             }`}
           >
-            Condición Corporal (CC)
+            Condición corporal (CC)
           </button>
         </div>
 
@@ -269,7 +268,7 @@ export const ZootechnicianDashboard: React.FC<ZootechnicianDashboardProps> = ({
           <div className="lg:col-span-2 bg-white rounded-3xl p-6 border border-gray-200 shadow-xs space-y-4">
             <div className="flex items-center justify-between">
               <div>
-                <h3 className="font-black text-gray-900 text-base flex items-center space-x-2">
+                <h3 className="font-semibold text-gray-900 text-base flex items-center space-x-2">
                   <Award className="w-5 h-5 text-amber-500" />
                   <span>Mejores Desempeños en Ganancia (Top GDP)</span>
                 </h3>
@@ -288,7 +287,7 @@ export const ZootechnicianDashboard: React.FC<ZootechnicianDashboardProps> = ({
                   className="py-3 flex items-center justify-between hover:bg-emerald-50/50 px-2 rounded-xl cursor-pointer transition-colors"
                 >
                   <div className="flex items-center space-x-3">
-                    <span className={`w-7 h-7 rounded-xl flex items-center justify-center text-xs font-black ${
+                    <span className={`w-7 h-7 rounded-xl flex items-center justify-center text-xs font-semibold ${
                       index === 0 ? 'bg-amber-100 text-amber-800 border border-amber-300' :
                       index === 1 ? 'bg-slate-100 text-slate-700 border border-slate-300' :
                       'bg-orange-50 text-orange-800'
@@ -305,7 +304,7 @@ export const ZootechnicianDashboard: React.FC<ZootechnicianDashboardProps> = ({
 
                   <div className="text-right flex items-center space-x-3">
                     <div>
-                      <div className="text-sm font-black text-emerald-700 flex items-center justify-end space-x-0.5">
+                      <div className="text-sm font-semibold text-emerald-700 flex items-center justify-end space-x-0.5">
                         <TrendingUp className="w-3.5 h-3.5 mr-1" />
                         +{adgGrams} g/día
                       </div>
@@ -326,19 +325,19 @@ export const ZootechnicianDashboard: React.FC<ZootechnicianDashboardProps> = ({
 
           {/* Zootechnical Insights Card */}
           <div className="space-y-4">
-            <div className="bg-gradient-to-br from-emerald-50 to-teal-50 border border-emerald-200 rounded-3xl p-5 shadow-xs space-y-3">
-              <div className="flex items-center space-x-2 text-emerald-800 font-bold text-xs uppercase tracking-wider">
-                <Sparkles className="w-4 h-4 text-emerald-600" />
-                <span>Recomendación Zootécnica</span>
+            <div className="bg-[#EEF4E3] border border-[#C9DDA8] rounded-2xl p-5 space-y-3">
+              <div className="flex items-center space-x-2 text-[#2F5D3A] font-medium text-xs">
+                <TrendingUp className="w-4 h-4" strokeWidth={1.5} />
+                <span>Recomendación zootécnica</span>
               </div>
-              <h4 className="font-black text-gray-900 text-sm">Estrategia de Suplementación Mineral</h4>
-              <p className="text-xs text-gray-600 leading-relaxed">
-                Con una ganancia promedio de <strong>+{adgStats.averageAdg} g/día</strong>, se recomienda mantener sales mineralizadas al 8% de fósforo para acelerar la madurez sexual en novillas de reemplazo y alcanzar los 340 kg de primer servicio antes de los 24 meses.
+              <h4 className="font-semibold text-[#173B33] text-sm">Estrategia de suplementación mineral</h4>
+              <p className="text-xs text-[#486859] leading-relaxed">
+                Con una ganancia promedio de <strong className="font-medium text-[#173B33]">+{adgStats.averageAdg} g/día</strong>, se recomienda mantener sales mineralizadas al 8% de fósforo para acelerar la madurez sexual en novillas de reemplazo y alcanzar los 340 kg de primer servicio antes de los 24 meses.
               </p>
-              <div className="pt-2">
-                <div className="flex items-center justify-between text-xs text-emerald-900 font-bold bg-white p-2.5 rounded-xl border border-emerald-200">
-                  <span>Punto Óptimo de Ceba</span>
-                  <span className="text-emerald-700">460 - 480 kg</span>
+              <div className="pt-1">
+                <div className="flex items-center justify-between text-xs text-[#173B33] font-medium bg-[#FFFDF9] p-2.5 rounded-[10px] border border-[#C9DDA8]">
+                  <span>Punto óptimo de ceba</span>
+                  <span className="font-mono tabular-nums text-[#2F5D3A]">460 – 480 kg</span>
                 </div>
               </div>
             </div>
@@ -357,7 +356,7 @@ export const ZootechnicianDashboard: React.FC<ZootechnicianDashboardProps> = ({
                   {adgStats.lowPerformers.map(item => (
                     <div key={item.animal.id} className="text-xs bg-white p-2 rounded-xl border border-rose-200 flex justify-between">
                       <span className="font-bold text-gray-800">{item.animal.name || item.animal.earTagCode}</span>
-                      <span className="font-black text-rose-600">+{item.adgGrams} g/día</span>
+                      <span className="font-semibold text-rose-600">+{item.adgGrams} g/día</span>
                     </div>
                   ))}
                 </div>
@@ -372,7 +371,7 @@ export const ZootechnicianDashboard: React.FC<ZootechnicianDashboardProps> = ({
         <div className="bg-white rounded-3xl p-6 border border-gray-200 shadow-xs space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
-              <h3 className="font-black text-gray-900 text-base">
+              <h3 className="font-semibold text-gray-900 text-base">
                 Curvas de Lactancia Reales y Proyección a 305 Días
               </h3>
               <p className="text-xs text-gray-500">
@@ -494,38 +493,38 @@ export const ZootechnicianDashboard: React.FC<ZootechnicianDashboardProps> = ({
         <div className="bg-white rounded-3xl p-6 border border-gray-200 shadow-xs space-y-5">
           <div className="flex items-center justify-between">
             <div>
-              <h3 className="font-black text-gray-900 text-base">Escala de Condición Corporal (1 a 5)</h3>
+              <h3 className="font-semibold text-gray-900 text-base">Escala de Condición Corporal (1 a 5)</h3>
               <p className="text-xs text-gray-500">Evaluación visual de reservas energéticas y mediciones registradas en pesajes</p>
             </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-5 gap-3 pt-2">
             <div className="p-3 bg-red-50 border border-red-200 rounded-2xl text-center">
-              <div className="font-black text-red-700 text-lg">1.0 - 2.0</div>
+              <div className="font-semibold text-red-700 text-lg">1.0 - 2.0</div>
               <div className="text-xs font-bold text-red-900 mt-0.5">Emaciada / Flaca</div>
               <div className="text-[10px] text-red-600 mt-1">Déficit severo. Riesgo de anestro prolongado.</div>
             </div>
 
             <div className="p-3 bg-amber-50 border border-amber-200 rounded-2xl text-center">
-              <div className="font-black text-amber-700 text-lg">2.25 - 2.75</div>
+              <div className="font-semibold text-amber-700 text-lg">2.25 - 2.75</div>
               <div className="text-xs font-bold text-amber-900 mt-0.5">Moderada</div>
               <div className="text-[10px] text-amber-600 mt-1">Aceptable en pico de lactancia.</div>
             </div>
 
             <div className="p-3 bg-emerald-50 border-2 border-emerald-500 rounded-2xl text-center shadow-xs">
-              <div className="font-black text-emerald-700 text-lg">3.0 - 3.5</div>
+              <div className="font-semibold text-emerald-700 text-lg">3.0 - 3.5</div>
               <div className="text-xs font-bold text-emerald-900 mt-0.5">Óptima (Ideal)</div>
               <div className="text-[10px] text-emerald-700 mt-1">Máxima fertilidad y reservas para el parto.</div>
             </div>
 
             <div className="p-3 bg-blue-50 border border-blue-200 rounded-2xl text-center">
-              <div className="font-black text-blue-700 text-lg">3.75 - 4.25</div>
+              <div className="font-semibold text-blue-700 text-lg">3.75 - 4.25</div>
               <div className="text-xs font-bold text-blue-900 mt-0.5">Gorda</div>
               <div className="text-[10px] text-blue-600 mt-1">Riesgo de cetosis y distocias al parto.</div>
             </div>
 
             <div className="p-3 bg-purple-50 border border-purple-200 rounded-2xl text-center">
-              <div className="font-black text-purple-700 text-lg">4.5 - 5.0</div>
+              <div className="font-semibold text-purple-700 text-lg">4.5 - 5.0</div>
               <div className="text-xs font-bold text-purple-900 mt-0.5">Obesa</div>
               <div className="text-[10px] text-purple-600 mt-1">Hígado graso e inercia uterina.</div>
             </div>

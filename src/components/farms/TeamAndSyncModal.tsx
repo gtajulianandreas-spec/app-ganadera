@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from 'react';
+﻿import React, { useEffect, useState, useCallback } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
   X,
@@ -452,7 +452,7 @@ export const TeamAndSyncModal: React.FC<TeamAndSyncModalProps> = ({
                             <p className="text-[11px] font-semibold text-[#2F5D3A]">
                               Comparte este código (vigente 48h):
                             </p>
-                            <p className="text-base font-black tracking-wider text-[#173B33]">
+                            <p className="text-base font-semibold tracking-wider text-[#173B33]">
                               {generatedCode}
                             </p>
                           </div>

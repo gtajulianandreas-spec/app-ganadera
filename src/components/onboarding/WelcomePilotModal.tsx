@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import { 
-  Sparkles, 
   Smartphone, 
   ShieldCheck, 
   WifiOff, 
@@ -52,25 +51,18 @@ export const WelcomePilotModal: React.FC<WelcomePilotModalProps> = ({
       <div className="bg-[#FFFDF9] rounded-[24px] max-w-lg w-full shadow-2xl border border-[#E8E0D0] overflow-hidden flex flex-col max-h-[92vh] animate-in fade-in zoom-in-95 duration-200">
         
         {/* Hero Header */}
-        <div
-          className="text-[#FFFDF9] p-6 text-center relative overflow-hidden"
-          style={{ background: 'linear-gradient(180deg, #0F3D36 0%, #0B2F2A 100%)' }}
-        >
-          <div className="w-20 h-20 mx-auto mb-3 rounded-2xl bg-[#EBE2D1] p-2.5 flex items-center justify-center shadow-md">
+        <div className="bg-[#0F3D36] text-[#FFFDF9] p-6 text-center relative overflow-hidden">
+          <div className="w-16 h-16 mx-auto mb-3 rounded-2xl bg-[#EBE2D1] p-2 flex items-center justify-center">
             <img
               src="/brand/logo/logo.svg"
               alt="MUUMORIA"
               className="w-full h-full object-contain"
             />
           </div>
-          <span className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-full bg-[#F8F2DC]/15 text-[#F8F2DC] text-[11px] font-bold border border-[#F8F2DC]/30 uppercase tracking-wider mb-2">
-            <Sparkles className="w-3.5 h-3.5 text-[#F8F2DC]" />
-            <span>Edición Campo &amp; Nube</span>
-          </span>
-          <h2 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-[#FFFDF9]">
-            ¡Bienvenido a MUUMORIA!
+          <h2 className="font-display text-2xl font-medium tracking-tight text-[#FFFDF9]">
+            MUUMORIA
           </h2>
-          <p className="text-xs text-[#F8F2DC]/85 mt-1 max-w-sm mx-auto leading-relaxed">
+          <p className="text-xs text-[#D4E3DC] mt-1.5 max-w-sm mx-auto leading-relaxed">
             Gestión técnica, reproductiva y financiera de tu hato en campo y en la nube.
           </p>
         </div>
@@ -133,7 +125,7 @@ export const WelcomePilotModal: React.FC<WelcomePilotModalProps> = ({
 
           {/* Decision: How to start */}
           <div>
-            <h4 className="font-bold text-[#6B7A74] uppercase tracking-wider text-[11px] mb-2.5">
+            <h4 className="font-medium text-[#6B7A74] text-xs mb-2.5">
               ¿Cómo deseas iniciar hoy?
             </h4>
 
@@ -141,18 +133,18 @@ export const WelcomePilotModal: React.FC<WelcomePilotModalProps> = ({
               {/* Option A (Default): Clean Farm */}
               <button
                 onClick={() => handleFinish('clean')}
-                className="w-full p-4 rounded-2xl border-2 border-[#0F3D36] bg-[#EEF4E3]/60 hover:bg-[#EEF4E3] transition-all text-left flex items-start justify-between group shadow-2xs"
+                className="w-full p-4 rounded-2xl border-2 border-[#0F3D36] bg-[#EEF4E3]/60 hover:bg-[#EEF4E3] transition-colors text-left flex items-start justify-between group"
               >
                 <div className="space-y-1 pr-3">
-                  <div className="font-bold text-[#173B33] text-xs sm:text-sm flex items-center space-x-1.5">
-                    <CheckCircle2 className="w-4 h-4 text-[#2F5D3A]" />
-                    <span>Comenzar desde Cero (Recomendado)</span>
+                  <div className="font-semibold text-[#173B33] text-xs sm:text-sm flex items-center space-x-1.5">
+                    <CheckCircle2 className="w-4 h-4 text-[#2F5D3A]" strokeWidth={1.5} />
+                    <span>Comenzar desde cero (recomendado)</span>
                   </div>
                   <p className="text-[11px] text-[#6B7A74] leading-relaxed">
                     Inicia con tu finca limpia para registrar las chapetas, pesajes y datos reales de tu propio hato.
                   </p>
                 </div>
-                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[#C8602F] text-[#FFFDF9] shrink-0">
+                <span className="px-2.5 py-1 rounded-[8px] text-[11px] font-medium bg-[#C8602F] text-[#FFFDF9] shrink-0">
                   Iniciar
                 </span>
               </button>
@@ -160,7 +152,7 @@ export const WelcomePilotModal: React.FC<WelcomePilotModalProps> = ({
               {/* Option B: Demo */}
               <button
                 onClick={() => handleFinish('demo')}
-                className="w-full p-3.5 rounded-2xl border border-[#E8E0D0] bg-[#FFFDF9] hover:bg-[#FAF6EF] transition-all text-left flex items-start justify-between text-[#173B33]"
+                className="w-full p-3.5 rounded-2xl border border-[#E8E0D0] bg-[#FFFDF9] hover:bg-[#FAF6EF] transition-colors text-left flex items-start justify-between text-[#173B33]"
               >
                 <div className="space-y-0.5 pr-3">
                   <div className="font-bold text-[#173B33] text-xs flex items-center space-x-1.5">

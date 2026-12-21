@@ -17,7 +17,8 @@
 
   h1, h2 {
     font-family: var(--mm-font-display);
-    letter-spacing: -0.02em;
+    font-weight: 500;
+    letter-spacing: -0.015em;
   }
 
   h3, h4 {
@@ -35,11 +36,12 @@
 }
 
 .agro-section-label {
-  font-size: 11px;
-  line-height: 1.2;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--mm-text-muted);
 }
 
 .agro-card {

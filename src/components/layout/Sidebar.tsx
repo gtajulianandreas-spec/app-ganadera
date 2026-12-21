@@ -5,7 +5,7 @@ import {
   Scale,
   DollarSign,
   Layers,
-  Sparkles,
+  MessageSquareText,
   Database,
   HeartPulse,
   Dna,
@@ -160,7 +160,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     }>;
   }> = [
     {
-      title: 'OPERACIÓN DEL HATO',
+      title: 'Operación del hato',
       items: [
         {
           id: 'home' as AppTab,
@@ -206,7 +206,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       ],
     },
     {
-      title: 'SALUD Y GENÉTICA',
+      title: 'Salud y genética',
       items: [
         ...(showAllModules || !farmProfile || farmProfile.showBreeding
           ? [
@@ -234,7 +234,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       ],
     },
     {
-      title: 'GESTIÓN',
+      title: 'Gestión',
       items: [
         ...(allowFinanceTab
           ? [
@@ -284,8 +284,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
         },
         {
           id: 'ai',
-          label: 'Asistente IA Ganadero',
-          icon: Sparkles,
+          label: 'Asistente IA ganadero',
+          icon: MessageSquareText,
           description: 'Diagnósticos y recomendaciones',
         },
         {
@@ -314,12 +314,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   };
 
   const sidebarContent = (
-    <div
-      className="flex flex-col h-full text-[#EAF1EC] select-none"
-      style={{
-        background: 'linear-gradient(180deg, #0F3D36 0%, #0B2F2A 100%)',
-      }}
-    >
+    <div className="flex flex-col h-full bg-[#0F3D36] text-[#EAF1EC] select-none">
       {/* Top: Brand + Farm Selector */}
       <div className="px-5 pt-5 pb-4 space-y-4 shrink-0">
         <div className="flex items-center justify-between">
@@ -331,7 +326,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 className="w-full h-full object-contain"
               />
             </div>
-            <span className="font-brand font-bold text-[#FFFDF9] tracking-[0.14em] text-base">
+            <span className="font-brand font-semibold text-[#FFFDF9] tracking-[0.12em] text-base">
               MUUMORIA
             </span>
           </div>
@@ -369,8 +364,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
           {isFarmOpen && (
             <div className="absolute left-0 right-0 mt-2 bg-[#FFFDF9] text-[#173B33] rounded-2xl shadow-xl border border-[#E8E0D0] py-2 z-50">
-              <div className="px-3.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[#6B7A74]">
-                Seleccionar Hacienda
+              <div className="px-3.5 py-1 text-xs font-medium text-[#6B7A74]">
+                Seleccionar hacienda
               </div>
 
               <button
@@ -467,9 +462,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
         {menuSections.map((section, idx) => (
           <div
             key={section.title}
-            className={idx > 0 ? 'pt-3 border-t border-white/10 space-y-1' : 'space-y-1'}
+            className={idx > 0 ? 'pt-5 border-t border-white/10 space-y-1' : 'space-y-1'}
           >
-            <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#8EB0A3]">
+            <p className="px-3 pb-2 text-xs font-medium text-[#8EB0A3]">
               {section.title}
             </p>
 
@@ -484,30 +479,28 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   onClick={() => handleSelect(item.id)}
                   title={item.description}
                   aria-current={isActive ? 'page' : undefined}
-                  className={`w-full text-left px-3 py-2.5 rounded-xl text-[14px] transition-colors flex items-center justify-between group ${
+                  className={`w-full text-left px-3 py-2 rounded-[10px] text-[14px] transition-colors flex items-center justify-between group ${
                     isActive
-                      ? 'bg-[#C5D9A3] text-[#173B33] font-semibold shadow-2xs'
-                      : 'text-[#E3ECE7] font-medium hover:bg-white/10 hover:text-[#FFFDF9]'
+                      ? 'bg-[#C5D9A3] text-[#173B33] font-medium'
+                      : 'text-[#E3ECE7] font-normal hover:bg-white/10 hover:text-[#FFFDF9]'
                   }`}
                 >
-                  <div className="flex items-center space-x-3 min-w-0">
+                  <div className="flex items-center space-x-2.5 min-w-0">
                     <Icon
-                      className={`w-[18px] h-[18px] shrink-0 transition-colors ${
+                      className={`w-4 h-4 shrink-0 transition-colors ${
                         isActive
                           ? 'text-[#173B33]'
                           : 'text-[#B5CEC3] group-hover:text-[#FFFDF9]'
                       }`}
-                      strokeWidth={1.6}
+                      strokeWidth={1.5}
                     />
                     <span className="truncate">{item.label}</span>
                   </div>
 
                   {item.badge !== undefined && item.badge > 0 && (
                     <span
-                      className={`ml-2 text-[11px] font-semibold px-2 py-0.5 rounded-full tabular-nums shrink-0 ${
-                        isActive
-                          ? 'bg-[#173B33]/12 text-[#173B33]'
-                          : 'bg-white/10 text-[#D4E3DC]'
+                      className={`ml-2 font-mono text-xs tabular-nums shrink-0 ${
+                        isActive ? 'text-[#173B33]/80' : 'text-[#A9C4B8]'
                       }`}
                     >
                       {item.badge}
@@ -620,7 +613,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   return (
     <>
       {/* Desktop Sticky Sidebar */}
-      <aside className="hidden md:flex md:w-[268px] lg:w-[280px] shrink-0 h-screen sticky top-0 z-30">
+      <aside className="hidden md:flex md:w-[264px] lg:w-[272px] shrink-0 h-screen sticky top-0 z-30">
         <div className="w-full h-full">{sidebarContent}</div>
       </aside>
 

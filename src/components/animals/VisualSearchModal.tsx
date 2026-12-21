@@ -1,9 +1,8 @@
-import React, { useState, useRef } from 'react';
+﻿import React, { useState, useRef } from 'react';
 import { 
   X, 
   Camera, 
   Upload, 
-  Sparkles, 
   CheckCircle2, 
   AlertCircle, 
   ArrowRight, 
@@ -65,20 +64,20 @@ export const VisualSearchModal: React.FC<VisualSearchModalProps> = ({
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
       <div className="bg-white rounded-3xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-hidden flex flex-col">
         {/* Header */}
-        <div className="px-6 py-4 bg-gradient-to-r from-ranch-700 to-emerald-700 text-white flex items-center justify-between">
+        <div className="px-6 py-4 bg-[#0F3D36] text-[#FFFDF9] flex items-center justify-between border-b border-[#0B2F2A]">
           <div className="flex items-center space-x-3">
             <div className="w-10 h-10 rounded-xl bg-white/10 flex items-center justify-center">
-              <Camera className="w-5 h-5 text-yellow-300" />
+              <Camera className="w-5 h-5 text-[#C5D9A3]" strokeWidth={1.5} />
             </div>
             <div>
-              <h3 className="font-bold text-lg tracking-tight">Búsqueda Visual por Fotografía</h3>
-              <p className="text-xs text-emerald-100">
+              <h3 className="font-display font-medium text-lg tracking-tight">Búsqueda visual por fotografía</h3>
+              <p className="text-xs text-[#D4E3DC]">
                 Identifica animales en brete o potrero por reconocimiento cromático de capa y patrón
               </p>
             </div>
           </div>
-          <button onClick={onClose} className="p-1 rounded-lg hover:bg-white/10 text-white transition-colors">
-            <X className="w-5 h-5" />
+          <button onClick={onClose} className="p-1.5 rounded-[10px] hover:bg-white/15 text-[#D4E3DC] hover:text-white transition-colors">
+            <X className="w-5 h-5" strokeWidth={1.5} />
           </button>
         </div>
 
@@ -103,7 +102,7 @@ export const VisualSearchModal: React.FC<VisualSearchModalProps> = ({
             ) : (
               <div 
                 onClick={() => fileInputRef.current?.click()}
-                className="w-full sm:w-1/2 h-36 border-2 border-dashed border-gray-300 hover:border-ranch-500 rounded-2xl flex flex-col items-center justify-center p-4 cursor-pointer hover:bg-gray-50 transition-all text-center"
+                className="w-full sm:w-1/2 h-36 border-2 border-dashed border-[#D4CBB8] hover:border-[#0F3D36] rounded-2xl flex flex-col items-center justify-center p-4 cursor-pointer hover:bg-[#FAF6EF] transition-colors text-center"
               >
                 <Upload className="w-8 h-8 text-gray-400 mb-2" />
                 <span className="text-xs font-bold text-gray-700">Subir foto o capturar</span>
@@ -119,28 +118,28 @@ export const VisualSearchModal: React.FC<VisualSearchModalProps> = ({
                   onClick={() => handleSelectSample(samplePhotos.holstein('HLP-101'))}
                   className="px-2.5 py-1.5 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-800 font-semibold border border-gray-300 transition-colors"
                 >
-                  🐄 Overo Holstein
+                  Overo Holstein
                 </button>
                 <button
                   type="button"
                   onClick={() => handleSelectSample(samplePhotos.brahman('HLP-104', 'white'))}
-                  className="px-2.5 py-1.5 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-800 font-semibold border border-gray-300 transition-colors"
+                  className="px-2.5 py-1.5 rounded-[10px] bg-[#FAF6EF] hover:bg-[#F1EADB] text-[#173B33] font-medium border border-[#E8E0D0] transition-colors"
                 >
-                  🐂 Brahman Blanco
+                  Brahman Blanco
                 </button>
                 <button
                   type="button"
                   onClick={() => handleSelectSample(samplePhotos.angus('RPV-301'))}
-                  className="px-2.5 py-1.5 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-800 font-semibold border border-gray-300 transition-colors"
+                  className="px-2.5 py-1.5 rounded-[10px] bg-[#FAF6EF] hover:bg-[#F1EADB] text-[#173B33] font-medium border border-[#E8E0D0] transition-colors"
                 >
-                  🐂 Black Angus
+                  Black Angus
                 </button>
                 <button
                   type="button"
                   onClick={() => handleSelectSample(samplePhotos.jersey('HLP-105'))}
-                  className="px-2.5 py-1.5 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-800 font-semibold border border-gray-300 transition-colors"
+                  className="px-2.5 py-1.5 rounded-[10px] bg-[#FAF6EF] hover:bg-[#F1EADB] text-[#173B33] font-medium border border-[#E8E0D0] transition-colors"
                 >
-                  🐮 Jersey Castaña
+                  Jersey Castaña
                 </button>
               </div>
 
@@ -168,7 +167,7 @@ export const VisualSearchModal: React.FC<VisualSearchModalProps> = ({
           {!isProcessing && queryImage && results.length > 0 && (
             <div className="space-y-3">
               <div className="flex items-center justify-between">
-                <h4 className="font-bold text-gray-900 text-xs uppercase tracking-wider">
+                <h4 className="font-medium text-[#6B7A74] text-xs">
                   Coincidencias encontradas en el hato ({results.length})
                 </h4>
                 <span className="text-[11px] text-gray-500 font-medium">Ordenado por similitud visual</span>
@@ -184,7 +183,7 @@ export const VisualSearchModal: React.FC<VisualSearchModalProps> = ({
                   return (
                     <div 
                       key={res.animalId}
-                      className={`p-3 rounded-2xl border transition-all flex items-center justify-between gap-3 ${
+                      className={`p-3 rounded-2xl border transition-colors flex items-center justify-between gap-3 ${
                         isTopMatch 
                           ? 'border-emerald-300 bg-emerald-50/50 shadow-xs ring-1 ring-emerald-400' 
                           : 'border-gray-200 bg-white hover:bg-gray-50'
@@ -233,7 +232,7 @@ export const VisualSearchModal: React.FC<VisualSearchModalProps> = ({
                       {/* Score & Select Button */}
                       <div className="flex items-center space-x-3 shrink-0">
                         <div className="text-right">
-                          <div className={`text-base font-extrabold ${
+                          <div className={`text-base font-semibold ${
                             res.similarityScore >= 80 ? 'text-emerald-600' : res.similarityScore >= 60 ? 'text-amber-600' : 'text-gray-500'
                           }`}>
                             {res.similarityScore}%

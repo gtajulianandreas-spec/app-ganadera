@@ -1,7 +1,7 @@
-import React, { useState, useEffect, useRef } from 'react';
+﻿import React, { useState, useEffect, useRef } from 'react';
 import { 
   X, 
-  Sparkles, 
+  MessageSquareText, 
   Send, 
   Bot, 
   User, 
@@ -129,18 +129,18 @@ export const CattleAiChatModal: React.FC<CattleAiChatModalProps> = ({
         lines.push('No se detectaron caídas bruscas de leche (>=20%) ni inconsistencias en fechas, pesos o servicios.');
       } else {
         if (milkDrops.length > 0) {
-          lines.push('📉 Anomalías en producción de leche:');
+          lines.push('Anomalías en producción de leche:');
           milkDrops.slice(0, 4).forEach(d =>
             lines.push(`• ${d.earTagCode}: bajó -${d.dropPct}% (${d.latestLiters} L vs prom. ${d.baselineLiters} L el ${d.latestDate})`)
           );
         }
         if (inconsistencies.length > 0) {
-          lines.push('🔍 Inconsistencias y alertas operativas:');
+          lines.push('Inconsistencias y alertas operativas:');
           inconsistencies.slice(0, 5).forEach(inc => lines.push(`• ${inc.title}: ${inc.detail}`));
         }
       }
       lines.push('');
-      lines.push('⚠️ Control de recomendación: Esta auditoría es orientativa y requiere validación humana o médico-veterinaria antes de aplicar tratamientos o descartes.');
+      lines.push('Nota: Esta auditoría es orientativa y requiere validación humana o médico-veterinaria antes de aplicar tratamientos o descartes.');
 
       setMessages(prev => [
         ...prev,
@@ -313,29 +313,29 @@ export const CattleAiChatModal: React.FC<CattleAiChatModalProps> = ({
       <div className="bg-white rounded-3xl max-w-2xl w-full shadow-2xl border border-gray-100 overflow-hidden flex flex-col h-[85vh]">
         
         {/* Header */}
-        <div className="px-6 py-4 bg-gradient-to-r from-ranch-700 via-ranch-800 to-emerald-800 text-white flex items-center justify-between">
+        <div className="px-6 py-4 bg-[#0F3D36] text-[#FFFDF9] flex items-center justify-between border-b border-[#0B2F2A]">
           <div className="flex items-center space-x-3">
-            <div className="w-10 h-10 rounded-2xl bg-white/10 flex items-center justify-center border border-white/20">
-              <Sparkles className="w-5 h-5 text-yellow-300" />
+            <div className="w-10 h-10 rounded-xl bg-white/10 flex items-center justify-center border border-white/15">
+              <MessageSquareText className="w-5 h-5 text-[#C5D9A3]" strokeWidth={1.5} />
             </div>
             <div>
               <div className="flex items-center space-x-2">
-                <h2 className="text-base font-extrabold tracking-tight">Asistente IA Ganadero</h2>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-white/20 text-white">
-                  Local + Consultor Global
+                <h2 className="font-display text-base font-medium tracking-tight">Asistente IA ganadero</h2>
+                <span className="text-[11px] font-mono text-[#B5CEC3]">
+                  Local + global
                 </span>
               </div>
-              <p className="text-xs text-ranch-200">
-                Consulta tu hato local o haz preguntas abiertas sobre zootecnia, fármacos y pasturas
+              <p className="text-xs text-[#D4E3DC]">
+                Consulta tu hato local o haz preguntas sobre zootecnia, fármacos y pasturas
               </p>
             </div>
           </div>
 
           <button 
             onClick={onClose}
-            className="p-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white transition-colors"
+            className="p-1.5 rounded-[10px] hover:bg-white/15 text-[#D4E3DC] hover:text-white transition-colors"
           >
-            <X className="w-5 h-5" />
+            <X className="w-5 h-5" strokeWidth={1.5} />
           </button>
         </div>
 
@@ -363,46 +363,46 @@ export const CattleAiChatModal: React.FC<CattleAiChatModalProps> = ({
           </label>
         </div>
 
-        <div className="bg-gray-100 border-b border-gray-200 px-4 py-2 flex items-center justify-between text-xs">
-          <span className="font-bold text-gray-500 uppercase text-[10px] tracking-wider">
-            Modo de Consulta:
+        <div className="bg-[#FAF6EF] border-b border-[#E8E0D0] px-4 py-2 flex items-center justify-between text-xs">
+          <span className="font-medium text-[#6B7A74] text-xs">
+            Modo de consulta
           </span>
 
-          <div className="flex items-center space-x-1.5 bg-white p-1 rounded-xl border border-gray-200 shadow-2xs">
+          <div className="flex items-center space-x-1 bg-[#FFFDF9] p-1 rounded-[10px] border border-[#E8E0D0]">
             <button
               onClick={() => setAiMode('auto')}
-              className={`px-2.5 py-1 rounded-lg font-semibold flex items-center space-x-1 transition-all ${
+              className={`px-2.5 py-1 rounded-[8px] font-medium flex items-center space-x-1 transition-colors ${
                 aiMode === 'auto'
-                  ? 'bg-ranch-600 text-white shadow-2xs'
-                  : 'text-gray-600 hover:text-gray-900'
+                  ? 'bg-[#0F3D36] text-[#FFFDF9]'
+                  : 'text-[#6B7A74] hover:text-[#173B33]'
               }`}
             >
-              <Zap className="w-3.5 h-3.5" />
+              <Zap className="w-3.5 h-3.5" strokeWidth={1.5} />
               <span>Automático</span>
             </button>
 
             <button
               onClick={() => setAiMode('farm_local')}
-              className={`px-2.5 py-1 rounded-lg font-semibold flex items-center space-x-1 transition-all ${
+              className={`px-2.5 py-1 rounded-[8px] font-medium flex items-center space-x-1 transition-colors ${
                 aiMode === 'farm_local'
-                  ? 'bg-ranch-600 text-white shadow-2xs'
-                  : 'text-gray-600 hover:text-gray-900'
+                  ? 'bg-[#0F3D36] text-[#FFFDF9]'
+                  : 'text-[#6B7A74] hover:text-[#173B33]'
               }`}
             >
-              <Building2 className="w-3.5 h-3.5" />
-              <span>Mi Finca (Local)</span>
+              <Building2 className="w-3.5 h-3.5" strokeWidth={1.5} />
+              <span>Mi finca (local)</span>
             </button>
 
             <button
               onClick={() => setAiMode('external_consultant')}
-              className={`px-2.5 py-1 rounded-lg font-semibold flex items-center space-x-1 transition-all ${
+              className={`px-2.5 py-1 rounded-[8px] font-medium flex items-center space-x-1 transition-colors ${
                 aiMode === 'external_consultant'
-                  ? 'bg-blue-600 text-white shadow-2xs'
-                  : 'text-gray-600 hover:text-gray-900'
+                  ? 'bg-[#0F3D36] text-[#FFFDF9]'
+                  : 'text-[#6B7A74] hover:text-[#173B33]'
               }`}
             >
-              <Globe className="w-3.5 h-3.5" />
-              <span>Consultor Global (Externo)</span>
+              <Globe className="w-3.5 h-3.5" strokeWidth={1.5} />
+              <span>Consultor global</span>
             </button>
           </div>
         </div>
@@ -421,9 +421,9 @@ export const CattleAiChatModal: React.FC<CattleAiChatModalProps> = ({
             <button
               type="button"
               onClick={() => handleVoiceOrDraftParse(inputPrompt.trim() ? inputPrompt : undefined)}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[9px] font-bold border ${
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[10px] font-medium border transition-colors ${
                 isListening
-                  ? 'bg-rose-600 text-white border-rose-600 animate-pulse'
+                  ? 'bg-[#C8602F] text-[#FFFDF9] border-[#C8602F]'
                   : 'bg-[#FFFDF9] text-[#173B33] border-[#E8E0D0]'
               }`}
             >
@@ -442,12 +442,12 @@ export const CattleAiChatModal: React.FC<CattleAiChatModalProps> = ({
               className={`flex items-start space-x-3 ${msg.sender === 'user' ? 'flex-row-reverse space-x-reverse' : ''}`}
             >
               {/* Avatar */}
-              <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
+              <div className={`w-8 h-8 rounded-[10px] flex items-center justify-center shrink-0 ${
                 msg.sender === 'user' 
-                  ? 'bg-gray-800 text-white' 
+                  ? 'bg-[#173B33] text-[#FFFDF9]' 
                   : msg.mode === 'external_consultant'
-                  ? 'bg-gradient-to-br from-blue-600 to-cyan-600 text-white shadow-xs'
-                  : 'bg-gradient-to-br from-ranch-600 to-emerald-600 text-white shadow-xs'
+                  ? 'bg-[#486859] text-[#FFFDF9]'
+                  : 'bg-[#0F3D36] text-[#FFFDF9]'
               }`}>
                 {msg.sender === 'user' ? <User className="w-4 h-4" /> : <Bot className="w-4 h-4" />}
               </div>
@@ -502,7 +502,7 @@ export const CattleAiChatModal: React.FC<CattleAiChatModalProps> = ({
                           <span className="text-gray-500 block text-[9px] font-medium uppercase truncate">
                             {m.label}
                           </span>
-                          <span className="font-extrabold text-gray-900 text-xs mt-0.5 block truncate">
+                          <span className="font-semibold text-gray-900 text-xs mt-0.5 block truncate">
                             {m.value}
                           </span>
                         </div>
@@ -616,7 +616,7 @@ export const CattleAiChatModal: React.FC<CattleAiChatModalProps> = ({
                   ? "Pregunta sobre tus vacas, partos, secados o finanzas de la finca..."
                   : "Haz cualquier pregunta sobre tu finca o zootecnia general..."
               }
-              className="flex-1 px-4 py-2.5 text-xs bg-[#FAF6EF] border border-[#E8E0D0] rounded-xl focus:outline-none focus:border-[#0F3D36] focus:bg-[#FFFDF9] transition-all text-[#173B33]"
+              className="flex-1 px-4 py-2.5 text-xs bg-[#FAF6EF] border border-[#E8E0D0] rounded-[10px] focus:outline-none focus:border-[#0F3D36] focus:bg-[#FFFDF9] transition-colors text-[#173B33]"
             />
 
             <button

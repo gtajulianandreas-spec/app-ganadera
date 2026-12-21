@@ -446,7 +446,7 @@ export const CreateAnimalModal: React.FC<CreateAnimalModalProps> = ({
                   onClick={() => onOpenScanner && onOpenScanner((code) => setElectronicId(code))}
                   className="text-[11px] font-bold text-amber-700 hover:text-amber-800 flex items-center space-x-1"
                 >
-                  <Radio className="w-3 h-3 text-amber-600 animate-pulse" />
+                  <Radio className="w-3 h-3 text-amber-600" strokeWidth={1.5} />
                   <span>Escanear</span>
                 </button>
               </div>

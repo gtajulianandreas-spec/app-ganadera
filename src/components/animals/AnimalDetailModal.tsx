@@ -650,7 +650,7 @@ export const AnimalDetailModal: React.FC<AnimalDetailModalProps> = ({
               <button
                 key={t.id}
                 onClick={() => setActiveTab(t.id as any)}
-                className={`py-3.5 flex items-center space-x-1.5 border-b-2 transition-all whitespace-nowrap ${
+                className={`py-3.5 flex items-center space-x-1.5 border-b-2 transition-colors whitespace-nowrap ${
                   isActive
                     ? 'border-[#C8602F] text-[#173B33] font-bold'
                     : 'border-transparent hover:text-[#173B33]'

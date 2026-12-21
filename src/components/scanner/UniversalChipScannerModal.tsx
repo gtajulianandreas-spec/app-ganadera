@@ -192,57 +192,57 @@ export const UniversalChipScannerModal: React.FC<UniversalChipScannerModalProps>
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in">
       <div className="bg-white rounded-3xl max-w-lg w-full overflow-hidden shadow-2xl border border-gray-100 flex flex-col max-h-[90vh]">
         {/* Header */}
-        <div className="p-4 sm:p-5 bg-gradient-to-r from-ranch-900 to-ranch-800 text-white flex items-center justify-between">
+        <div className="p-4 sm:p-5 bg-[#0F3D36] text-[#FFFDF9] flex items-center justify-between border-b border-[#0B2F2A]">
           <div className="flex items-center space-x-3">
-            <div className="w-10 h-10 rounded-2xl bg-white/10 flex items-center justify-center border border-white/20">
-              <Radio className="w-5 h-5 text-amber-300 animate-pulse" />
+            <div className="w-10 h-10 rounded-xl bg-white/10 flex items-center justify-center border border-white/15">
+              <Radio className="w-5 h-5 text-[#C5D9A3]" strokeWidth={1.5} />
             </div>
             <div>
-              <h3 className="font-black text-lg">{title}</h3>
-              <p className="text-xs text-gray-300">RFID ISO 11784/85 • NFC • Chapetas con Código</p>
+              <h3 className="font-display font-medium text-lg">{title}</h3>
+              <p className="text-xs text-[#D4E3DC]">RFID ISO 11784/85 · NFC · Chapetas con código</p>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="p-2 text-white/70 hover:text-white rounded-xl hover:bg-white/10 transition-colors"
+            className="p-2 text-[#D4E3DC] hover:text-white rounded-[10px] hover:bg-white/15 transition-colors"
           >
-            <X className="w-5 h-5" />
+            <X className="w-5 h-5" strokeWidth={1.5} />
           </button>
         </div>
 
         {/* Tab Navigation */}
-        <div className="flex border-b border-gray-200 bg-gray-50 p-1.5 gap-1.5">
+        <div className="flex border-b border-[#E8E0D0] bg-[#FAF6EF] p-1.5 gap-1.5">
           <button
             onClick={() => setActiveTab('nfc')}
-            className={`flex-1 py-2 text-xs font-bold rounded-xl flex items-center justify-center space-x-1.5 transition-all ${
+            className={`flex-1 py-2 text-xs font-medium rounded-[10px] flex items-center justify-center space-x-1.5 transition-colors ${
               activeTab === 'nfc'
-                ? 'bg-white text-ranch-800 shadow-xs border border-gray-200'
-                : 'text-gray-600 hover:text-gray-900'
+                ? 'bg-[#FFFDF9] text-[#173B33] border border-[#E8E0D0]'
+                : 'text-[#6B7A74] hover:text-[#173B33]'
             }`}
           >
-            <Cpu className="w-4 h-4 text-emerald-600" />
+            <Cpu className="w-4 h-4 text-[#6B7A74]" strokeWidth={1.5} />
             <span>Chip RFID / NFC</span>
           </button>
           <button
             onClick={() => setActiveTab('camera')}
-            className={`flex-1 py-2 text-xs font-bold rounded-xl flex items-center justify-center space-x-1.5 transition-all ${
+            className={`flex-1 py-2 text-xs font-medium rounded-[10px] flex items-center justify-center space-x-1.5 transition-colors ${
               activeTab === 'camera'
-                ? 'bg-white text-ranch-800 shadow-xs border border-gray-200'
-                : 'text-gray-600 hover:text-gray-900'
+                ? 'bg-[#FFFDF9] text-[#173B33] border border-[#E8E0D0]'
+                : 'text-[#6B7A74] hover:text-[#173B33]'
             }`}
           >
-            <Camera className="w-4 h-4 text-blue-600" />
+            <Camera className="w-4 h-4 text-[#6B7A74]" strokeWidth={1.5} />
             <span>Cámara / QR</span>
           </button>
           <button
             onClick={() => setActiveTab('manual')}
-            className={`flex-1 py-2 text-xs font-bold rounded-xl flex items-center justify-center space-x-1.5 transition-all ${
+            className={`flex-1 py-2 text-xs font-medium rounded-[10px] flex items-center justify-center space-x-1.5 transition-colors ${
               activeTab === 'manual'
-                ? 'bg-white text-ranch-800 shadow-xs border border-gray-200'
-                : 'text-gray-600 hover:text-gray-900'
+                ? 'bg-[#FFFDF9] text-[#173B33] border border-[#E8E0D0]'
+                : 'text-[#6B7A74] hover:text-[#173B33]'
             }`}
           >
-            <Search className="w-4 h-4 text-purple-600" />
+            <Search className="w-4 h-4 text-[#6B7A74]" strokeWidth={1.5} />
             <span>Bastón / Entrada</span>
           </button>
         </div>
@@ -253,17 +253,16 @@ export const UniversalChipScannerModal: React.FC<UniversalChipScannerModalProps>
           {/* TAB 1: NFC / RFID */}
           {activeTab === 'nfc' && (
             <div className="text-center py-4 space-y-4">
-              <div className="relative mx-auto w-32 h-32 rounded-full bg-emerald-50 border-4 border-emerald-500/20 flex items-center justify-center">
-                <div className="absolute inset-0 rounded-full border-2 border-emerald-500 animate-ping opacity-25"></div>
-                <Radio className={`w-14 h-14 ${nfcReading ? 'text-emerald-600 animate-bounce' : 'text-gray-400'}`} />
+              <div className="relative mx-auto w-28 h-28 rounded-full bg-[#EEF4E3] border border-[#C9DDA8] flex items-center justify-center">
+                <Radio className={`w-12 h-12 ${nfcReading ? 'text-[#0F3D36]' : 'text-[#6B7A74]'}`} strokeWidth={1.5} />
               </div>
 
               <div>
-                <h4 className="font-bold text-gray-900 text-base">
-                  {nfcReading ? 'Buscando chapeta o transpondedor...' : 'Lector de Chip Activo'}
+                <h4 className="font-medium text-[#173B33] text-base">
+                  {nfcReading ? 'Buscando chapeta o transpondedor' : 'Lector de chip activo'}
                 </h4>
-                <p className="text-xs text-gray-500 mt-1 max-w-xs mx-auto">
-                  Acerque la parte trasera de su teléfono al chapeta electrónico o bolo ruminal del animal.
+                <p className="text-xs text-[#6B7A74] mt-1 max-w-xs mx-auto">
+                  Acerca la parte trasera de tu teléfono a la chapeta electrónica o bolo ruminal del animal.
                 </p>
               </div>
 
@@ -272,10 +271,10 @@ export const UniversalChipScannerModal: React.FC<UniversalChipScannerModalProps>
                   {!nfcReading ? (
                     <button
                       onClick={startNfcScan}
-                      className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-md transition-all flex items-center space-x-2 mx-auto"
+                      className="px-5 py-2.5 bg-[#0F3D36] hover:bg-[#164C43] text-[#FFFDF9] font-medium text-xs rounded-[10px] transition-colors flex items-center space-x-2 mx-auto"
                     >
-                      <Radio className="w-4 h-4" />
-                      <span>Activar Sensor NFC de Campo</span>
+                      <Radio className="w-4 h-4" strokeWidth={1.5} />
+                      <span>Activar sensor NFC de campo</span>
                     </button>
                   ) : (
                     <div className="inline-flex items-center space-x-2 bg-emerald-100 text-emerald-800 text-xs px-3 py-1.5 rounded-full font-semibold">
@@ -319,7 +318,7 @@ export const UniversalChipScannerModal: React.FC<UniversalChipScannerModalProps>
                 {cameraActive && (
                   <div className="absolute inset-0 pointer-events-none flex items-center justify-center">
                     <div className="w-48 h-28 border-2 border-emerald-400/80 rounded-2xl bg-emerald-500/10 flex items-center justify-center relative">
-                      <div className="w-full h-0.5 bg-red-500/80 absolute animate-pulse"></div>
+                      <div className="w-full h-0.5 bg-red-500/80 absolute"></div>
                       <span className="text-[10px] text-white/90 bg-black/60 px-2 py-0.5 rounded font-mono mt-20">
                         Alinee código de chapeta
                       </span>
@@ -343,9 +342,9 @@ export const UniversalChipScannerModal: React.FC<UniversalChipScannerModalProps>
           {/* TAB 3: BASTÓN BLUETOOTH / MANUAL SIMULATOR */}
           {activeTab === 'manual' && (
             <div className="space-y-4">
-              <div className="bg-purple-50 border border-purple-200 p-3.5 rounded-2xl">
-                <label className="block text-xs font-bold text-purple-900 mb-1.5">
-                  Entrada de Bastón RFID o Teclado Emulado:
+              <div className="bg-[#FAF6EF] border border-[#E8E0D0] p-4 rounded-2xl">
+                <label className="block text-xs font-medium text-[#173B33] mb-1.5">
+                  Entrada de bastón RFID o teclado emulado
                 </label>
                 <div className="flex gap-2">
                   <input
@@ -353,7 +352,7 @@ export const UniversalChipScannerModal: React.FC<UniversalChipScannerModalProps>
                     value={manualCode}
                     onChange={e => setManualCode(e.target.value)}
                     placeholder="Ej. 982000412895671 o HLP-101"
-                    className="flex-1 px-3 py-2 bg-white border border-purple-200 rounded-xl text-xs font-mono focus:ring-2 focus:ring-purple-500 focus:outline-none"
+                    className="flex-1 px-3 py-2 bg-[#FFFDF9] border border-[#E8E0D0] rounded-[10px] text-xs font-mono focus:ring-2 focus:ring-[#0F3D36]/30 focus:outline-none"
                     onKeyDown={e => {
                       if (e.key === 'Enter') handleCodeFound(manualCode);
                     }}
@@ -361,31 +360,31 @@ export const UniversalChipScannerModal: React.FC<UniversalChipScannerModalProps>
                   <button
                     onClick={() => handleCodeFound(manualCode)}
                     disabled={!manualCode.trim()}
-                    className="px-4 py-2 bg-purple-600 hover:bg-purple-700 disabled:opacity-50 text-white font-bold text-xs rounded-xl transition-all"
+                    className="px-4 py-2 bg-[#0F3D36] hover:bg-[#164C43] disabled:opacity-50 text-[#FFFDF9] font-medium text-xs rounded-[10px] transition-colors"
                   >
                     Ingresar
                   </button>
                 </div>
-                <p className="text-[10px] text-purple-600 mt-1.5">
+                <p className="text-[11px] text-[#6B7A74] mt-1.5">
                   Los bastones de lectura (Allflex, Gallagher, Tru-Test) transmiten el código de 15 dígitos automáticamente al apuntar este campo.
                 </p>
               </div>
 
               {/* Quick simulation buttons with real animals from the herd */}
               <div>
-                <span className="text-xs font-bold text-gray-600 block mb-2">
-                  Chips Rápidos en este Hato (Para Pruebas):
+                <span className="text-xs font-medium text-[#6B7A74] block mb-2">
+                  Chips rápidos en este hato
                 </span>
                 <div className="grid grid-cols-2 gap-2 max-h-36 overflow-y-auto pr-1">
                   {animals.slice(0, 6).map(animal => (
                     <button
                       key={animal.id}
                       onClick={() => handleCodeFound(animal.electronicId || animal.earTagCode)}
-                      className="p-2 text-left bg-gray-50 hover:bg-emerald-50 border border-gray-200 hover:border-emerald-300 rounded-xl transition-all text-xs"
+                      className="p-2 text-left bg-[#FAF6EF] hover:bg-[#EEF4E3] border border-[#E8E0D0] hover:border-[#0F3D36]/40 rounded-[10px] transition-colors text-xs"
                     >
-                      <div className="font-bold text-gray-800 truncate">{animal.name || animal.earTagCode}</div>
-                      <div className="text-[10px] font-mono text-gray-400 truncate">
-                        ID: {animal.electronicId || animal.earTagCode}
+                      <div className="font-medium text-[#173B33] truncate">{animal.name || animal.earTagCode}</div>
+                      <div className="text-[11px] font-mono text-[#6B7A74] truncate tabular-nums">
+                        {animal.electronicId || animal.earTagCode}
                       </div>
                     </button>
                   ))}
@@ -396,21 +395,21 @@ export const UniversalChipScannerModal: React.FC<UniversalChipScannerModalProps>
 
           {/* DETECTION RESULT CARD */}
           {scannedResult && (
-            <div className="bg-gradient-to-br from-emerald-50 to-emerald-100/60 border border-emerald-300 p-4 rounded-2xl animate-fade-in space-y-3">
+            <div className="bg-[#EEF4E3] border border-[#C9DDA8] p-4 rounded-2xl space-y-3">
               <div className="flex items-center justify-between">
-                <div className="flex items-center space-x-2 text-emerald-800">
-                  <CheckCircle className="w-5 h-5 text-emerald-600" />
-                  <span className="text-xs font-bold uppercase tracking-wider">Código Leído con Éxito</span>
+                <div className="flex items-center space-x-2 text-[#173B33]">
+                  <CheckCircle className="w-4 h-4 text-[#2F5D3A]" strokeWidth={1.5} />
+                  <span className="text-xs font-medium">Código leído</span>
                 </div>
-                <span className="text-xs font-mono font-bold bg-emerald-200 text-emerald-900 px-2 py-0.5 rounded-lg">
+                <span className="text-xs font-mono font-medium bg-[#FFFDF9] border border-[#C9DDA8] text-[#173B33] px-2 py-0.5 rounded-md tabular-nums">
                   {scannedResult}
                 </span>
               </div>
 
               {matchedAnimal ? (
-                <div className="bg-white p-3 rounded-xl border border-emerald-200 shadow-xs flex items-center justify-between">
+                <div className="bg-[#FFFDF9] p-3 rounded-xl border border-[#C9DDA8] flex items-center justify-between">
                   <div>
-                    <h5 className="font-black text-gray-900 text-sm">{matchedAnimal.name || 'Animal'} ({matchedAnimal.earTagCode})</h5>
+                    <h5 className="font-medium text-[#173B33] text-sm">{matchedAnimal.name || 'Animal'} ({matchedAnimal.earTagCode})</h5>
                     <p className="text-[11px] text-gray-500">
                       Raza: {matchedAnimal.breedComposition?.[0]?.breedName || 'Bovino'} • Peso: {matchedAnimal.currentWeightKg || 'N/R'} kg
                     </p>

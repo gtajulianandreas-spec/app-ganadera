@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+﻿import React, { useState } from 'react';
 import { 
   Users, 
   GitBranch, 
@@ -10,7 +10,7 @@ import {
   Camera, 
   Scale, 
   HeartPulse, 
-  Sparkles, 
+  MessageSquareText, 
   Database, 
   Layers, 
   Smartphone,
@@ -301,7 +301,7 @@ export const MobileTabBar: React.FC<MobileTabBarProps> = ({
               <div className="bg-gray-50 border border-gray-200 p-2.5 rounded-2xl">
                 <div className="text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-2 flex items-center justify-between">
                   <span>Perfil de Usuario</span>
-                  <span className="text-ranch-700 font-extrabold bg-ranch-100 px-2 py-0.5 rounded-md text-[10px]">
+                  <span className="text-ranch-700 font-semibold bg-ranch-100 px-2 py-0.5 rounded-md text-[10px]">
                     {USER_ROLES[effectiveRole].shortLabel}
                   </span>
                 </div>
@@ -312,7 +312,7 @@ export const MobileTabBar: React.FC<MobileTabBarProps> = ({
                       <button
                         key={roleKey}
                         onClick={() => effectiveOnChangeRole(roleKey)}
-                        className={`py-1.5 px-1.5 rounded-xl text-[11px] font-bold transition-all text-center truncate ${
+                        className={`py-1.5 px-1.5 rounded-[10px] text-[11px] font-medium transition-colors text-center truncate ${
                           isSelected
                             ? 'bg-ranch-600 text-white shadow-xs'
                             : 'bg-white text-gray-700 border border-gray-200 hover:bg-gray-100'
@@ -333,18 +333,18 @@ export const MobileTabBar: React.FC<MobileTabBarProps> = ({
                   setIsMoreMenuOpen(false);
                   onOpenShare();
                 }}
-                className="w-full flex items-center justify-between p-3.5 rounded-2xl bg-gradient-to-r from-ranch-700 to-emerald-700 text-white font-bold text-xs shadow-sm"
+                className="w-full flex items-center justify-between p-3 rounded-xl bg-[#FAF6EF] hover:bg-[#F1EADB] border border-[#E8E0D0] text-[#173B33] text-xs transition-colors"
               >
                 <div className="flex items-center space-x-3 text-left">
-                  <div className="w-9 h-9 rounded-xl bg-white/20 flex items-center justify-center text-white">
-                    <Share2 className="w-5 h-5" />
+                  <div className="w-8 h-8 rounded-lg bg-[#FFFDF9] border border-[#E8E0D0] flex items-center justify-center text-[#6B7A74]">
+                    <Share2 className="w-4 h-4" strokeWidth={1.5} />
                   </div>
                   <div>
-                    <div className="font-extrabold text-xs">Compartir App & Feedback WhatsApp</div>
-                    <div className="text-[10px] text-emerald-200">Invitar a otros ganaderos o reportar sugerencias</div>
+                    <div className="font-medium text-xs">Compartir app y feedback</div>
+                    <div className="text-[11px] text-[#6B7A74]">Invitar a otros ganaderos o reportar sugerencias</div>
                   </div>
                 </div>
-                <span className="text-[10px] font-bold bg-white/20 px-2 py-0.5 rounded-full">
+                <span className="text-[11px] font-medium text-[#6B7A74]">
                   Piloto
                 </span>
               </button>
@@ -357,20 +357,20 @@ export const MobileTabBar: React.FC<MobileTabBarProps> = ({
                   setIsMoreMenuOpen(false);
                   onOpenAlerts();
                 }}
-                className="w-full flex items-center justify-between p-3 rounded-2xl bg-rose-50 text-rose-950 border border-rose-200 font-bold text-xs shadow-2xs"
+                className="w-full flex items-center justify-between p-3 rounded-xl bg-[#FBE4DF]/70 text-[#9B3321] border border-[#F2C0B6] font-medium text-xs"
               >
                 <div className="flex items-center space-x-3">
-                  <div className="w-9 h-9 rounded-xl bg-rose-100 text-rose-700 flex items-center justify-center">
-                    <Bell className="w-5 h-5" />
+                  <div className="w-8 h-8 rounded-lg bg-[#FFFDF9] border border-[#F2C0B6] text-[#9B3321] flex items-center justify-center">
+                    <Bell className="w-4 h-4" strokeWidth={1.5} />
                   </div>
                   <div className="text-left">
-                    <div>Centro de Alertas Ganaderas</div>
-                    <div className="text-[10px] font-normal text-rose-700">Retiros, secados, partos y celos</div>
+                    <div>Centro de alertas</div>
+                    <div className="text-[11px] font-normal text-[#9B3321]/80">Retiros, secados, partos y celos</div>
                   </div>
                 </div>
                 {alertCount > 0 && (
-                  <span className="text-xs bg-rose-600 text-white px-2 py-0.5 rounded-full font-black animate-pulse">
-                    {alertCount} activas
+                  <span className="font-mono text-xs tabular-nums bg-[#9B3321] text-[#FFFDF9] px-2 py-0.5 rounded-md font-medium">
+                    {alertCount}
                   </span>
                 )}
               </button>
@@ -383,19 +383,19 @@ export const MobileTabBar: React.FC<MobileTabBarProps> = ({
                   setIsMoreMenuOpen(false);
                   onOpenScanner();
                 }}
-                className="w-full flex items-center justify-between p-3.5 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-600 text-white shadow-sm"
+                className="w-full flex items-center justify-between p-3 rounded-xl bg-[#FAF6EF] hover:bg-[#F1EADB] border border-[#E8E0D0] text-[#173B33] text-xs transition-colors"
               >
                 <div className="flex items-center space-x-3 text-left">
-                  <div className="w-9 h-9 rounded-xl bg-white/20 flex items-center justify-center text-white">
-                    <Radio className="w-5 h-5 animate-pulse" />
+                  <div className="w-8 h-8 rounded-lg bg-[#FFFDF9] border border-[#E8E0D0] flex items-center justify-center text-[#6B7A74]">
+                    <Radio className="w-4 h-4" strokeWidth={1.5} />
                   </div>
                   <div>
-                    <div className="font-extrabold text-xs">Lector Universal Chip RFID & NFC</div>
-                    <div className="text-[10px] text-amber-100">Escanear chapetas electrónicos o cámaras QR</div>
+                    <div className="font-medium text-xs">Lector de chip RFID y NFC</div>
+                    <div className="text-[11px] text-[#6B7A74]">Escanear chapetas electrónicas o códigos QR</div>
                   </div>
                 </div>
-                <span className="text-[10px] font-bold bg-white/20 px-2 py-0.5 rounded-full">
-                  NFC / ISO
+                <span className="font-mono text-[11px] text-[#6B7A74]">
+                  NFC
                 </span>
               </button>
             )}
@@ -406,19 +406,19 @@ export const MobileTabBar: React.FC<MobileTabBarProps> = ({
                 setIsMoreMenuOpen(false);
                 onOpenMobileTester();
               }}
-              className="w-full flex items-center justify-between p-3.5 rounded-2xl bg-gradient-to-r from-purple-600 to-indigo-600 text-white shadow-sm"
+              className="w-full flex items-center justify-between p-3 rounded-xl bg-[#FAF6EF] hover:bg-[#F1EADB] border border-[#E8E0D0] text-[#173B33] text-xs transition-colors"
             >
               <div className="flex items-center space-x-3 text-left">
-                <div className="w-9 h-9 rounded-xl bg-white/20 flex items-center justify-center text-white">
-                  <Smartphone className="w-5 h-5" />
+                <div className="w-8 h-8 rounded-lg bg-[#FFFDF9] border border-[#E8E0D0] flex items-center justify-center text-[#6B7A74]">
+                  <Smartphone className="w-4 h-4" strokeWidth={1.5} />
                 </div>
                 <div>
-                  <div className="font-extrabold text-xs">Panel de Pruebas Móviles & QA</div>
-                  <div className="text-[10px] text-purple-200">Simulador de señal rural, RFID y báscula</div>
+                  <div className="font-medium text-xs">Pruebas móviles y QA</div>
+                  <div className="text-[11px] text-[#6B7A74]">Simulador de señal rural, RFID y báscula</div>
                 </div>
               </div>
-              <span className="text-[10px] font-bold bg-white/20 px-2 py-0.5 rounded-full">
-                Test Suite
+              <span className="font-mono text-[11px] text-[#6B7A74]">
+                QA
               </span>
             </button>
 
@@ -428,12 +428,12 @@ export const MobileTabBar: React.FC<MobileTabBarProps> = ({
                 setIsMoreMenuOpen(false);
                 onOpenAi();
               }}
-              className="w-full flex items-center space-x-3 p-3 rounded-xl bg-emerald-50 text-emerald-900 border border-emerald-200 font-bold text-xs text-left"
+              className="w-full flex items-center space-x-3 p-3 rounded-xl bg-[#EEF4E3] text-[#173B33] border border-[#C9DDA8] font-medium text-xs text-left"
             >
-              <Sparkles className="w-5 h-5 text-emerald-600 shrink-0" />
+              <MessageSquareText className="w-4 h-4 text-[#2F5D3A] shrink-0" strokeWidth={1.5} />
               <div>
-                <div>Asistente con Inteligencia Artificial</div>
-                <div className="text-[10px] font-normal text-emerald-700">Consultas del hato y zootecnia global</div>
+                <div>Asistente IA ganadero</div>
+                <div className="text-[11px] font-normal text-[#486859]">Consultas del hato y zootecnia</div>
               </div>
             </button>
 
