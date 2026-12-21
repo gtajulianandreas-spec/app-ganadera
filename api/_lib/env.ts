@@ -48,10 +48,36 @@ export function getGoogleOAuthConfig(): { clientId: string; clientSecret: string
 }
 
 export function getResendConfig(): { apiKey: string | undefined; from: string } {
+  const apiKey = process.env.RESEND_API_KEY?.trim();
   return {
-    apiKey: process.env.RESEND_API_KEY,
-    from: process.env.EMAIL_FROM || 'MUUMORIA <no-reply@muumoria.vercel.app>',
+    apiKey: apiKey && apiKey.length > 0 ? apiKey : undefined,
+    from: process.env.EMAIL_FROM?.trim() || 'MUUMORIA <no-reply@muumoria.vercel.app>',
   };
+}
+
+export interface SmtpConfig {
+  host: string;
+  port: number;
+  secure: boolean;
+  user: string;
+  pass: string;
+  from: string;
+}
+
+export function getSmtpConfig(): SmtpConfig | null {
+  const host = process.env.SMTP_HOST?.trim();
+  const user = process.env.SMTP_USER?.trim();
+  const pass = process.env.SMTP_PASS?.trim();
+  if (!host || !user || !pass) return null;
+
+  const parsedPort = Number(process.env.SMTP_PORT || '465');
+  const port = Number.isInteger(parsedPort) && parsedPort > 0 ? parsedPort : 465;
+  const secureRaw = process.env.SMTP_SECURE?.trim().toLowerCase();
+  const secure =
+    secureRaw === 'true' ? true : secureRaw === 'false' ? false : port === 465;
+  const from = process.env.EMAIL_FROM?.trim() || `MUUMORIA <${user}>`;
+
+  return { host, port, secure, user, pass, from };
 }
 
 export function getPrivacyPolicyVersion(): string {

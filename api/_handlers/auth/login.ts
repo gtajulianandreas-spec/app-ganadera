@@ -6,6 +6,7 @@ import { getServerPepper, isSuperAdminEmail } from '../../_lib/env.js';
 import { getClientIp, parseJsonBody, sendJson, verifyCsrfProtection } from '../../_lib/http.js';
 import { checkRateLimit, resetRateLimit } from '../../_lib/rateLimit.js';
 import { createSessionCookies } from '../../_lib/session.js';
+import { isEmailProviderConfigured } from '../../_lib/email.js';
 import { recordSecurityEvent } from '../../_lib/audit.js';
 
 const LoginSchema = z.object({
@@ -119,14 +120,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     }
 
     if (!user.email_verified) {
-      if (process.env.RESEND_API_KEY || isSuperAdminEmail(user.email)) {
+      if (isEmailProviderConfigured() || isSuperAdminEmail(user.email)) {
         sendJson(res, 403, {
           code: 'EMAIL_NOT_VERIFIED',
           error: 'Debes confirmar tu dirección de correo electrónico antes de iniciar sesión.',
         });
         return;
       }
-      // Pre-domain mode (no RESEND_API_KEY) for non-admin accounts:
+      // Pre-domain mode (no email provider configured) for non-admin accounts:
       // allow sign-in while keeping email_verified = false honestly in DB and response.
     }
 

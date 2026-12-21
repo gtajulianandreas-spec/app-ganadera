@@ -13,6 +13,7 @@ export type SecurityEventType =
   | 'oauth_google_success'
   | 'oauth_google_failed'
   | 'email_verified'
+  | 'verification_email_resent'
   | 'password_reset_requested'
   | 'password_reset_completed'
   | 'password_changed'

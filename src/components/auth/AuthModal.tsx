@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   X,
   Mail,
@@ -45,6 +45,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ initialMode = 'login', onC
     forgotPassword,
     resetPassword,
     verifyEmail,
+    resendVerification,
     apiFetch,
     urlResetToken,
     urlVerifyToken,
@@ -69,8 +70,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({ initialMode = 'login', onC
   const [legalModalDoc, setLegalModalDoc] = useState<'privacy' | 'terms' | null>(null);
 
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isResending, setIsResending] = useState(false);
+  const [needsEmailVerification, setNeedsEmailVerification] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const verifiedTokenRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (urlAuthError) {
@@ -81,13 +85,15 @@ export const AuthModal: React.FC<AuthModalProps> = ({ initialMode = 'login', onC
     }
     if (urlResetToken) {
       setMode('reset');
-    } else if (urlVerifyToken) {
+    } else if (urlVerifyToken && verifiedTokenRef.current !== urlVerifyToken) {
+      verifiedTokenRef.current = urlVerifyToken;
       setMode('verify');
       setIsSubmitting(true);
       verifyEmail(urlVerifyToken)
         .then(res => {
           if (res.ok) {
             setSuccessMsg(res.message || 'Correo confirmado correctamente.');
+            setNeedsEmailVerification(false);
             clearUrlAuthParams();
           } else {
             setErrorMsg(res.error || 'No se pudo verificar el correo.');
@@ -100,6 +106,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ initialMode = 'login', onC
   const switchMode = (nextMode: AuthModalMode) => {
     setErrorMsg(null);
     setSuccessMsg(null);
+    setNeedsEmailVerification(false);
     setMode(nextMode);
   };
 
@@ -117,6 +124,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ initialMode = 'login', onC
     e.preventDefault();
     setErrorMsg(null);
     setSuccessMsg(null);
+    setNeedsEmailVerification(false);
     setIsSubmitting(true);
     try {
       const res = await login(email, password);
@@ -131,6 +139,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({ initialMode = 'login', onC
         clearUrlAuthParams();
         onClose();
       } else {
+        if (res.code === 'EMAIL_NOT_VERIFIED') {
+          setNeedsEmailVerification(true);
+        }
         setErrorMsg(res.error || 'Credenciales inválidas.');
       }
     } finally {
@@ -142,6 +153,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ initialMode = 'login', onC
     e.preventDefault();
     setErrorMsg(null);
     setSuccessMsg(null);
+    setNeedsEmailVerification(false);
 
     if (!passwordLengthOk) {
       setErrorMsg('La contraseña debe tener entre 10 y 128 caracteres.');
@@ -169,6 +181,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ initialMode = 'login', onC
             res.message || '¡Cuenta creada y activada! Ya puedes iniciar sesión con tu correo y contraseña.'
           );
         } else {
+          setNeedsEmailVerification(true);
           setSuccessMsg(res.message || 'Revisa tu correo electrónico para confirmar tu cuenta.');
         }
         setPassword('');
@@ -177,6 +190,28 @@ export const AuthModal: React.FC<AuthModalProps> = ({ initialMode = 'login', onC
       }
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  const handleResendVerification = async () => {
+    if (!email.trim()) {
+      setErrorMsg('Ingresa tu correo electrónico para reenviar el enlace.');
+      return;
+    }
+    setErrorMsg(null);
+    setSuccessMsg(null);
+    setIsResending(true);
+    try {
+      const res = await resendVerification(email.trim());
+      if (res.ok) {
+        setSuccessMsg(
+          res.message || 'Si tu correo está pendiente de confirmación, enviamos un nuevo enlace.'
+        );
+      } else {
+        setErrorMsg(res.error || 'No se pudo reenviar el enlace de confirmación.');
+      }
+    } finally {
+      setIsResending(false);
     }
   };
 
@@ -327,6 +362,22 @@ export const AuthModal: React.FC<AuthModalProps> = ({ initialMode = 'login', onC
               <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
               <span>{successMsg}</span>
             </div>
+          )}
+
+          {needsEmailVerification && (mode === 'login' || mode === 'register') && email.trim() && (
+            <button
+              type="button"
+              onClick={handleResendVerification}
+              disabled={isResending || isOffline}
+              className="w-full py-2 px-3 rounded-xl border border-ranch-200 bg-ranch-50 hover:bg-ranch-100 text-ranch-800 text-xs font-bold flex items-center justify-center space-x-1.5 transition-colors disabled:opacity-50"
+            >
+              {isResending ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Mail className="w-3.5 h-3.5" />
+              )}
+              <span>Reenviar enlace de confirmación</span>
+            </button>
           )}
 
           {(mode === 'login' || mode === 'register') && (

@@ -2,7 +2,6 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { z } from 'zod';
 import { query, withTransaction } from '../../_lib/db.js';
 import {
-  escapeHtml,
   generateSecureToken,
   hashIp,
   sha256,
@@ -11,7 +10,11 @@ import {
 import { getAppBaseUrl, getPrivacyPolicyVersion, getServerPepper } from '../../_lib/env.js';
 import { getClientIp, getUserAgent, parseJsonBody, sendJson, verifyCsrfProtection } from '../../_lib/http.js';
 import { checkRateLimit } from '../../_lib/rateLimit.js';
-import { sendTransactionalEmail } from '../../_lib/email.js';
+import {
+  buildActionEmailHtml,
+  isEmailProviderConfigured,
+  sendTransactionalEmail,
+} from '../../_lib/email.js';
 import { recordSecurityEvent } from '../../_lib/audit.js';
 
 const RegisterSchema = z.object({
@@ -122,15 +125,22 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     });
 
     const verifyUrl = `${getAppBaseUrl()}/#verify_token=${encodeURIComponent(rawToken)}`;
-    const safeName = escapeHtml(fullName);
     const emailResult = await sendTransactionalEmail({
       to: email,
       subject: 'Confirma tu correo en MUUMORIA',
       text: `Hola ${fullName}, confirma tu correo ingresando a: ${verifyUrl} (expira en 24 horas).`,
-      html: `<p>Hola <strong>${safeName}</strong>,</p><p>Confirma tu dirección de correo electrónico para activar tu cuenta en <strong>MUUMORIA</strong>:</p><p><a href="${verifyUrl}">Confirmar correo electrónico</a></p><p>Este enlace es de un solo uso y expira en 24 horas.</p>`,
+      html: buildActionEmailHtml({
+        greeting: `Hola ${fullName},`,
+        intro:
+          'Gracias por registrarte en MUUMORIA. Haz clic en el siguiente botón para confirmar tu dirección de correo electrónico y activar tu cuenta:',
+        buttonLabel: 'Confirmar correo electrónico',
+        buttonUrl: verifyUrl,
+        footerNote:
+          'Este enlace es de un solo uso y expira en 24 horas. Si no creaste esta cuenta, puedes ignorar este mensaje.',
+      }),
     });
 
-    const hasEmailProvider = Boolean(process.env.RESEND_API_KEY);
+    const hasEmailProvider = isEmailProviderConfigured();
     if (hasEmailProvider && !emailResult.sent) {
       console.error('[REGISTER EMAIL FAILED] Email provider configured but delivery failed for user:', userId);
       await recordSecurityEvent(req, 'register_success', userId, {
@@ -140,7 +150,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
         emailDeliveryFailed: true,
       });
       sendJson(res, 503, {
-        error: 'No se pudo enviar el correo de verificación en este momento. Intenta de nuevo en unos minutos.',
+        error:
+          'No se pudo enviar el correo de confirmación en este momento. Intenta de nuevo o usa la opción "Reenviar enlace de confirmación".',
       });
       return;
     }

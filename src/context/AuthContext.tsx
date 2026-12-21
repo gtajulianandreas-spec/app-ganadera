@@ -72,6 +72,7 @@ interface AuthContextValue {
   register: (payload: RegisterPayload) => Promise<{ ok: boolean; autoVerified?: boolean; message?: string; error?: string }>;
   logout: (options?: { purgeLocalData?: boolean }) => Promise<void>;
   verifyEmail: (token: string) => Promise<{ ok: boolean; message?: string; error?: string }>;
+  resendVerification: (email: string) => Promise<{ ok: boolean; message?: string; error?: string }>;
   forgotPassword: (email: string) => Promise<{ ok: boolean; message?: string; error?: string }>;
   resetPassword: (token: string, newPassword: string) => Promise<{ ok: boolean; message?: string; error?: string }>;
   apiFetch: (url: string, init?: RequestInit) => Promise<Response>;
@@ -374,7 +375,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  const verifyEmail = async (token: string) => {
+  const verifyEmail = useCallback(async (token: string) => {
     try {
       const res = await apiFetch('/api/auth/verify-email', {
         method: 'POST',
@@ -386,6 +387,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return { ok: true, autoVerified: Boolean(data.autoVerified), message: data.message };
     } catch {
       return { ok: false, error: 'Sin conexión a internet para verificar el correo.' };
+    }
+  }, [apiFetch, refreshSession]);
+
+  const resendVerification = async (email: string) => {
+    try {
+      const res = await apiFetch('/api/auth/resend-verification', {
+        method: 'POST',
+        body: JSON.stringify({ email }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) return { ok: false, error: data.error || 'No se pudo reenviar el enlace de confirmación.' };
+      return { ok: true, message: data.message };
+    } catch {
+      return { ok: false, error: 'Sin conexión a internet para reenviar el correo.' };
     }
   };
 
@@ -439,6 +454,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         register,
         logout,
         verifyEmail,
+        resendVerification,
         forgotPassword,
         resetPassword,
         apiFetch,

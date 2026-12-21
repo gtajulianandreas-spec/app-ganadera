@@ -1,11 +1,11 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { z } from 'zod';
 import { query, withTransaction } from '../../_lib/db.js';
-import { escapeHtml, generateSecureToken, hashIp, sha256 } from '../../_lib/crypto.js';
+import { generateSecureToken, hashIp, sha256 } from '../../_lib/crypto.js';
 import { getAppBaseUrl, getServerPepper } from '../../_lib/env.js';
 import { getClientIp, parseJsonBody, sendJson, verifyCsrfProtection } from '../../_lib/http.js';
 import { checkRateLimit } from '../../_lib/rateLimit.js';
-import { sendTransactionalEmail } from '../../_lib/email.js';
+import { buildActionEmailHtml, sendTransactionalEmail } from '../../_lib/email.js';
 import { recordSecurityEvent } from '../../_lib/audit.js';
 
 const ForgotSchema = z.object({
@@ -74,12 +74,19 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       });
 
       const resetUrl = `${getAppBaseUrl()}/#reset_token=${encodeURIComponent(rawToken)}`;
-      const safeName = escapeHtml(user.full_name);
       await sendTransactionalEmail({
         to: email,
         subject: 'Restablecimiento de contraseña - MUUMORIA',
         text: `Hola ${user.full_name}, restablece tu contraseña en: ${resetUrl} (válido por 30 minutos). Si no lo solicitaste, ignora este mensaje.`,
-        html: `<p>Hola <strong>${safeName}</strong>,</p><p>Recibimos una solicitud para restablecer tu contraseña:</p><p><a href="${resetUrl}">Restablecer contraseña</a></p><p>Este enlace es de un solo uso y expira en <strong>30 minutos</strong>.</p>`,
+        html: buildActionEmailHtml({
+          greeting: `Hola ${user.full_name},`,
+          intro:
+            'Recibimos una solicitud para restablecer la contraseña de tu cuenta en MUUMORIA. Haz clic en el siguiente botón para crear una nueva:',
+          buttonLabel: 'Restablecer contraseña',
+          buttonUrl: resetUrl,
+          footerNote:
+            'Este enlace es de un solo uso y expira en 30 minutos. Si no lo solicitaste, ignora este mensaje.',
+        }),
       });
 
       await recordSecurityEvent(req, 'password_reset_requested', user.id);

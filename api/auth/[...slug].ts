@@ -6,6 +6,7 @@ import loginHandler from '../_handlers/auth/login.js';
 import logoutHandler from '../_handlers/auth/logout.js';
 import mfaChallengeHandler from '../_handlers/auth/mfa-challenge.js';
 import registerHandler from '../_handlers/auth/register.js';
+import resendVerificationHandler from '../_handlers/auth/resend-verification.js';
 import resetPasswordHandler from '../_handlers/auth/reset-password.js';
 import sessionHandler from '../_handlers/auth/session.js';
 import verifyEmailHandler from '../_handlers/auth/verify-email.js';
@@ -19,6 +20,7 @@ const ROUTES: Record<string, (req: VercelRequest, res: VercelResponse) => Promis
   logout: logoutHandler,
   'mfa-challenge': mfaChallengeHandler,
   register: registerHandler,
+  'resend-verification': resendVerificationHandler,
   'reset-password': resetPasswordHandler,
   session: sessionHandler,
   'verify-email': verifyEmailHandler,
