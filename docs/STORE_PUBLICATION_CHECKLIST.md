@@ -6,34 +6,34 @@ Guía práctica basada en los requisitos actuales de **Google Play (prioridad ac
 
 ## 1. Google Play Store — Android (Prioridad actual)
 
+Guías completas de ejecución:
+- Compilación `.aab` y Prueba Cerrada (12 testers / 14 días): [RELEASE_AND_TESTING_GUIDE.md](file:///c:/Users/JulianPC/Desktop/Antigravity/APP%20GANADERA/docs/android/RELEASE_AND_TESTING_GUIDE.md)
+- Ficha de tienda, *Data Safety* y *App Access*: [GOOGLE_PLAY_SUBMISSION_PACK.md](file:///c:/Users/JulianPC/Desktop/Antigravity/APP%20GANADERA/docs/android/GOOGLE_PLAY_SUBMISSION_PACK.md)
+
 ### Requisitos de compilación y seguridad (Capacitor)
-- [ ] `targetSdkVersion >= 35` y `compileSdkVersion >= 35` (requisito anual de Google Play).
-- [ ] `cleartext: false`, `allowMixedContent: false`, `webContentsDebuggingEnabled: false` (ya configurados en [capacitor.config.json](file:///c:/Users/JulianPC/Desktop/Antigravity/APP%20GANADERA/capacitor.config.json)).
-- [ ] Habilitar ofuscación **R8 / ProGuard** en `release` (`minifyEnabled true`, `shrinkResources true`).
-- [ ] Firmar el `.aab` con **Play App Signing** y guardar la *upload keystore* fuera del repositorio.
-- [ ] Evaluar almacenamiento de secretos/tokens nativos en **Android Keystore** (`@capacitor-community/secure-storage`) si se agregan tokens nativos.
-- [ ] Validar certificados TLS estándar (evitar `network_security_config` con `trust-anchors` de usuario en `release`).
+- [x] `targetSdkVersion = 37` y `compileSdkVersion = 37` (configurados en `android/variables.gradle` y `android/app/build.gradle`).
+- [x] `cleartext: false`, `allowMixedContent: false`, `webContentsDebuggingEnabled: false` (ya configurados en [capacitor.config.json](file:///c:/Users/JulianPC/Desktop/Antigravity/APP%20GANADERA/capacitor.config.json)).
+- [x] Ofuscación **R8 / ProGuard** en `release` (`minifyEnabled true`, `shrinkResources true` + reglas keep en `android/app/proguard-rules.pro`).
+- [ ] Firmar el `.aab` con **Play App Signing** y guardar la *upload keystore* fuera del repositorio (plantilla `android/keystore.properties.example` y workflow `.github/workflows/android-release.yml` listos).
+- [x] Certificados TLS estrictos (`android/app/src/main/res/xml/network_security_config.xml` con `cleartextTrafficPermitted="false"` y solo CAs del sistema).
+- [x] Sin almacenamiento amplio (`READ_EXTERNAL_STORAGE` / `WRITE_EXTERNAL_STORAGE` omitidos; exportación vía `Directory.Cache` + `FileProvider`).
 
 ### Permisos mínimos en `AndroidManifest.xml`
-- [ ] `INTERNET` y `ACCESS_NETWORK_STATE`.
-- [ ] `CAMERA` (opcional — fotos de animales y lectura QR).
-- [ ] `RECORD_AUDIO` (opcional — dictado por voz en asistente IA).
-- [ ] `ACCESS_FINE_LOCATION` / `ACCESS_COARSE_LOCATION` (opcional — georreferenciación de predios y potreros).
-- [ ] `BLUETOOTH_SCAN` / `BLUETOOTH_CONNECT` (opcional — solo si se habilita lectura de báscula BLE nativa).
-- [ ] **No** solicitar `READ_EXTERNAL_STORAGE` amplio, `READ_CONTACTS` ni `READ_PHONE_STATE`.
+- [x] `INTERNET` y `ACCESS_NETWORK_STATE`.
+- [x] `CAMERA` (`android.hardware.camera` con `required="false"`).
+- [x] `ACCESS_FINE_LOCATION` / `ACCESS_COARSE_LOCATION` (`android.hardware.location.gps` con `required="false"`).
+- [x] `POST_NOTIFICATIONS` (avisos locales offline, opt-in desde Alertas Ganaderas).
+- [x] **No** solicita `READ_EXTERNAL_STORAGE`, `WRITE_EXTERNAL_STORAGE`, `ACCESS_BACKGROUND_LOCATION`, `READ_CONTACTS`, `READ_PHONE_STATE` ni `AD_ID`.
 
 ### Cumplimiento de Datos y Políticas (Play Console)
-- [ ] **Política de privacidad pública:** `https://<tu-dominio>/privacidad` (ya implementada en la app).
-- [ ] **URL externa de eliminación de cuenta:** `https://<tu-dominio>/eliminar-cuenta` (ya implementada en la app).
-- [ ] **Eliminación dentro de la app:** `Mi Cuenta → Privacidad y Eliminación` (requiere contraseña y confirmación `ELIMINAR MI CUENTA`).
-- [ ] **Sección Seguridad de los Datos (*Data Safety*):**
-  - *Recopilados:* Nombre, Correo (opcional en cuentas de dispositivo), IDs de usuario, Fotos/adjuntos (locales/opcionales), Datos financieros de la finca, Ubicación aproximada/precisa de la finca (si el usuario la ingresa), Mensajes del usuario al asistente IA (opcional).
-  - *Cifrado en tránsito:* **Sí** (HTTPS/TLS + HSTS).
-  - *¿Se venden datos o se usan para publicidad?* **No**.
-  - *¿El usuario puede solicitar eliminación?* **Sí** (in-app y web).
-- [ ] **Pagos en Android:** si se cobran suscripciones o *lifetime* dentro del APK/AAB publicado en Google Play, usar **Google Play Billing** (no enlaces directos a Wompi dentro de la app nativa para evitar rechazo por política de pagos).
-- [ ] **Clasificación de contenido y público objetivo:** herramienta profesional agropecuaria (mayores de 18 años).
-- [ ] **Acceso para revisores:** proveer una cuenta de prueba verificada (sin bloqueo de verificación de correo) y datos semilla para el equipo de revisión de Google.
+- [x] **Política de privacidad pública:** `https://muumoria.vercel.app/privacidad`.
+- [x] **URL externa de eliminación de cuenta:** `https://muumoria.vercel.app/eliminar-cuenta`.
+- [x] **Eliminación dentro de la app:** `Mi Cuenta → Privacidad y Eliminación` (requiere contraseña y confirmación `ELIMINAR MI CUENTA`).
+- [x] **Sección Seguridad de los Datos (*Data Safety*):** tabla completa lista en [GOOGLE_PLAY_SUBMISSION_PACK.md](file:///c:/Users/JulianPC/Desktop/Antigravity/APP%20GANADERA/docs/android/GOOGLE_PLAY_SUBMISSION_PACK.md).
+- [x] **Pagos en Android:** **Google Play Billing vía RevenueCat** (`@revenuecat/purchases-capacitor`) implementado en Fase 4; 0 referencias a Wompi/PSE/Nequi dentro del flujo nativo Android.
+- [ ] **Clasificación de contenido y público objetivo:** completar en Play Console (herramienta profesional agropecuaria, mayores de 18 años, sin anuncios).
+- [ ] **Acceso para revisores:** crear cuenta demo verificada sin MFA y pegar credenciales en Play Console (plantilla lista en `GOOGLE_PLAY_SUBMISSION_PACK.md`).
+- [ ] **Verificación automática pre-envío:** ejecutar `npm run android:precheck -- --live`.
 
 ---
 

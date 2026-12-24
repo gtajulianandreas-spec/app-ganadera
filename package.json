@@ -15,6 +15,7 @@
     "android:doctor": "node scripts/android-doctor.mjs",
     "android:apk:debug": "npm run android:sync && node scripts/android-gradle.mjs assembleDebug",
     "android:bundle:release": "npm run android:sync && node scripts/android-gradle.mjs bundleRelease",
+    "android:precheck": "node scripts/android-play-precheck.mjs",
     "test": "vitest run",
     "test:watch": "vitest"
   },
