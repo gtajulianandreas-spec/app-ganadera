@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
+import { isNativePlatform } from './services/apiConfig';
 import { Navbar } from './components/layout/Navbar';
 import { Sidebar, type AppTab } from './components/layout/Sidebar';
 import { MobileTabBar } from './components/layout/MobileTabBar';
@@ -272,6 +273,7 @@ const MainApp: React.FC = () => {
   const [isBulkOpen, setIsBulkOpen] = useState(false);
   const [isAiOpen, setIsAiOpen] = useState(false);
   const [isBackupOpen, setIsBackupOpen] = useState(false);
+  const isNativeApp = isNativePlatform();
   const [isMobileTesterOpen, setIsMobileTesterOpen] = useState(false);
   const [isStageConfigOpen, setIsStageConfigOpen] = useState(false);
   const [isAlertsOpen, setIsAlertsOpen] = useState(false);
@@ -383,7 +385,7 @@ const MainApp: React.FC = () => {
     const prewarm = () => {
       import('./components/bulk/BulkManagerModal');
       import('./components/ai/CattleAiChatModal');
-      if (import.meta.env.DEV || window.location.search.includes('qa=1')) {
+      if (!isNativeApp && (import.meta.env.DEV || window.location.search.includes('qa=1'))) {
         import('./components/testing/MobileTesterDrawer');
       }
     };
@@ -552,7 +554,7 @@ const MainApp: React.FC = () => {
             onOpenAi={() => setIsAiOpen(true)}
             onOpenBackup={() => setIsBackupOpen(true)}
             onOpenBulk={() => setIsBulkOpen(true)}
-            onOpenMobileTester={() => setIsMobileTesterOpen(true)}
+            onOpenMobileTester={isNativeApp ? undefined : () => setIsMobileTesterOpen(true)}
             onOpenAuth={() => setIsAuthModalOpen(true)}
             onOpenAccount={() => setIsAccountModalOpen(true)}
             isSimulatedMobile={activeDevice !== 'none'}
@@ -889,7 +891,7 @@ const MainApp: React.FC = () => {
         onOpenAi={() => setIsAiOpen(true)}
         onOpenBackup={() => setIsBackupOpen(true)}
         onOpenBulk={() => setIsBulkOpen(true)}
-        onOpenMobileTester={() => setIsMobileTesterOpen(true)}
+        onOpenMobileTester={isNativeApp ? undefined : () => setIsMobileTesterOpen(true)}
         onOpenAlerts={() => setIsAlertsOpen(true)}
         onOpenShare={() => setIsShareOpen(true)}
         onOpenScanner={() => setIsChipScannerOpen(true)}
@@ -1127,7 +1129,7 @@ const MainApp: React.FC = () => {
       )}
 
       {/* Mobile Tester Drawer */}
-      {isMobileTesterOpen && (
+      {!isNativeApp && isMobileTesterOpen && (
         <React.Suspense fallback={null}>
           <MobileTesterDrawer
             isOpen={isMobileTesterOpen}

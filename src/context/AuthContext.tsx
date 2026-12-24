@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useEffect, useCallback, use
 import { db, purgeUserLocalData, switchDatabaseTenant } from '../db';
 import { saveSignedEntitlementSnapshot } from '../services/billingService';
 import { syncEngine } from '../sync/engine';
+import { resolveApiUrl } from '../services/apiConfig';
 
 export interface AuthUser {
   id: string;
@@ -137,7 +138,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         headers.set('X-CSRF-Token', csrf);
       }
     }
-    return fetch(url, {
+    return fetch(resolveApiUrl(url), {
       ...init,
       headers,
       credentials: 'include',

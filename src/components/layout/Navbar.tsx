@@ -29,6 +29,7 @@ import { USER_ROLES } from '../../types/userRole';
 import { pwaManager } from '../../pwa';
 import { useFarmContext } from '../../context/FarmContext';
 import { useOptionalAuth } from '../../context/AuthContext';
+import { isNativePlatform } from '../../services/apiConfig';
 
 interface NavbarProps {
   farms?: Farm[];
@@ -38,7 +39,7 @@ interface NavbarProps {
   onOpenAi: () => void;
   onOpenBackup: () => void;
   onOpenBulk: () => void;
-  onOpenMobileTester: () => void;
+  onOpenMobileTester?: () => void;
   onOpenShare?: () => void;
   onOpenScanner?: () => void;
   onOpenAuth?: () => void;
@@ -96,6 +97,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   onGlobalSearchChange,
   onGlobalSearchSubmit
 }) => {
+  const isNative = isNativePlatform();
   const [isAccountMenuOpen, setIsAccountMenuOpen] = useState(false);
   const [canInstallPwa, setCanInstallPwa] = useState(false);
   const accountMenuRef = useRef<HTMLDivElement>(null);
@@ -402,17 +404,19 @@ export const Navbar: React.FC<NavbarProps> = ({
                   </button>
                 )}
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsAccountMenuOpen(false);
-                    onOpenMobileTester();
-                  }}
-                  className="w-full flex items-center space-x-2.5 px-4 py-2 text-xs text-left hover:bg-[#FAF6EF] text-[#173B33]"
-                >
-                  <Smartphone className="w-3.5 h-3.5 text-[#6B7A74]" strokeWidth={1.6} />
-                  <span>Simulador Móvil QA</span>
-                </button>
+                {onOpenMobileTester && !isNative && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsAccountMenuOpen(false);
+                      onOpenMobileTester();
+                    }}
+                    className="w-full flex items-center space-x-2.5 px-4 py-2 text-xs text-left hover:bg-[#FAF6EF] text-[#173B33]"
+                  >
+                    <Smartphone className="w-3.5 h-3.5 text-[#6B7A74]" strokeWidth={1.6} />
+                    <span>Simulador Móvil QA</span>
+                  </button>
+                )}
 
                 {onOpenShare && (
                   <button
@@ -428,7 +432,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   </button>
                 )}
 
-                {canInstallPwa && (
+                {canInstallPwa && !isNative && (
                   <button
                     type="button"
                     onClick={() => {

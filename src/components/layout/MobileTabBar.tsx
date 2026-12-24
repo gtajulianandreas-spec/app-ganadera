@@ -1,4 +1,5 @@
 ﻿import React, { useState } from 'react';
+import { isNativePlatform } from '../../services/apiConfig';
 import { 
   Users, 
   GitBranch, 
@@ -42,7 +43,7 @@ interface MobileTabBarProps {
   onOpenAi: () => void;
   onOpenBackup: () => void;
   onOpenBulk: () => void;
-  onOpenMobileTester: () => void;
+  onOpenMobileTester?: () => void;
   onOpenAlerts?: () => void;
   onOpenShare?: () => void;
   onOpenScanner?: () => void;
@@ -74,6 +75,7 @@ export const MobileTabBar: React.FC<MobileTabBarProps> = ({
   counts
 }) => {
   const [isActionSheetOpen, setIsActionSheetOpen] = useState(false);
+  const isNative = isNativePlatform();
   const [isMoreMenuOpen, setIsMoreMenuOpen] = useState(false);
 
   let farmContext: ReturnType<typeof useFarmContext> | null = null;
@@ -401,26 +403,28 @@ export const MobileTabBar: React.FC<MobileTabBarProps> = ({
             )}
 
             {/* QA Testing Banner Highlight */}
-            <button
-              onClick={() => {
-                setIsMoreMenuOpen(false);
-                onOpenMobileTester();
-              }}
-              className="w-full flex items-center justify-between p-3 rounded-xl bg-[#FAF6EF] hover:bg-[#F1EADB] border border-[#E8E0D0] text-[#173B33] text-xs transition-colors"
-            >
-              <div className="flex items-center space-x-3 text-left">
-                <div className="w-8 h-8 rounded-lg bg-[#FFFDF9] border border-[#E8E0D0] flex items-center justify-center text-[#6B7A74]">
-                  <Smartphone className="w-4 h-4" strokeWidth={1.5} />
+            {onOpenMobileTester && !isNative && (
+              <button
+                onClick={() => {
+                  setIsMoreMenuOpen(false);
+                  onOpenMobileTester();
+                }}
+                className="w-full flex items-center justify-between p-3 rounded-xl bg-[#FAF6EF] hover:bg-[#F1EADB] border border-[#E8E0D0] text-[#173B33] text-xs transition-colors"
+              >
+                <div className="flex items-center space-x-3 text-left">
+                  <div className="w-8 h-8 rounded-lg bg-[#FFFDF9] border border-[#E8E0D0] flex items-center justify-center text-[#6B7A74]">
+                    <Smartphone className="w-4 h-4" strokeWidth={1.5} />
+                  </div>
+                  <div>
+                    <div className="font-medium text-xs">Pruebas móviles y QA</div>
+                    <div className="text-[11px] text-[#6B7A74]">Simulador de señal rural, RFID y báscula</div>
+                  </div>
                 </div>
-                <div>
-                  <div className="font-medium text-xs">Pruebas móviles y QA</div>
-                  <div className="text-[11px] text-[#6B7A74]">Simulador de señal rural, RFID y báscula</div>
-                </div>
-              </div>
-              <span className="font-mono text-[11px] text-[#6B7A74]">
-                QA
-              </span>
-            </button>
+                <span className="font-mono text-[11px] text-[#6B7A74]">
+                  QA
+                </span>
+              </button>
+            )}
 
             {/* AI Assistant */}
             <button

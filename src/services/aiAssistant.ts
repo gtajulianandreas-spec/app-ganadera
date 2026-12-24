@@ -2,6 +2,7 @@ import { db } from '../db';
 import type { AiMessage, AiMode, HerdAnalysisSnapshot } from '../types/ai';
 import { FinancialEngine } from './financialEngine';
 import { computeDailyHerdMilkTotals } from './productionAnalytics';
+import { resolveApiUrl } from './apiConfig';
 
 export const AI_LOCAL_ONLY_STORAGE_KEY = 'mm_ai_local_only';
 
@@ -174,7 +175,7 @@ export class AiAssistantService {
         const headers: Record<string, string> = { 'Content-Type': 'application/json' };
         if (csrfMatch) headers['X-CSRF-Token'] = decodeURIComponent(csrfMatch[1]);
 
-        const res = await fetch('/api/ai/chat', {
+        const res = await fetch(resolveApiUrl('/api/ai/chat'), {
           method: 'POST',
           headers,
           credentials: 'include',

@@ -1,5 +1,6 @@
 ﻿import React, { useEffect, useState, useCallback } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
+import { resolveApiUrl } from '../../services/apiConfig';
 import {
   X,
   Users,
@@ -242,7 +243,7 @@ export const TeamAndSyncModal: React.FC<TeamAndSyncModalProps> = ({
     setJoinSuccessMsg(null);
     try {
       const fetcher = authState?.apiFetch || fetch;
-      const res = await fetcher('/api/sync/join-code', {
+      const res = await fetcher(resolveApiUrl('/api/sync/join-code'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',

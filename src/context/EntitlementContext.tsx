@@ -12,6 +12,7 @@ import {
   type OfflineLicenseState,
 } from '../services/billingService';
 import { syncEngine } from '../sync/engine';
+import { resolveApiUrl } from '../services/apiConfig';
 
 interface EntitlementContextValue {
   catalog: BillingCatalogResponse;
@@ -89,7 +90,7 @@ export const EntitlementProvider: React.FC<{ children: React.ReactNode }> = ({ c
     async (farmId?: string | null) => {
       if (isOffline) return;
       try {
-        const catRes = await fetch('/api/billing/catalog', { credentials: 'include' });
+        const catRes = await fetch(resolveApiUrl('/api/billing/catalog'), { credentials: 'include' });
         if (catRes.ok) {
           const catData = (await catRes.json()) as BillingCatalogResponse;
           if (catData.ok && Array.isArray(catData.plans)) {

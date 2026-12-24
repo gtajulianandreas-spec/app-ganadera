@@ -31,3 +31,14 @@ Thumbs.db
 .vscode/
 .idea/
 .neon
+
+# Android / Capacitor build artifacts & signing secrets
+*.jks
+*.keystore
+keystore.properties
+android/local.properties
+android/.gradle/
+android/build/
+android/app/build/
+android/app/release/
+android/app/src/main/assets/public/

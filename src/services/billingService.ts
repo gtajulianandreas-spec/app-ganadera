@@ -1,3 +1,5 @@
+import { isNativePlatform } from './apiConfig';
+
 export type CurrencyCode = 'COP' | 'USD';
 export type BillingCycle = 'monthly' | 'annual' | 'lifetime';
 
@@ -164,9 +166,7 @@ const LEASE_STORAGE_PREFIX = 'ag_entitlement_lease_';
 const CLOCK_HWM_KEY = 'ag_clock_hwm';
 
 export function isNativeMobileShell(): boolean {
-  if (typeof window === 'undefined') return false;
-  const cap = (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor;
-  return Boolean(cap?.isNativePlatform?.());
+  return isNativePlatform();
 }
 
 export function detectLocalDefaultCurrency(): CurrencyCode {
