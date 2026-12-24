@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { PrivacyPolicyModal } from '../legal/PrivacyPolicyModal';
+import { saveOrShareBlob } from '../../services/nativeFileShare';
 import { encode as encodeQr } from 'uqr';
 
 interface ActiveSessionItem {
@@ -768,12 +769,10 @@ export const AccountSecurityModal: React.FC<AccountSecurityModalProps> = ({ onCl
                         }
                         const data = await res.json();
                         const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-                        const url = URL.createObjectURL(blob);
-                        const a = document.createElement('a');
-                        a.href = url;
-                        a.download = `muumoria-datos-cuenta-${new Date().toISOString().slice(0, 10)}.json`;
-                        a.click();
-                        URL.revokeObjectURL(url);
+                        const fileName = `muumoria-datos-cuenta-${new Date().toISOString().slice(0, 10)}.json`;
+                        await saveOrShareBlob(blob, fileName, {
+                          title: 'Exportación de datos MUUMORIA',
+                        });
                         setStatusMsg({ type: 'ok', text: 'Exportación JSON descargada correctamente.' });
                       } catch {
                         setStatusMsg({ type: 'err', text: 'Sin conexión para exportar tus datos.' });

@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import type { Animal, Lot, Farm } from '../../types/animal';
 import { resolveAnimalPhoto } from '../../services/samplePhotos';
+import { saveOrShareBlob } from '../../services/nativeFileShare';
 import { Button, Card, Badge, PageHeader, KpiStrip } from '../ui';
 
 interface AnimalListProps {
@@ -157,14 +158,8 @@ export const AnimalList: React.FC<AnimalListProps> = ({
   const handleExportExcel = async () => {
     const { ExcelService } = await import('../../services/excelService');
     const blob = await ExcelService.exportAnimalsToExcel(filteredAnimals);
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `Inventario_Ganado_${new Date().toISOString().split('T')[0]}.xlsx`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    const fileName = `Inventario_Ganado_${new Date().toISOString().split('T')[0]}.xlsx`;
+    await saveOrShareBlob(blob, fileName, { title: 'Inventario de Ganado' });
   };
 
   const handleExportPdf = async () => {

@@ -1,3 +1,5 @@
+import { saveOrShareBlob } from './nativeFileShare';
+
 export interface PdfReportOptions {
   title: string;
   subtitle?: string;
@@ -88,18 +90,10 @@ export function buildPrintableReportHtml(options: PdfReportOptions): string {
 export function exportTableToPdf(options: PdfReportOptions): void {
   const html = buildPrintableReportHtml(options);
   const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const popup =
-    typeof window !== 'undefined'
-      ? window.open(url, '_blank', 'noopener,noreferrer,width=1024,height=740')
-      : null;
-  if (!popup) {
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${options.title.replace(/[^a-zA-Z0-9_-]+/g, '_')}_${new Date().toISOString().split('T')[0]}.html`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-  }
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  const fileName = `${options.title.replace(/[^a-zA-Z0-9_-]+/g, '_')}_${new Date().toISOString().split('T')[0]}.html`;
+  void saveOrShareBlob(blob, fileName, {
+    title: options.title,
+    openInPopupOnWeb: true,
+    popupFeatures: 'noopener,noreferrer,width=1024,height=740',
+  });
 }

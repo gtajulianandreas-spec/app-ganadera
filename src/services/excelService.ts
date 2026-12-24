@@ -11,6 +11,7 @@ import {
 } from './billingService';
 import { syncEngine } from '../sync/engine';
 import { generateId } from '../utils/id';
+import { saveOrShareBlob } from './nativeFileShare';
 
 const loadReadExcel = () => import('read-excel-file/browser');
 const loadWriteExcel = () => import('write-excel-file/browser');
@@ -350,14 +351,7 @@ export class ExcelService {
     const headers = rows.length > 0 ? Object.keys(rows[0]) : ['Datos'];
     const matrix = rows.map(r => headers.map(h => r[h]));
     const blob = await buildXlsxBlob(sheetName, headers, matrix);
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = fileName;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    await saveOrShareBlob(blob, fileName, { title: sheetName });
   }
 
   public static async exportMilkRecordsToExcel(

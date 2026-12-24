@@ -1,6 +1,12 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { isNativePlatform } from './services/apiConfig';
+import {
+  initNativeChrome,
+  subscribeHardwareBackButton,
+  subscribeNativeNetwork,
+} from './services/nativeShellBridge';
+import { syncHerdNotificationsIfEnabled } from './services/nativeNotifications';
 import { Navbar } from './components/layout/Navbar';
 import { Sidebar, type AppTab } from './components/layout/Sidebar';
 import { MobileTabBar } from './components/layout/MobileTabBar';
@@ -444,6 +450,130 @@ const MainApp: React.FC = () => {
       currentFarmObj?.rainfallLogs
     ]
   );
+
+  // Initialize native Android StatusBar/SplashScreen and sync local alerts silently if opted in
+  useEffect(() => {
+    if (!isNativeApp || isLoading) return;
+    void initNativeChrome();
+  }, [isNativeApp, isLoading]);
+
+  useEffect(() => {
+    if (!isNativeApp || isLoading) return;
+    void syncHerdNotificationsIfEnabled(smartAlerts);
+  }, [isNativeApp, isLoading, smartAlerts]);
+
+  // Native Android network listener triggers offline-first sync immediately on reconnect
+  useEffect(() => {
+    if (!isNativeApp) return;
+    let cleanup: (() => void) | undefined;
+    let cancelled = false;
+    void subscribeNativeNetwork(connected => {
+      syncEngine.notifyNetworkStatus(connected);
+    }).then(unsub => {
+      if (cancelled) unsub();
+      else cleanup = unsub;
+    });
+    return () => {
+      cancelled = true;
+      cleanup?.();
+    };
+  }, [isNativeApp]);
+
+  // Native Android hardware Back button closes modals/drawers first, returns to Home, then minimizes
+  const nativeBackHandlerRef = useRef<() => boolean>(() => false);
+  nativeBackHandlerRef.current = () => {
+    if (isMobileMenuOpen) {
+      setIsMobileMenuOpen(false);
+      return true;
+    }
+    if (isAuthModalOpen) {
+      setIsAuthModalOpen(false);
+      return true;
+    }
+    if (isAccountModalOpen) {
+      setIsAccountModalOpen(false);
+      return true;
+    }
+    if (isTeamSyncOpen) {
+      setIsTeamSyncOpen(false);
+      return true;
+    }
+    if (isAlertsOpen) {
+      setIsAlertsOpen(false);
+      return true;
+    }
+    if (isAiOpen) {
+      setIsAiOpen(false);
+      return true;
+    }
+    if (isBulkOpen) {
+      setIsBulkOpen(false);
+      return true;
+    }
+    if (isBackupOpen) {
+      setIsBackupOpen(false);
+      return true;
+    }
+    if (isVisualSearchOpen) {
+      setIsVisualSearchOpen(false);
+      return true;
+    }
+    if (isChipScannerOpen) {
+      setIsChipScannerOpen(false);
+      return true;
+    }
+    if (isStageConfigOpen) {
+      setIsStageConfigOpen(false);
+      return true;
+    }
+    if (isShareOpen) {
+      setIsShareOpen(false);
+      return true;
+    }
+    if (isWelcomeOpen) {
+      setIsWelcomeOpen(false);
+      return true;
+    }
+    if (isCreateAnimalOpen) {
+      setIsCreateAnimalOpen(false);
+      return true;
+    }
+    if (isCreateFarmOpen) {
+      setIsCreateFarmOpen(false);
+      return true;
+    }
+    if (selectedAnimalForDetail) {
+      setSelectedAnimalForDetail(null);
+      return true;
+    }
+    if (entitlementState?.isPricingOpen) {
+      entitlementState.closePricingModal();
+      return true;
+    }
+    if (entitlementState?.isReminderOpen) {
+      entitlementState.closeReminderModal();
+      return true;
+    }
+    if (currentTab !== 'home') {
+      setCurrentTab('home');
+      return true;
+    }
+    return false;
+  };
+
+  useEffect(() => {
+    if (!isNativeApp) return;
+    let cleanup: (() => void) | undefined;
+    let cancelled = false;
+    void subscribeHardwareBackButton(() => nativeBackHandlerRef.current()).then(unsub => {
+      if (cancelled) unsub();
+      else cleanup = unsub;
+    });
+    return () => {
+      cancelled = true;
+      cleanup?.();
+    };
+  }, [isNativeApp]);
 
   // Tab switching from sidebar or shortcuts
   const handleSelectTab = (tab: AppTab) => {

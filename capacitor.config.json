@@ -19,6 +19,9 @@
     "StatusBar": {
       "style": "DARK",
       "backgroundColor": "#0F3D36"
+    },
+    "LocalNotifications": {
+      "iconColor": "#0F3D36"
     }
   }
 }

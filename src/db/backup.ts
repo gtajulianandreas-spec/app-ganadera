@@ -7,6 +7,7 @@ import {
   encryptBackupJson,
   isEncryptedBackupEnvelope,
 } from '../utils/backupCrypto';
+import { saveOrShareBlob } from '../services/nativeFileShare';
 
 export const MAX_BACKUP_BYTES = 25 * 1024 * 1024; // 25 MB
 const MAX_ROWS_PER_TABLE = 25_000;
@@ -158,14 +159,7 @@ export async function createFullBackup(
 export function downloadBackupFile(blob: Blob, farmName: string = 'Hacienda') {
   const dateStr = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
   const fileName = `Respaldo_${farmName.replace(/\s+/g, '_')}_${dateStr}.ganado.backup`;
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = fileName;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+  void saveOrShareBlob(blob, fileName, { title: 'Respaldo cifrado MUUMORIA' });
 }
 
 export async function restoreFromBackup(

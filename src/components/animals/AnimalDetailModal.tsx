@@ -18,6 +18,9 @@ import {
   QrCode
 } from 'lucide-react';
 import { buildAnimalQrSvg } from '../../services/hardwareAdapterService';
+import { isNativePlatform } from '../../services/apiConfig';
+import { captureNativePhotoDataUrl } from '../../services/nativeCamera';
+import { saveOrShareBlob } from '../../services/nativeFileShare';
 import {
   dataUrlToBlob,
   escapeHtml,
@@ -406,15 +409,10 @@ export const AnimalDetailModal: React.FC<AnimalDetailModalProps> = ({
       setEditError('No se pudo abrir el archivo adjunto.');
       return;
     }
-    const blobUrl = URL.createObjectURL(blob);
-    const win = window.open(blobUrl, '_blank', 'noopener,noreferrer');
-    if (!win) {
-      const a = document.createElement('a');
-      a.href = blobUrl;
-      a.download = ref.name || 'adjunto';
-      a.click();
-    }
-    setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
+    await saveOrShareBlob(blob, ref.name || 'adjunto', {
+      title: ref.name || 'Adjunto',
+      openInPopupOnWeb: true,
+    });
   };
 
   const handleRemoveAttachment = async (ref: AnimalAttachmentRef) => {
@@ -471,27 +469,46 @@ export const AnimalDetailModal: React.FC<AnimalDetailModalProps> = ({
     if (onRefresh) onRefresh();
   };
 
+  const persistAnimalPhoto = async (compressed: string) => {
+    const photoFeatures = await VisualSearchService.extractFeatures(compressed);
+    const now = Date.now();
+    const nextVersion = (currentAnimal.version || 1) + 1;
+    await saveEntityWithOutbox(db.animals, 'animal', 'update', {
+      ...currentAnimal,
+      photoUrl: compressed,
+      photoFeatures,
+      updatedAt: now,
+      version: nextVersion
+    });
+    setCurrentPhoto(compressed);
+    if (onRefresh) onRefresh();
+  };
+
   const handleUpdatePhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
     try {
       const compressed = await VisualSearchService.compressImage(file);
-      const photoFeatures = await VisualSearchService.extractFeatures(compressed);
-      const now = Date.now();
-      const nextVersion = (currentAnimal.version || 1) + 1;
-      await saveEntityWithOutbox(db.animals, 'animal', 'update', {
-        ...currentAnimal,
-        photoUrl: compressed,
-        photoFeatures,
-        updatedAt: now,
-        version: nextVersion
-      });
-      setCurrentPhoto(compressed);
-      if (onRefresh) onRefresh();
+      await persistAnimalPhoto(compressed);
     } catch (err) {
       console.error('Error updating animal photo:', err);
     }
+  };
+
+  const handlePickPhoto = async () => {
+    if (isNativePlatform()) {
+      const dataUrl = await captureNativePhotoDataUrl();
+      if (dataUrl) {
+        try {
+          await persistAnimalPhoto(dataUrl);
+        } catch (err) {
+          console.error('Error updating animal photo:', err);
+        }
+      }
+      return;
+    }
+    fileInputRef.current?.click();
   };
 
   useEffect(() => {
@@ -542,7 +559,7 @@ export const AnimalDetailModal: React.FC<AnimalDetailModalProps> = ({
               </div>
               <button
                 type="button"
-                onClick={() => fileInputRef.current?.click()}
+                onClick={() => void handlePickPhoto()}
                 className="absolute -bottom-1 -right-1 p-1 bg-[#FFFDF9] text-[#173B33] rounded-full shadow-md hover:bg-[#FAF6EF] transition-transform scale-90 hover:scale-100"
                 title="Actualizar fotografía"
               >
@@ -576,15 +593,12 @@ export const AnimalDetailModal: React.FC<AnimalDetailModalProps> = ({
                 const safeBirth = escapeHtml(currentAnimal.birthDate);
                 const html = `<!doctype html><html lang="es"><head><meta charset="utf-8"/><title>Tarjeta QR ${safeTag}</title><style>body{font-family:system-ui,sans-serif;background:#FAF6EF;padding:24px;color:#173B33}.card{max-width:340px;margin:0 auto;background:#FFFDF9;border:2px solid #0F3D36;border-radius:18px;padding:20px;text-align:center}.qr{width:170px;height:170px;margin:10px auto}.tag{font-size:26px;font-weight:900;letter-spacing:1px}</style></head><body><div class="card"><div style="font-size:11px;font-weight:700;color:#2F5D3A;text-transform:uppercase">${farmLabel}</div><div class="tag">${safeTag}</div><div>${safeName}</div><div class="qr">${svg}</div><div style="font-size:12px">${safeBreed} · Nac: ${safeBirth}</div></div></body></html>`;
                 const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
-                const url = URL.createObjectURL(blob);
-                const pop = window.open(url, '_blank', 'noopener,noreferrer,width=440,height=520');
-                if (!pop) {
-                  const a = document.createElement('a');
-                  a.href = url;
-                  a.download = `QR_${currentAnimal.earTagCode.replace(/[^a-zA-Z0-9_-]/g, '_')}.html`;
-                  a.click();
-                }
-                setTimeout(() => URL.revokeObjectURL(url), 60_000);
+                const fileName = `QR_${currentAnimal.earTagCode.replace(/[^a-zA-Z0-9_-]/g, '_')}.html`;
+                void saveOrShareBlob(blob, fileName, {
+                  title: `Tarjeta QR ${currentAnimal.earTagCode}`,
+                  openInPopupOnWeb: true,
+                  popupFeatures: 'noopener,noreferrer,width=440,height=520',
+                });
               }}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#F8F2DC]/15 hover:bg-[#F8F2DC]/25 text-[#F8F2DC] text-xs font-semibold transition-colors"
             >
@@ -688,7 +702,7 @@ export const AnimalDetailModal: React.FC<AnimalDetailModalProps> = ({
                   </p>
                   <button
                     type="button"
-                    onClick={() => fileInputRef.current?.click()}
+                    onClick={() => void handlePickPhoto()}
                     className="inline-flex items-center px-3 py-1.5 rounded-lg bg-white border border-gray-300 text-xs font-semibold text-gray-700 hover:bg-gray-100 shadow-2xs transition-colors"
                   >
                     <Upload className="w-3.5 h-3.5 mr-1.5 text-gray-500" />

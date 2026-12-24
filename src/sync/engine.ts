@@ -118,6 +118,10 @@ export class SyncEngine {
     this.statusListeners.forEach(listener => listener(status, pendingCount));
   }
 
+  public notifyNetworkStatus(online: boolean) {
+    this.handleNetworkChange(online);
+  }
+
   private handleNetworkChange(online: boolean) {
     if (online) {
       this.currentStatus = 'idle';

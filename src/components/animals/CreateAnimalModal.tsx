@@ -18,6 +18,8 @@ import { db } from '../../db';
 import { saveEntityWithOutbox } from '../../db/mutations';
 import { validateBreedComposition } from '../../services/genealogyService';
 import { VisualSearchService } from '../../services/visualSearchService';
+import { isNativePlatform } from '../../services/apiConfig';
+import { captureNativePhotoDataUrl } from '../../services/nativeCamera';
 import { getDefaultBreedPhoto, COMMON_CATTLE_BREEDS, samplePhotos } from '../../services/samplePhotos';
 import { GpsService, type GpsCoordinateResult } from '../../services/gpsService';
 import { StageTransitionEngine } from '../../services/stageTransitionEngine';
@@ -159,6 +161,15 @@ export const CreateAnimalModal: React.FC<CreateAnimalModalProps> = ({
     } catch (err) {
       console.error('Error compressing image:', err);
     }
+  };
+
+  const handlePickPhoto = async () => {
+    if (isNativePlatform()) {
+      const dataUrl = await captureNativePhotoDataUrl();
+      if (dataUrl) setPhotoUrl(dataUrl);
+      return;
+    }
+    fileInputRef.current?.click();
   };
 
   const handleApplyPresetPhoto = (type: 'holstein' | 'brahman' | 'angus' | 'jersey') => {
@@ -349,7 +360,7 @@ export const CreateAnimalModal: React.FC<CreateAnimalModalProps> = ({
                 </div>
               ) : (
                 <div 
-                  onClick={() => fileInputRef.current?.click()}
+                  onClick={() => void handlePickPhoto()}
                   className="w-24 h-24 border-2 border-dashed border-gray-300 hover:border-ranch-500 rounded-xl flex flex-col items-center justify-center p-2 cursor-pointer bg-white hover:bg-ranch-50/50 transition-colors shrink-0 text-center"
                 >
                   <Upload className="w-5 h-5 text-gray-400 mb-1" />

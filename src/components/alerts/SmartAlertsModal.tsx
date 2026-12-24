@@ -22,6 +22,12 @@ import type { Animal, Farm } from '../../types/animal';
 import type { HealthRecord } from '../../types/production';
 import type { ReproductionEvent } from '../../types/reproduction';
 import type { StageTransitionCandidate } from '../../services/stageTransitionEngine';
+import { isNativePlatform } from '../../services/apiConfig';
+import {
+  disableNativeHerdNotifications,
+  enableAndSyncHerdNotifications,
+  isNativeNotificationsOptedIn,
+} from '../../services/nativeNotifications';
 
 export interface SmartAlertItem {
   id: string;
@@ -57,6 +63,30 @@ export const SmartAlertsModal: React.FC<SmartAlertsModalProps> = ({
   onNavigateTab
 }) => {
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
+  const isNativeApp = isNativePlatform();
+  const [nativeNotifEnabled, setNativeNotifEnabled] = useState<boolean>(() =>
+    isNativeNotificationsOptedIn()
+  );
+  const [nativeNotifStatus, setNativeNotifStatus] = useState<string | null>(null);
+  const [nativeNotifBusy, setNativeNotifBusy] = useState(false);
+
+  const handleToggleNativeNotif = async () => {
+    setNativeNotifBusy(true);
+    setNativeNotifStatus(null);
+    try {
+      if (nativeNotifEnabled) {
+        await disableNativeHerdNotifications();
+        setNativeNotifEnabled(false);
+        setNativeNotifStatus('Avisos locales desactivados.');
+      } else {
+        const res = await enableAndSyncHerdNotifications(alerts);
+        setNativeNotifEnabled(res.enabled);
+        setNativeNotifStatus(res.message);
+      }
+    } finally {
+      setNativeNotifBusy(false);
+    }
+  };
 
   const filteredAlerts = alerts.filter(a => {
     if (selectedCategory === 'all') return true;
@@ -98,6 +128,32 @@ export const SmartAlertsModal: React.FC<SmartAlertsModalProps> = ({
             <X className="w-5 h-5" strokeWidth={1.5} />
           </button>
         </div>
+
+        {isNativeApp && (
+          <div className="px-4 py-2.5 bg-[#EEF4E3] border-b border-[#C5D9A3] flex items-center justify-between gap-3 text-xs">
+            <div className="min-w-0">
+              <p className="font-semibold text-[#173B33]">
+                Avisos locales en tu celular (7:00 a. m. sin internet)
+              </p>
+              <p className="text-[11px] text-[#2F5D3A] truncate">
+                {nativeNotifStatus ||
+                  'Recibe alertas de retiros sanitarios, secado y partos próximos.'}
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={nativeNotifBusy}
+              onClick={() => void handleToggleNativeNotif()}
+              className={`px-3 py-1.5 rounded-lg font-semibold whitespace-nowrap shrink-0 transition-colors disabled:opacity-50 ${
+                nativeNotifEnabled
+                  ? 'bg-white border border-[#2F5D3A] text-[#173B33] hover:bg-[#FAF6EF]'
+                  : 'bg-[#0F3D36] text-[#FFFDF9] hover:bg-[#0B2F2A]'
+              }`}
+            >
+              {nativeNotifBusy ? '...' : nativeNotifEnabled ? 'Desactivar' : 'Activar'}
+            </button>
+          </div>
+        )}
 
         {/* Filter Pills */}
         <div className="p-3 bg-gray-50 border-b border-gray-200 flex items-center space-x-1.5 overflow-x-auto text-xs font-semibold">

@@ -13,6 +13,7 @@ import {
   Scale,
 } from 'lucide-react';
 import { ExcelService, type ImportPreviewRow } from '../../services/excelService';
+import { saveOrShareBlob } from '../../services/nativeFileShare';
 import type { Animal, Lot, Pasture } from '../../types/animal';
 import type { HealthRecord, WeightRecord } from '../../types/production';
 import { db } from '../../db';
@@ -288,14 +289,9 @@ export const BulkManagerModal: React.FC<BulkManagerModalProps> = ({
 
   const handleDownloadTemplate = async () => {
     const blob = await ExcelService.generateTemplate();
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'Plantilla_Importacion_Ganado.xlsx';
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    await saveOrShareBlob(blob, 'Plantilla_Importacion_Ganado.xlsx', {
+      title: 'Plantilla Importación Ganado',
+    });
   };
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -425,12 +421,9 @@ export const BulkManagerModal: React.FC<BulkManagerModalProps> = ({
                     type="button"
                     onClick={async () => {
                       const blob = await ExcelService.generateHistoricalEventsTemplate(eventKind);
-                      const url = URL.createObjectURL(blob);
-                      const a = document.createElement('a');
-                      a.href = url;
-                      a.download = `Plantilla_${eventKind}.xlsx`;
-                      a.click();
-                      URL.revokeObjectURL(url);
+                      await saveOrShareBlob(blob, `Plantilla_${eventKind}.xlsx`, {
+                        title: 'Plantilla Eventos Históricos',
+                      });
                     }}
                     className="w-full py-2 px-3 rounded-[10px] bg-[#FFFDF9] border border-[#E8E0D0] font-bold text-[#173B33]"
                   >

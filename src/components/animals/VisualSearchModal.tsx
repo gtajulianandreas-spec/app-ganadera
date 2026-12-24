@@ -11,6 +11,8 @@ import {
 } from 'lucide-react';
 import type { Animal } from '../../types/animal';
 import { VisualSearchService, type VisualMatchResult } from '../../services/visualSearchService';
+import { isNativePlatform } from '../../services/apiConfig';
+import { captureNativePhotoDataUrl } from '../../services/nativeCamera';
 import { samplePhotos } from '../../services/samplePhotos';
 
 interface VisualSearchModalProps {
@@ -60,6 +62,18 @@ export const VisualSearchModal: React.FC<VisualSearchModalProps> = ({
     runSearch(sampleUrl);
   };
 
+  const handlePickPhoto = async () => {
+    if (isNativePlatform()) {
+      const dataUrl = await captureNativePhotoDataUrl();
+      if (dataUrl) {
+        setQueryImage(dataUrl);
+        await runSearch(dataUrl);
+      }
+      return;
+    }
+    fileInputRef.current?.click();
+  };
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
       <div className="bg-white rounded-3xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-hidden flex flex-col">
@@ -101,7 +115,7 @@ export const VisualSearchModal: React.FC<VisualSearchModalProps> = ({
               </div>
             ) : (
               <div 
-                onClick={() => fileInputRef.current?.click()}
+                onClick={() => void handlePickPhoto()}
                 className="w-full sm:w-1/2 h-36 border-2 border-dashed border-[#D4CBB8] hover:border-[#0F3D36] rounded-2xl flex flex-col items-center justify-center p-4 cursor-pointer hover:bg-[#FAF6EF] transition-colors text-center"
               >
                 <Upload className="w-8 h-8 text-gray-400 mb-2" />

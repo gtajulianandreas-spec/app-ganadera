@@ -1,3 +1,5 @@
+import { isNativePlatform } from './apiConfig';
+
 export interface GpsCoordinateResult {
   latitude: number;
   longitude: number;
@@ -16,9 +18,37 @@ export interface FarmGeofenceValidation {
 
 export class GpsService {
   /**
-   * Captures the current device GPS position using HTML5 Geolocation with high accuracy.
+   * Captures the current device GPS position using native Capacitor Geolocation
+   * on Android/iOS or HTML5 Geolocation on Web/PWA with high accuracy.
    */
   static async getCurrentLocation(): Promise<GpsCoordinateResult> {
+    if (isNativePlatform()) {
+      const { Geolocation } = await import('@capacitor/geolocation');
+      let perms = await Geolocation.checkPermissions();
+      if (perms.location !== 'granted' && perms.coarseLocation !== 'granted') {
+        perms = await Geolocation.requestPermissions();
+      }
+      if (perms.location !== 'granted' && perms.coarseLocation !== 'granted') {
+        throw new Error(
+          'Permiso GPS denegado en Android. Actívalo en Configuración > Aplicaciones > MUUMORIA > Permisos.'
+        );
+      }
+
+      const position = await Geolocation.getCurrentPosition({
+        enableHighAccuracy: true,
+        timeout: 12000,
+        maximumAge: 30000,
+      });
+
+      return {
+        latitude: Number(position.coords.latitude.toFixed(6)),
+        longitude: Number(position.coords.longitude.toFixed(6)),
+        accuracy: Math.round(position.coords.accuracy),
+        altitude: position.coords.altitude != null ? Math.round(position.coords.altitude) : null,
+        timestamp: position.timestamp,
+      };
+    }
+
     return new Promise((resolve, reject) => {
       if (!navigator.geolocation) {
         reject(new Error('La geolocalización GPS no está soportada en este navegador o dispositivo.'));
