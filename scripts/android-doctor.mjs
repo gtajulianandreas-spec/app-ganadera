@@ -1,4 +1,5 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 
@@ -23,6 +24,7 @@ function findCandidateJdks() {
   const candidates = [];
   if (process.platform === 'win32') {
     const roots = [
+      join(homedir(), '.jdks'),
       'C:\\Program Files\\Android\\Android Studio\\jbr',
       'C:\\Program Files\\Microsoft',
       'C:\\Program Files\\Eclipse Adoptium',

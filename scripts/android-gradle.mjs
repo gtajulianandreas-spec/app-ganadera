@@ -1,4 +1,5 @@
 import { existsSync, readdirSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 
@@ -33,6 +34,7 @@ function findJdk21Home() {
 
   if (process.platform === 'win32') {
     const roots = [
+      join(homedir(), '.jdks'),
       'C:\\Program Files\\Android\\Android Studio\\jbr',
       'C:\\Program Files\\Microsoft',
       'C:\\Program Files\\Eclipse Adoptium',
@@ -78,6 +80,12 @@ const env = { ...process.env };
 if (typeof detectedJavaHome === 'string') {
   env.JAVA_HOME = detectedJavaHome;
   env.PATH = `${join(detectedJavaHome, 'bin')}${process.platform === 'win32' ? ';' : ':'}${env.PATH || ''}`;
+}
+if (!env.ANDROID_HOME && !env.ANDROID_SDK_ROOT && process.platform === 'win32' && process.env.LOCALAPPDATA) {
+  const fallbackSdk = join(process.env.LOCALAPPDATA, 'Android', 'Sdk');
+  if (existsSync(fallbackSdk)) {
+    env.ANDROID_HOME = fallbackSdk;
+  }
 }
 
 const androidDir = join(process.cwd(), 'android');
