@@ -9,6 +9,16 @@ export function getAppBaseUrl(): string {
   return raw.replace(/\/+$/, '');
 }
 
+export const NATIVE_CAPACITOR_ORIGINS = [
+  'https://localhost',
+  'capacitor://localhost',
+] as const;
+
+export function isNativeCapacitorOrigin(origin: string | undefined | null): boolean {
+  if (!origin) return false;
+  return (NATIVE_CAPACITOR_ORIGINS as readonly string[]).includes(origin.trim());
+}
+
 export function getAllowedOrigins(): string[] {
   const origins = new Set<string>();
   origins.add(new URL(getAppBaseUrl()).origin);

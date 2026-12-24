@@ -8,7 +8,7 @@ import {
 } from '../_handlers/account/mfa.js';
 import profileHandler from '../_handlers/account/profile.js';
 import sessionsHandler from '../_handlers/account/sessions.js';
-import { sendJson } from '../_lib/http.js';
+import { applyCorsHeaders, sendJson } from '../_lib/http.js';
 
 const ROUTES: Record<string, (req: VercelRequest, res: VercelResponse) => Promise<void>> = {
   'change-password': changePasswordHandler,
@@ -29,6 +29,7 @@ function resolveAction(req: VercelRequest): string {
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
+  if (applyCorsHeaders(req, res)) return;
   const action = resolveAction(req);
   const target = ROUTES[action];
   if (!target) {

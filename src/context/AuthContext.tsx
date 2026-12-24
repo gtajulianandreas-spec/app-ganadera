@@ -2,7 +2,13 @@ import React, { createContext, useContext, useState, useEffect, useCallback, use
 import { db, purgeUserLocalData, switchDatabaseTenant } from '../db';
 import { saveSignedEntitlementSnapshot } from '../services/billingService';
 import { syncEngine } from '../sync/engine';
-import { resolveApiUrl } from '../services/apiConfig';
+import { resolveApiUrl, isNativePlatform } from '../services/apiConfig';
+import {
+  clearNativeSessionToken,
+  getNativeAuthHeaders,
+  hydrateNativeSessionToken,
+  saveNativeSessionToken,
+} from '../services/nativeSessionStorage';
 
 export interface AuthUser {
   id: string;
@@ -132,7 +138,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (!headers.has('Content-Type') && init.body) {
       headers.set('Content-Type', 'application/json');
     }
-    if (['POST', 'PATCH', 'PUT', 'DELETE'].includes(method)) {
+    const nativeHeaders = getNativeAuthHeaders();
+    for (const [k, v] of Object.entries(nativeHeaders)) {
+      if (!headers.has(k)) headers.set(k, v);
+    }
+    if (!isNativePlatform() && ['POST', 'PATCH', 'PUT', 'DELETE'].includes(method)) {
       const csrf = readCsrfCookie();
       if (csrf) {
         headers.set('X-CSRF-Token', csrf);
@@ -202,6 +212,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setIsOffline(false);
 
       if (res.status === 401) {
+        await clearNativeSessionToken();
         setUser(null);
         writeCachedUserSnapshot(null);
         setIdentities([]);
@@ -271,11 +282,113 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
     }
 
-    refreshSession();
+    const initAuth = async () => {
+      if (isNativePlatform()) {
+        await hydrateNativeSessionToken();
+      }
+      await refreshSession();
+    };
+    void initAuth();
+
+    let removeAppUrlListener: (() => void) | null = null;
+    if (isNativePlatform()) {
+      void (async () => {
+        try {
+          const [{ App }, { Browser }] = await Promise.all([
+            import('@capacitor/app'),
+            import('@capacitor/browser'),
+          ]);
+          const handle = await App.addListener('appUrlOpen', async (event) => {
+            if (!event.url || !event.url.startsWith('com.muumoria.app://auth-callback')) return;
+            await Browser.close().catch(() => {});
+            try {
+              const parsed = new URL(event.url);
+              const errCode = parsed.searchParams.get('auth_error');
+              if (errCode) {
+                setUrlAuthError(errCode);
+                return;
+              }
+              const exchangeCode = parsed.searchParams.get('code');
+              if (exchangeCode) {
+                const exRes = await apiFetch('/api/auth/native-exchange', {
+                  method: 'POST',
+                  body: JSON.stringify({ code: exchangeCode }),
+                });
+                const exData = await exRes.json().catch(() => ({}));
+                if (exRes.ok && exData.nativeSessionToken) {
+                  await saveNativeSessionToken(exData.nativeSessionToken);
+                  await refreshSession();
+                } else {
+                  setUrlAuthError('oauth_failed');
+                }
+              }
+            } catch {
+              setUrlAuthError('oauth_failed');
+            }
+          });
+          removeAppUrlListener = () => {
+            void handle.remove();
+          };
+        } catch {
+          // ignore plugin loading issues in non-native environments
+        }
+      })();
+    }
 
     const handleOnline = () => {
       setIsOffline(false);
-      refreshSession();
+      const initAuth = async () => {
+      if (isNativePlatform()) {
+        await hydrateNativeSessionToken();
+      }
+      await refreshSession();
+    };
+    void initAuth();
+
+    let removeAppUrlListener: (() => void) | null = null;
+    if (isNativePlatform()) {
+      void (async () => {
+        try {
+          const [{ App }, { Browser }] = await Promise.all([
+            import('@capacitor/app'),
+            import('@capacitor/browser'),
+          ]);
+          const handle = await App.addListener('appUrlOpen', async (event) => {
+            if (!event.url || !event.url.startsWith('com.muumoria.app://auth-callback')) return;
+            await Browser.close().catch(() => {});
+            try {
+              const parsed = new URL(event.url);
+              const errCode = parsed.searchParams.get('auth_error');
+              if (errCode) {
+                setUrlAuthError(errCode);
+                return;
+              }
+              const exchangeCode = parsed.searchParams.get('code');
+              if (exchangeCode) {
+                const exRes = await apiFetch('/api/auth/native-exchange', {
+                  method: 'POST',
+                  body: JSON.stringify({ code: exchangeCode }),
+                });
+                const exData = await exRes.json().catch(() => ({}));
+                if (exRes.ok && exData.nativeSessionToken) {
+                  await saveNativeSessionToken(exData.nativeSessionToken);
+                  await refreshSession();
+                } else {
+                  setUrlAuthError('oauth_failed');
+                }
+              }
+            } catch {
+              setUrlAuthError('oauth_failed');
+            }
+          });
+          removeAppUrlListener = () => {
+            void handle.remove();
+          };
+        } catch {
+          // ignore plugin loading issues in non-native environments
+        }
+      })();
+    }
     };
     const handleOffline = () => setIsOffline(true);
     const handleVisibilityChange = () => {
@@ -301,8 +414,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (typeof document !== 'undefined') {
         document.removeEventListener('visibilitychange', handleVisibilityChange);
       }
+      removeAppUrlListener?.();
     };
-  }, [refreshSession]);
+  }, [refreshSession, apiFetch]);
 
   const clearUrlAuthParams = useCallback(() => {
     setUrlVerifyToken(null);
@@ -329,6 +443,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (!res.ok) {
         return { ok: false, error: data.error || 'No se pudo iniciar sesión.', code: data.code };
       }
+      if (data.nativeSessionToken) {
+        await saveNativeSessionToken(data.nativeSessionToken);
+      }
       await refreshSession();
       return { ok: true };
     } catch {
@@ -345,6 +462,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         return { ok: false, error: data.error || 'Código de verificación inválido.' };
+      }
+      if (data.nativeSessionToken) {
+        await saveNativeSessionToken(data.nativeSessionToken);
       }
       await refreshSession();
       return { ok: true };
@@ -385,6 +505,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
 
     await apiFetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
+    await clearNativeSessionToken();
     setUser(null);
     writeCachedUserSnapshot(null);
     setIdentities([]);

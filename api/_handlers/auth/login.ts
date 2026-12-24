@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { query } from '../../_lib/db.js';
 import { generateSecureToken, hashIp, sha256, verifyPassword } from '../../_lib/crypto.js';
 import { getServerPepper, isSuperAdminEmail } from '../../_lib/env.js';
-import { getClientIp, parseJsonBody, sendJson, verifyCsrfProtection } from '../../_lib/http.js';
+import { getClientIp, isNativeAppClient, parseJsonBody, sendJson, verifyCsrfProtection } from '../../_lib/http.js';
 import { checkRateLimit, resetRateLimit } from '../../_lib/rateLimit.js';
 import { createSessionCookies } from '../../_lib/session.js';
 import { isEmailProviderConfigured } from '../../_lib/email.js';
@@ -156,11 +156,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       [user.id]
     );
 
-    await createSessionCookies(req, res, user.id);
+    const { rawSessionToken } = await createSessionCookies(req, res, user.id);
     await recordSecurityEvent(req, 'login_success', user.id, { method: 'password' });
 
     sendJson(res, 200, {
       ok: true,
+      ...(isNativeAppClient(req) ? { nativeSessionToken: rawSessionToken } : {}),
       user: {
         id: user.id,
         email: user.email,

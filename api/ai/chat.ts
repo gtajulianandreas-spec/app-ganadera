@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { checkAndConsumeAiQuota } from '../_lib/billing.js';
 import { hashIp } from '../_lib/crypto.js';
 import { getServerPepper } from '../_lib/env.js';
-import { getClientIp, parseJsonBody, sendJson, verifyCsrfProtection } from '../_lib/http.js';
+import { applyCorsHeaders, getClientIp, parseJsonBody, sendJson, verifyCsrfProtection } from '../_lib/http.js';
 import { checkRateLimit } from '../_lib/rateLimit.js';
 import { logWarn } from '../_lib/logger.js';
 import { getAuthenticatedSession } from '../_lib/session.js';
@@ -45,6 +45,7 @@ const INJECTION_PATTERNS = [
 ];
 
 export default async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
+  if (applyCorsHeaders(req, res)) return;
   if (req.method !== 'POST') {
     sendJson(res, 405, { ok: false, error: 'Método no permitido.' });
     return;

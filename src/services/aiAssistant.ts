@@ -3,6 +3,7 @@ import type { AiMessage, AiMode, HerdAnalysisSnapshot } from '../types/ai';
 import { FinancialEngine } from './financialEngine';
 import { computeDailyHerdMilkTotals } from './productionAnalytics';
 import { resolveApiUrl } from './apiConfig';
+import { getNativeAuthHeaders } from './nativeSessionStorage';
 
 export const AI_LOCAL_ONLY_STORAGE_KEY = 'mm_ai_local_only';
 
@@ -172,7 +173,10 @@ export class AiAssistantService {
       try {
         const snapshot = await this.getHerdSnapshot(farmId);
         const csrfMatch = document.cookie.match(/(?:^|;\s*)ag_csrf=([^;]+)/);
-        const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+        const headers: Record<string, string> = {
+          'Content-Type': 'application/json',
+          ...getNativeAuthHeaders(),
+        };
         if (csrfMatch) headers['X-CSRF-Token'] = decodeURIComponent(csrfMatch[1]);
 
         const res = await fetch(resolveApiUrl('/api/ai/chat'), {

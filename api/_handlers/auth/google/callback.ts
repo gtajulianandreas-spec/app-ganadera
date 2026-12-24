@@ -1,7 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { query, withTransaction } from '../../../_lib/db.js';
-import { hashIp, sha256, timingSafeEqualHex } from '../../../_lib/crypto.js';
+import { generateSecureToken, hashIp, sha256, timingSafeEqualHex } from '../../../_lib/crypto.js';
 import { getGoogleOAuthConfig, getPrivacyPolicyVersion, getServerPepper, isProduction } from '../../../_lib/env.js';
 import {
   appendSetCookie,
@@ -13,9 +13,16 @@ import {
 } from '../../../_lib/http.js';
 import { createSessionCookies } from '../../../_lib/session.js';
 import { recordSecurityEvent } from '../../../_lib/audit.js';
-import { OAUTH_STATE_COOKIE } from '../google.js';
+import { NATIVE_OAUTH_REDIRECT, OAUTH_STATE_COOKIE } from '../google.js';
 
 const GOOGLE_JWKS = createRemoteJWKSet(new URL('https://www.googleapis.com/oauth2/v3/certs'));
+
+function redirectAuthError(res: VercelResponse, isNativeFlow: boolean, code: string): void {
+  const target = isNativeFlow
+    ? `${NATIVE_OAUTH_REDIRECT}?auth_error=${encodeURIComponent(code)}`
+    : `/?auth_error=${encodeURIComponent(code)}`;
+  res.redirect(302, target);
+}
 
 export default async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
   if (req.method !== 'GET') {
@@ -33,6 +40,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     })
   );
 
+  let isNativeFlow = false;
   try {
     const errorParam = typeof req.query.error === 'string' ? req.query.error : null;
     if (errorParam) {
@@ -77,7 +85,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       redirect_to: rawRedirect,
       consent_accepted: consentAccepted,
     } = stateRes.rows[0];
-    const redirectTo = sanitizeRedirectPath(rawRedirect);
+    isNativeFlow = rawRedirect === NATIVE_OAUTH_REDIRECT;
+    const redirectTo = isNativeFlow ? NATIVE_OAUTH_REDIRECT : sanitizeRedirectPath(rawRedirect);
 
     const { clientId, clientSecret, redirectUri } = getGoogleOAuthConfig();
 
@@ -181,7 +190,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
         // Ley 1581/2012: new Google users must explicitly accept privacy consent before creating account
         if (!consentAccepted) {
           await recordSecurityEvent(req, 'oauth_google_failed', null, { reason: 'missing_privacy_consent' });
-          res.redirect(302, '/?auth_error=consent_required');
+          redirectAuthError(res, isNativeFlow, 'consent_required');
           return;
         }
 
@@ -213,12 +222,24 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       }
     }
 
+    if (isNativeFlow) {
+      const exchangeCode = generateSecureToken(32);
+      await query(
+        `INSERT INTO auth_tokens (user_id, token_hash, type, expires_at)
+         VALUES ($1, $2, 'native_oauth_exchange', NOW() + interval '60 seconds')`,
+        [userId, sha256(exchangeCode)]
+      );
+      await recordSecurityEvent(req, 'oauth_google_success', userId, { channel: 'capacitor_native' });
+      res.redirect(302, `${NATIVE_OAUTH_REDIRECT}?code=${encodeURIComponent(exchangeCode)}`);
+      return;
+    }
+
     await createSessionCookies(req, res, userId);
     await recordSecurityEvent(req, 'oauth_google_success', userId);
     res.redirect(302, redirectTo);
   } catch (err) {
     console.error('[GOOGLE CALLBACK ERROR]', err);
     await recordSecurityEvent(req, 'oauth_google_failed', null, { reason: 'verification_exception' });
-    res.redirect(302, '/?auth_error=oauth_failed');
+    redirectAuthError(res, isNativeFlow, 'oauth_failed');
   }
 }

@@ -1,6 +1,7 @@
 ﻿import React, { useEffect, useState, useCallback } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { resolveApiUrl } from '../../services/apiConfig';
+import { getNativeAuthHeaders, saveNativeSessionToken } from '../../services/nativeSessionStorage';
 import {
   X,
   Users,
@@ -245,7 +246,10 @@ export const TeamAndSyncModal: React.FC<TeamAndSyncModalProps> = ({
       const fetcher = authState?.apiFetch || fetch;
       const res = await fetcher(resolveApiUrl('/api/sync/join-code'), {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...getNativeAuthHeaders(),
+        },
         credentials: 'include',
         body: JSON.stringify({
           code: joinCode.trim(),
@@ -258,6 +262,9 @@ export const TeamAndSyncModal: React.FC<TeamAndSyncModalProps> = ({
       if (!res.ok || !data.ok) {
         setError(data.error || 'Código inválido o vencido.');
       } else {
+        if (data.nativeSessionToken) {
+          await saveNativeSessionToken(data.nativeSessionToken);
+        }
         setJoinSuccessMsg(
           `Conectado a la finca como ${ROLE_LABELS[data.role] || data.role}. Sincronizando datos...`
         );

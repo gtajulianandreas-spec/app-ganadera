@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { query, withTransaction } from '../../_lib/db.js';
 import { hashIp, sha256 } from '../../_lib/crypto.js';
 import { getServerPepper, isVerifiedSuperAdmin } from '../../_lib/env.js';
-import { getClientIp, parseJsonBody, sendJson, verifyCsrfProtection } from '../../_lib/http.js';
+import { getClientIp, isNativeAppClient, parseJsonBody, sendJson, verifyCsrfProtection } from '../../_lib/http.js';
 import { decryptMfaSecret, normalizeRecoveryCode, verifyTotpCode } from '../../_lib/mfa.js';
 import { checkRateLimit } from '../../_lib/rateLimit.js';
 import { createSessionCookies } from '../../_lib/session.js';
@@ -127,9 +127,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       return;
     }
 
-    await createSessionCookies(req, res, outcome.user.id, { mfaVerified: true });
+    const { rawSessionToken } = await createSessionCookies(req, res, outcome.user.id, { mfaVerified: true });
     await recordSecurityEvent(req, 'login_success', outcome.user.id, { method: 'password_mfa' });
-    sendJson(res, 200, { ok: true, user: outcome.user });
+    sendJson(res, 200, {
+      ok: true,
+      ...(isNativeAppClient(req) ? { nativeSessionToken: rawSessionToken } : {}),
+      user: outcome.user,
+    });
   } catch (err) {
     console.error('[MFA CHALLENGE ERROR]', err);
     sendJson(res, 500, { ok: false, error: 'Error interno al verificar MFA.' });

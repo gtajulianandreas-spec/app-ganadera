@@ -2,7 +2,7 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { z } from 'zod';
 import { query, withTransaction } from '../../_lib/db.js';
 import { validateAndHashNewPassword, verifyPassword } from '../../_lib/crypto.js';
-import { parseJsonBody, sendJson, verifyCsrfProtection } from '../../_lib/http.js';
+import { isNativeAppClient, parseJsonBody, sendJson, verifyCsrfProtection } from '../../_lib/http.js';
 import { checkRateLimit } from '../../_lib/rateLimit.js';
 import { createSessionCookies, getAuthenticatedSession } from '../../_lib/session.js';
 import { recordSecurityEvent } from '../../_lib/audit.js';
@@ -88,10 +88,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       );
     });
 
-    await createSessionCookies(req, res, session.userId);
+    const { rawSessionToken } = await createSessionCookies(req, res, session.userId);
     await recordSecurityEvent(req, 'password_changed', session.userId);
 
-    sendJson(res, 200, { ok: true, message: 'Contraseña actualizada y otras sesiones cerradas por seguridad.' });
+    sendJson(res, 200, {
+      ok: true,
+      ...(isNativeAppClient(req) ? { nativeSessionToken: rawSessionToken } : {}),
+      message: 'Contraseña actualizada y otras sesiones cerradas por seguridad.',
+    });
   } catch (err) {
     console.error('[CHANGE PASSWORD ERROR]', err);
     sendJson(res, 500, { error: 'Error interno al actualizar la contraseña.' });

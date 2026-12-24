@@ -5,12 +5,13 @@ import googleCallbackHandler from '../_handlers/auth/google/callback.js';
 import loginHandler from '../_handlers/auth/login.js';
 import logoutHandler from '../_handlers/auth/logout.js';
 import mfaChallengeHandler from '../_handlers/auth/mfa-challenge.js';
+import nativeExchangeHandler from '../_handlers/auth/native-exchange.js';
 import registerHandler from '../_handlers/auth/register.js';
 import resendVerificationHandler from '../_handlers/auth/resend-verification.js';
 import resetPasswordHandler from '../_handlers/auth/reset-password.js';
 import sessionHandler from '../_handlers/auth/session.js';
 import verifyEmailHandler from '../_handlers/auth/verify-email.js';
-import { sendJson } from '../_lib/http.js';
+import { applyCorsHeaders, sendJson } from '../_lib/http.js';
 
 const ROUTES: Record<string, (req: VercelRequest, res: VercelResponse) => Promise<void>> = {
   'forgot-password': forgotPasswordHandler,
@@ -19,6 +20,7 @@ const ROUTES: Record<string, (req: VercelRequest, res: VercelResponse) => Promis
   login: loginHandler,
   logout: logoutHandler,
   'mfa-challenge': mfaChallengeHandler,
+  'native-exchange': nativeExchangeHandler,
   register: registerHandler,
   'resend-verification': resendVerificationHandler,
   'reset-password': resetPasswordHandler,
@@ -35,6 +37,7 @@ function resolveSlug(req: VercelRequest): string {
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
+  if (applyCorsHeaders(req, res)) return;
   const routeKey = resolveSlug(req);
   const target = ROUTES[routeKey];
   if (!target) {

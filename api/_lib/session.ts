@@ -32,12 +32,31 @@ export interface AuthenticatedSession {
   expiresAt: string;
 }
 
+export function extractSessionToken(
+  req: VercelRequest
+): { token: string; source: 'bearer' | 'cookie' } | null {
+  const authHeader = req.headers.authorization;
+  const authVal = Array.isArray(authHeader) ? authHeader[0] : authHeader;
+  if (typeof authVal === 'string' && authVal.startsWith('Bearer ')) {
+    const bearer = authVal.slice('Bearer '.length).trim();
+    if (bearer.length >= 32) {
+      return { token: bearer, source: 'bearer' };
+    }
+  }
+  const cookies = parseCookies(req);
+  const rawCookie = cookies[SESSION_COOKIE_NAME];
+  if (rawCookie) {
+    return { token: rawCookie, source: 'cookie' };
+  }
+  return null;
+}
+
 export async function createSessionCookies(
   req: VercelRequest,
   res: VercelResponse,
   userId: string,
   options?: { mfaVerified?: boolean }
-): Promise<{ sessionId: string; csrfToken: string }> {
+): Promise<{ sessionId: string; csrfToken: string; rawSessionToken: string }> {
   const rawSessionToken = generateSecureToken(32);
   const rawCsrfToken = generateSecureToken(24);
   const sessionId = sha256(rawSessionToken);
@@ -86,7 +105,7 @@ export async function createSessionCookies(
     })
   );
 
-  return { sessionId, csrfToken: rawCsrfToken };
+  return { sessionId, csrfToken: rawCsrfToken, rawSessionToken };
 }
 
 export function clearSessionCookies(res: VercelResponse): void {
@@ -111,11 +130,10 @@ export function clearSessionCookies(res: VercelResponse): void {
 }
 
 export async function getAuthenticatedSession(req: VercelRequest): Promise<AuthenticatedSession | null> {
-  const cookies = parseCookies(req);
-  const rawToken = cookies[SESSION_COOKIE_NAME];
-  if (!rawToken) return null;
+  const extracted = extractSessionToken(req);
+  if (!extracted) return null;
 
-  const sessionId = sha256(rawToken);
+  const sessionId = sha256(extracted.token);
   const res = await query<{
     session_id: string;
     user_id: string;

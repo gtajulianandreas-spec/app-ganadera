@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { query, withTransaction, withUserTransaction } from '../../_lib/db.js';
 import { hashIp, sha256 } from '../../_lib/crypto.js';
 import { getServerPepper } from '../../_lib/env.js';
-import { getClientIp, parseJsonBody, sendJson, verifyCsrfProtection } from '../../_lib/http.js';
+import { getClientIp, isNativeAppClient, parseJsonBody, sendJson, verifyCsrfProtection } from '../../_lib/http.js';
 import { checkRateLimit } from '../../_lib/rateLimit.js';
 import { createSessionCookies, getAuthenticatedSession } from '../../_lib/session.js';
 
@@ -495,12 +495,17 @@ export async function handleJoinCode(req: VercelRequest, res: VercelResponse): P
       return;
     }
 
+    let nativeSessionToken: string | undefined;
     if (joined.mintNewSession) {
-      await createSessionCookies(req, res, joined.userId);
+      const created = await createSessionCookies(req, res, joined.userId);
+      if (isNativeAppClient(req)) {
+        nativeSessionToken = created.rawSessionToken;
+      }
     }
 
     sendJson(res, 200, {
       ok: true,
+      ...(nativeSessionToken ? { nativeSessionToken } : {}),
       farmId: joined.farmId,
       role: joined.role,
       userId: joined.userId,

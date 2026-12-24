@@ -8,7 +8,7 @@ import {
   resolveEffectiveEntitlement,
 } from '../_lib/billing.js';
 import { isSuperAdminEmail } from '../_lib/env.js';
-import { parseJsonBody, sendJson, verifyCsrfProtection } from '../_lib/http.js';
+import { applyCorsHeaders, parseJsonBody, sendJson, verifyCsrfProtection } from '../_lib/http.js';
 import { getAuthenticatedSession } from '../_lib/session.js';
 import { recordSecurityEvent } from '../_lib/audit.js';
 import { logError } from '../_lib/logger.js';
@@ -46,6 +46,7 @@ function resolveAction(req: VercelRequest): string {
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
+  if (applyCorsHeaders(req, res)) return;
   try {
     const action = resolveAction(req);
 

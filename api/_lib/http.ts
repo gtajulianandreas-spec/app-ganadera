@@ -1,5 +1,10 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { getAllowedOrigins, isProduction } from './env.js';
+import {
+  getAllowedOrigins,
+  isNativeCapacitorOrigin,
+  isProduction,
+  NATIVE_CAPACITOR_ORIGINS,
+} from './env.js';
 import { sha256, timingSafeEqualHex } from './crypto.js';
 
 export function sendJson(res: VercelResponse, status: number, payload: unknown): void {
@@ -105,12 +110,68 @@ export function appendSetCookie(res: VercelResponse, cookieString: string): void
 }
 
 /**
+ * Strictly identifies a Capacitor native client sending both the custom header
+ * and an allowlisted Capacitor WebView origin.
+ */
+export function isNativeAppClient(req: VercelRequest): boolean {
+  const clientHeader = req.headers['x-muumoria-client'];
+  const clientVal = Array.isArray(clientHeader) ? clientHeader[0] : clientHeader;
+  const originHeader = req.headers.origin;
+  const originVal = Array.isArray(originHeader) ? originHeader[0] : originHeader;
+  if (clientVal !== 'capacitor-android' && clientVal !== 'capacitor-ios') {
+    return false;
+  }
+  return isNativeCapacitorOrigin(originVal);
+}
+
+/**
+ * Applies strict allowlist CORS headers for same-origin web and Capacitor native origins.
+ * Returns true if the request was an OPTIONS preflight and has already been ended.
+ */
+export function applyCorsHeaders(req: VercelRequest, res: VercelResponse): boolean {
+  const originHeader = req.headers.origin;
+  const origin = Array.isArray(originHeader) ? originHeader[0] : originHeader;
+  const allowed = new Set<string>([...getAllowedOrigins(), ...NATIVE_CAPACITOR_ORIGINS]);
+
+  if (origin && allowed.has(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+    res.setHeader('Access-Control-Allow-Credentials', 'true');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+    res.setHeader(
+      'Access-Control-Allow-Headers',
+      'Content-Type, Authorization, X-CSRF-Token, X-Muumoria-Client'
+    );
+  }
+
+  if (req.method === 'OPTIONS') {
+    res.status(204).end();
+    return true;
+  }
+  return false;
+}
+
+/**
  * Validates Origin/Referer against APP_BASE_URL and optionally validates double-submit CSRF token.
+ * Native Capacitor clients using an allowlisted Capacitor origin + Bearer token are exempt from
+ * cookie double-submit CSRF checks.
  */
 export function verifyCsrfProtection(
   req: VercelRequest,
   expectedCsrfTokenHash?: string
 ): { ok: boolean; reason?: string } {
+  if (isNativeAppClient(req)) {
+    if (expectedCsrfTokenHash) {
+      const authHeader = req.headers.authorization;
+      const authVal = Array.isArray(authHeader) ? authHeader[0] : authHeader;
+      if (typeof authVal === 'string' && authVal.startsWith('Bearer ')) {
+        return { ok: true };
+      }
+      return { ok: false, reason: 'Missing native bearer token' };
+    }
+    return { ok: true };
+  }
+
   const allowedOrigins = getAllowedOrigins();
   const origin = req.headers.origin;
   const referer = req.headers.referer;

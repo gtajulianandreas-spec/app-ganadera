@@ -1,9 +1,10 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { query } from './_lib/db.js';
-import { sendJson } from './_lib/http.js';
+import { applyCorsHeaders, sendJson } from './_lib/http.js';
 import { logError } from './_lib/logger.js';
 
 export default async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
+  if (applyCorsHeaders(req, res)) return;
   if (req.method !== 'GET') {
     sendJson(res, 405, { ok: false, error: 'Method not allowed' });
     return;

@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { query } from '../_lib/db.js';
 import { isVerifiedSuperAdmin } from '../_lib/env.js';
 import { getAuthenticatedSession } from '../_lib/session.js';
-import { parseJsonBody, sendJson, verifyCsrfProtection } from '../_lib/http.js';
+import { applyCorsHeaders, parseJsonBody, sendJson, verifyCsrfProtection } from '../_lib/http.js';
 import { checkRateLimit } from '../_lib/rateLimit.js';
 import { recordSecurityEvent } from '../_lib/audit.js';
 import { logError } from '../_lib/logger.js';
@@ -22,6 +22,7 @@ function resolveAction(req: VercelRequest): string {
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
+  if (applyCorsHeaders(req, res)) return;
   try {
     const auth = await getAuthenticatedSession(req);
     if (!auth) {

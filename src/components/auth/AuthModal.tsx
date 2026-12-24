@@ -14,6 +14,7 @@ import {
   WifiOff,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { isNativePlatform } from '../../services/apiConfig';
 import { PrivacyPolicyModal } from '../legal/PrivacyPolicyModal';
 
 export type AuthModalMode = 'login' | 'register' | 'forgot' | 'reset' | 'verify' | 'mfa';
@@ -272,12 +273,22 @@ export const AuthModal: React.FC<AuthModalProps> = ({ initialMode = 'login', onC
     setIsSubmitting(true);
     try {
       const consentAccepted = mode === 'register' && acceptedPrivacyPolicy && acceptedDataProcessing;
+      const native = isNativePlatform();
       const res = await apiFetch('/api/auth/google', {
         method: 'POST',
-        body: JSON.stringify({ redirect: '/', consentAccepted }),
+        body: JSON.stringify({
+          redirect: '/',
+          consentAccepted,
+          ...(native ? { nativeRedirect: true } : {}),
+        }),
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.authUrl) {
+        if (native) {
+          const { Browser } = await import('@capacitor/browser');
+          await Browser.open({ url: data.authUrl });
+          return;
+        }
         window.location.href = data.authUrl;
         return;
       }
