@@ -1,0 +1,128 @@
+name: Android Release Build (.aab / .apk)
+
+on:
+  workflow_dispatch:
+    inputs:
+      version_code:
+        description: 'Android versionCode (entero incremental para Play Console)'
+        required: false
+        default: '1'
+        type: string
+      version_name:
+        description: 'Android versionName visible (ej: 1.0.0)'
+        required: false
+        default: '1.0.0'
+        type: string
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+jobs:
+  build-android:
+    name: Build Debug APK & Release AAB
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      VITE_REVENUECAT_ANDROID_KEY: ${{ secrets.VITE_REVENUECAT_ANDROID_KEY }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Setup Java 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK components & accept licenses
+        run: |
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager "platforms;android-37" "build-tools;35.0.0"
+
+      - name: Install dependencies (locked)
+        run: npm ci
+
+      - name: Run typecheck and unit tests
+        run: npm run check
+
+      - name: Build web bundle & sync Capacitor Android
+        run: npm run android:sync
+
+      - name: Resolve version numbers
+        id: version
+        run: |
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            echo "code=${{ inputs.version_code }}" >> "$GITHUB_OUTPUT"
+            echo "name=${{ inputs.version_name }}" >> "$GITHUB_OUTPUT"
+          else
+            RAW_TAG="${GITHUB_REF_NAME#v}"
+            echo "code=${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+            echo "name=${RAW_TAG}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Decode upload keystore (if configured)
+        id: signing
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [[ -n "$KEYSTORE_B64" ]]; then
+            KEYSTORE_FILE="${RUNNER_TEMP}/muumoria-upload.keystore"
+            printf '%s' "$KEYSTORE_B64" | base64 --decode > "$KEYSTORE_FILE"
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+            echo "path=$KEYSTORE_FILE" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::ANDROID_KEYSTORE_BASE64 no está configurado; el .aab se generará sin firma."
+          fi
+
+      - name: Build debug APK and release AAB
+        working-directory: android
+        env:
+          ANDROID_KEYSTORE_PATH: ${{ steps.signing.outputs.path }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug bundleRelease \
+            -PandroidVersionCode="${{ steps.version.outputs.code }}" \
+            -PandroidVersionName="${{ steps.version.outputs.name }}"
+
+      - name: Cleanup temporary keystore
+        if: always()
+        run: rm -f "${RUNNER_TEMP}/muumoria-upload.keystore"
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: muumoria-android-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 14
+
+      - name: Upload release AAB
+        uses: actions/upload-artifact@v7
+        with:
+          name: muumoria-android-release-aab
+          path: android/app/build/outputs/bundle/release/app-release.aab
+          retention-days: 14
+
+      - name: Upload R8 mapping file (for Play Console crash deobfuscation)
+        uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: muumoria-android-r8-mapping
+          path: android/app/build/outputs/mapping/release/mapping.txt
+          if-no-files-found: ignore
+          retention-days: 14
