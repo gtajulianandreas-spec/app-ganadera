@@ -125,3 +125,15 @@ export function getMfaEncryptionKey(): Buffer {
     `${getServerPepper()}:muumoria_mfa_v1`;
   return crypto.createHash('sha256').update(raw).digest();
 }
+
+export function getRevenueCatConfig(): {
+  webhookAuthSecret: string | undefined;
+  secretApiKey: string | undefined;
+} {
+  const webhookAuthSecret = process.env.REVENUECAT_WEBHOOK_AUTH_SECRET?.trim();
+  const secretApiKey = process.env.REVENUECAT_SECRET_API_KEY?.trim();
+  return {
+    webhookAuthSecret: webhookAuthSecret && webhookAuthSecret.length > 0 ? webhookAuthSecret : undefined,
+    secretApiKey: secretApiKey && secretApiKey.length > 0 ? secretApiKey : undefined,
+  };
+}

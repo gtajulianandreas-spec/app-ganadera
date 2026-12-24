@@ -7,6 +7,7 @@ import {
   HERD_ALERTS_CHANNEL_ID,
 } from '../nativeNotifications';
 import { GpsService } from '../gpsService';
+import { mapStoreProductToPlanId } from '../nativeBilling';
 import type { SmartAlertItem } from '../../components/alerts/SmartAlertsModal';
 
 describe('Android Phase 3 — Native helpers & Web fallbacks', () => {
@@ -133,5 +134,13 @@ describe('Android Phase 3 — Native helpers & Web fallbacks', () => {
     );
     expect(inside.isValid).toBe(true);
     expect(inside.isWithinPerimeter).toBe(true);
+  });
+
+  it('mapStoreProductToPlanId maps Google Play, v5 base-plan suffixes, and App Store SKUs', () => {
+    expect(mapStoreProductToPlanId('muumoria_pro_monthly')).toBe('pro_monthly');
+    expect(mapStoreProductToPlanId('muumoria_pro_annual:base-plan')).toBe('pro_annual');
+    expect(mapStoreProductToPlanId('muumoria_pro_lifetime')).toBe('pro_lifetime');
+    expect(mapStoreProductToPlanId('com.muumoria.app.pro.monthly')).toBe('pro_monthly');
+    expect(mapStoreProductToPlanId('other')).toBeNull();
   });
 });

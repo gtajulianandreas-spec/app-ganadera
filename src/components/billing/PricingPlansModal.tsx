@@ -1,4 +1,4 @@
-﻿import React, { useState } from 'react';
+﻿import React, { useEffect, useState } from 'react';
 import {
   X,
   Check,
@@ -10,6 +10,7 @@ import {
   Crown,
   Users,
   Bot,
+  ExternalLink,
 } from 'lucide-react';
 import { useOptionalAuth } from '../../context/AuthContext';
 import { useEntitlement } from '../../context/EntitlementContext';
@@ -17,7 +18,15 @@ import {
   formatPlanPrice,
   isNativeMobileShell,
   type BillingPlanDTO,
+  type EffectiveEntitlementDTO,
 } from '../../services/billingService';
+import {
+  fetchNativeStoreOfferings,
+  PLAY_STORE_SUBSCRIPTIONS_URL,
+  purchaseNativePlan,
+  restoreNativePurchases,
+  type NativeStorePackage,
+} from '../../services/nativeBilling';
 
 interface PricingPlansModalProps {
   onClose: () => void;
@@ -37,29 +46,89 @@ export const PricingPlansModal: React.FC<PricingPlansModalProps> = ({
     offlineState,
     daysRemainingOffline,
     isReadOnly,
+    applyServerEntitlement,
+    refreshCatalogAndEntitlement,
   } = useEntitlement();
 
   const isNative = isNativeMobileShell();
   const [selectedPlanId, setSelectedPlanId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [isBusy, setIsBusy] = useState(false);
+  const [nativePackages, setNativePackages] = useState<Record<string, NativeStorePackage>>({});
 
   const activePlans = catalog.plans.filter((p) => p.active);
+
+  useEffect(() => {
+    if (!isNative) return;
+    let cancelled = false;
+    void fetchNativeStoreOfferings(auth?.user?.id).then((pkgs) => {
+      if (!cancelled) setNativePackages(pkgs);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [isNative, auth?.user?.id]);
+
+  const syncNativeEntitlementWithServer = async () => {
+    if (!auth?.apiFetch) return null;
+    const res = await auth.apiFetch('/api/billing/revenuecat-sync', { method: 'POST' });
+    const data = (await res.json().catch(() => ({}))) as {
+      ok?: boolean;
+      hasActiveEntitlement?: boolean;
+      entitlement?: EffectiveEntitlementDTO;
+      leaseToken?: string;
+      error?: string;
+    };
+    if (res.ok && data.ok && data.entitlement) {
+      applyServerEntitlement(data.entitlement, data.leaseToken);
+      await refreshCatalogAndEntitlement();
+      return data;
+    }
+    return data;
+  };
 
   const handleSelectPlan = async (plan: BillingPlanDTO) => {
     setFeedback(null);
     setSelectedPlanId(plan.planId);
 
-    if (!auth?.isAuthenticated) {
+    if (!auth?.isAuthenticated || !auth?.user?.id) {
       onClose();
       onOpenAuth?.();
       return;
     }
 
     if (isNative) {
-      setFeedback(
-        `Producto de tienda (${plan.appleProductId || plan.googleProductId}): las compras nativas de App Store y Google Play se activarán en Fase 3. Actualmente cuentas con acceso promocional completo.`
-      );
+      if (catalog.config.promoActive) {
+        setFeedback(
+          'Tienes acceso promocional gratuito completo activo. No necesitas realizar ningún pago todavía.'
+        );
+        return;
+      }
+
+      setIsBusy(true);
+      try {
+        const result = await purchaseNativePlan(plan.planId, auth.user.id);
+        if (result.cancelled) {
+          setFeedback('Compra cancelada. No se realizó ningún cargo.');
+          return;
+        }
+        if (!result.ok) {
+          setFeedback(result.error || 'No se pudo completar la compra en Google Play.');
+          return;
+        }
+        const synced = await syncNativeEntitlementWithServer();
+        if (synced?.ok) {
+          setFeedback('Compra verificada con Google Play. Tu licencia está activa.');
+        } else {
+          setFeedback(
+            'Compra realizada en Google Play. Si tu licencia tarda unos segundos en reflejarse, pulsa "Restaurar compras".'
+          );
+        }
+      } catch {
+        setFeedback('Error de conexión al validar tu compra con el servidor.');
+      } finally {
+        setIsBusy(false);
+      }
       return;
     }
 
@@ -90,9 +159,30 @@ export const PricingPlansModal: React.FC<PricingPlansModalProps> = ({
   };
 
   const handleRestoreNativePurchases = async () => {
-    setFeedback(
-      'Restauración de compras nativas lista para Fase 3 (StoreKit / Google Play Billing). Mientras tanto, inicia sesión con tu cuenta para sincronizar tu licencia.'
-    );
+    setFeedback(null);
+    if (!auth?.isAuthenticated || !auth?.user?.id) {
+      onClose();
+      onOpenAuth?.();
+      return;
+    }
+    setIsBusy(true);
+    try {
+      const restored = await restoreNativePurchases(auth.user.id);
+      if (!restored.ok) {
+        setFeedback(restored.error || 'No se pudieron restaurar las compras.');
+        return;
+      }
+      const synced = await syncNativeEntitlementWithServer();
+      if (restored.hasActiveEntitlement || synced?.hasActiveEntitlement) {
+        setFeedback('Compras restauradas y licencia sincronizada con tu cuenta.');
+      } else {
+        setFeedback('No se encontraron compras activas en esta cuenta de Google Play.');
+      }
+    } catch {
+      setFeedback('Sin conexión al servidor para verificar tus compras.');
+    } finally {
+      setIsBusy(false);
+    }
   };
 
   const promoEndsLabel = catalog.config.promoEndsAt
@@ -200,7 +290,7 @@ export const PricingPlansModal: React.FC<PricingPlansModalProps> = ({
               {isNative ? (
                 <>
                   <Smartphone className="w-4 h-4 text-[#173B33]" />
-                  <span>Gestión nativa vía tienda de aplicaciones</span>
+                  <span>Pagos seguros gestionados por Google Play</span>
                 </>
               ) : (
                 <>
@@ -289,7 +379,9 @@ export const PricingPlansModal: React.FC<PricingPlansModalProps> = ({
                     <div className="mt-4 pb-4 border-b border-[#E8E0D0]">
                       <div className="flex items-baseline gap-1.5">
                         <span className="text-2xl font-semibold text-[#173B33] tabular-nums">
-                          {formatPlanPrice(plan, preferredCurrency)}
+                          {isNative && nativePackages[plan.planId]?.priceString
+                            ? nativePackages[plan.planId].priceString
+                            : formatPlanPrice(plan, preferredCurrency)}
                         </span>
                         <span className="text-xs text-[#6B7A74]">
                           {plan.billingCycle === 'monthly'
@@ -333,7 +425,7 @@ export const PricingPlansModal: React.FC<PricingPlansModalProps> = ({
                       : isNative
                       ? catalog.config.promoActive
                         ? 'Incluido en acceso gratuito'
-                        : 'Adquirir en tienda'
+                        : 'Suscribirse en Google Play'
                       : catalog.config.promoActive
                       ? 'Pre-seleccionar plan (hoy $0)'
                       : 'Continuar con Wompi'}
@@ -378,17 +470,31 @@ export const PricingPlansModal: React.FC<PricingPlansModalProps> = ({
           {isNative && (
             <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2 border-t border-[#E8E0D0] text-[11px] text-[#6B7A74]">
               <span>
-                Las suscripciones se renuevan automáticamente salvo cancelación 24h antes en la tienda del
-                dispositivo. Lifetime es compra única no consumible para las funciones vigentes.
+                Las suscripciones se renuevan automáticamente salvo cancelación 24h antes en Google Play.
+                Lifetime es compra única no consumible para las funciones vigentes.
               </span>
-              <button
-                type="button"
-                onClick={handleRestoreNativePurchases}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#E8E0D0] bg-[#FAF6EF] text-[#173B33] font-bold shrink-0"
-              >
-                <RefreshCw className="w-3.5 h-3.5" />
-                Restaurar compras
-              </button>
+              <div className="flex items-center gap-2 shrink-0">
+                {entitlement?.provider === 'google_play' && !entitlement.isLifetime && (
+                  <a
+                    href={PLAY_STORE_SUBSCRIPTIONS_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-[#E8E0D0] bg-white text-[#173B33] font-semibold"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    Gestionar suscripción
+                  </a>
+                )}
+                <button
+                  type="button"
+                  disabled={isBusy}
+                  onClick={() => void handleRestoreNativePurchases()}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#E8E0D0] bg-[#FAF6EF] text-[#173B33] font-bold disabled:opacity-50"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${isBusy ? 'animate-spin' : ''}`} />
+                  Restaurar compras
+                </button>
+              </div>
             </div>
           )}
         </div>

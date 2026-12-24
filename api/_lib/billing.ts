@@ -383,7 +383,7 @@ export async function resolveEffectiveEntitlement(
   const hasPaidEntitlement =
     Boolean(row) &&
     (row!.is_lifetime ||
-      (['active', 'trialing', 'grace_period'].includes(row!.status) && periodValid));
+      (['active', 'trialing', 'grace_period', 'canceled'].includes(row!.status) && periodValid));
 
   const writeAllowed = promoNotExpired || !config.enforceReadOnly || hasPaidEntitlement;
   const status: EntitlementStatus = hasPaidEntitlement

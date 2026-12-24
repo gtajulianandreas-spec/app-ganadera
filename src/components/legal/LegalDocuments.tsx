@@ -129,8 +129,9 @@ export const PrivacyPolicyBody: React.FC = () => (
         <strong>Google OAuth 2.0</strong> (inicio de sesión opcional), <strong>Google Gemini API</strong> (consultas
         opcionales al asistente IA), <strong>Resend</strong> (correo transaccional),{' '}
         <strong>Have I Been Pwned</strong> (verificación de claves filtradas mediante k-anonimato de 5 caracteres SHA-1,
-        sin enviar contraseñas), <strong>Google Fonts</strong> (tipografías web) y <strong>Wompi</strong> (cuando se
-        habiliten pagos web en Colombia/exterior). <em>[Revisión legal recomendada para contratos DPA y transferencias
+        sin enviar contraseñas), <strong>Google Fonts</strong> (tipografías web),{' '}
+        <strong>Google Play Billing y RevenueCat</strong> (procesamiento de compras y validación de suscripciones en
+        la app Android) y <strong>Wompi</strong> (cuando se habiliten pagos web en Colombia/exterior). <em>[Revisión legal recomendada para contratos DPA y transferencias
         internacionales hacia EE. UU.]</em>
       </p>
     </section>

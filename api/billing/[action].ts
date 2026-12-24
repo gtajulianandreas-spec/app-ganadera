@@ -7,8 +7,20 @@ import {
   recordBillingAuditTx,
   resolveEffectiveEntitlement,
 } from '../_lib/billing.js';
-import { isSuperAdminEmail } from '../_lib/env.js';
-import { applyCorsHeaders, parseJsonBody, sendJson, verifyCsrfProtection } from '../_lib/http.js';
+import { getRevenueCatConfig, isSuperAdminEmail } from '../_lib/env.js';
+import {
+  applyRevenueCatWebhookEvent,
+  RevenueCatConfigError,
+  syncRevenueCatSubscriberForUser,
+  verifyWebhookAuthorization,
+} from '../_lib/revenuecat.js';
+import {
+  applyCorsHeaders,
+  isNativeAppClient,
+  parseJsonBody,
+  sendJson,
+  verifyCsrfProtection,
+} from '../_lib/http.js';
 import { getAuthenticatedSession } from '../_lib/session.js';
 import { recordSecurityEvent } from '../_lib/audit.js';
 import { logError } from '../_lib/logger.js';
@@ -58,15 +70,22 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
           ? rawCountry.trim().toUpperCase()
           : null;
       const recommendedCurrency = countryCode === 'CO' ? 'COP' : countryCode ? 'USD' : null;
+      const isNative = isNativeAppClient(req);
       sendJson(res, 200, {
         ok: true,
         countryCode,
         recommendedCurrency,
-        gateway: {
-          primaryWebProvider: 'wompi',
-          supportedCurrencies: ['COP', 'USD'],
-          supportedRailsCop: ['PSE', 'Nequi', 'Bancolombia', 'Tarjeta'],
-        },
+        gateway: isNative
+          ? {
+              primaryWebProvider: 'google_play',
+              supportedCurrencies: ['COP', 'USD'],
+              supportedRailsCop: [],
+            }
+          : {
+              primaryWebProvider: 'wompi',
+              supportedCurrencies: ['COP', 'USD'],
+              supportedRailsCop: ['PSE', 'Nequi', 'Bancolombia', 'Tarjeta'],
+            },
         ...catalog,
       });
       return;
@@ -209,8 +228,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       if (parsed.data.channel !== 'web') {
         sendJson(res, 400, {
           ok: false,
-          code: 'NATIVE_IAP_PHASE3',
-          error: 'Las compras dentro de App Store y Google Play se habilitarán en la Fase 3 nativa.',
+          code: 'USE_NATIVE_STORE_BILLING',
+          error: 'En Android las suscripciones se gestionan directamente mediante Google Play.',
         });
         return;
       }
@@ -238,6 +257,64 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
           : 'La pasarela de pago Wompi (Fase 2) se activará antes de finalizar el acceso gratuito.',
       });
       return;
+    }
+
+    if (action === 'revenuecat-webhook' && req.method === 'POST') {
+      const { webhookAuthSecret } = getRevenueCatConfig();
+      if (!webhookAuthSecret) {
+        sendJson(res, 503, { ok: false, error: 'Webhook de RevenueCat no configurado.' });
+        return;
+      }
+      const authHeader =
+        typeof req.headers.authorization === 'string' ? req.headers.authorization : undefined;
+      if (!verifyWebhookAuthorization(authHeader, webhookAuthSecret)) {
+        sendJson(res, 401, { ok: false, error: 'Autorización inválida.' });
+        return;
+      }
+
+      const result = await applyRevenueCatWebhookEvent(parseJsonBody(req));
+      if (!result.ok && result.invalidPayload) {
+        sendJson(res, 400, { ok: false, error: 'Payload de webhook inválido.' });
+        return;
+      }
+      sendJson(res, 200, result);
+      return;
+    }
+
+    if (action === 'revenuecat-sync' && req.method === 'POST') {
+      const session = await getAuthenticatedSession(req);
+      if (!session) {
+        sendJson(res, 401, { ok: false, error: 'Autenticación requerida.' });
+        return;
+      }
+      const csrf = verifyCsrfProtection(req, session.csrfTokenHash);
+      if (!csrf.ok) {
+        sendJson(res, 403, { ok: false, error: 'Token CSRF inválido.' });
+        return;
+      }
+
+      try {
+        const syncResult = await syncRevenueCatSubscriberForUser(session.userId);
+        const resolved = await resolveEffectiveEntitlement(session.userId);
+        sendJson(res, 200, {
+          ok: true,
+          synced: syncResult.synced,
+          hasActiveEntitlement: syncResult.hasActiveEntitlement,
+          ...resolved,
+        });
+        return;
+      } catch (err) {
+        if (err instanceof RevenueCatConfigError) {
+          sendJson(res, 503, {
+            ok: false,
+            code: 'REVENUECAT_NOT_CONFIGURED',
+            error:
+              'La validación de compras de Google Play aún no está configurada en el servidor.',
+          });
+          return;
+        }
+        throw err;
+      }
     }
 
     sendJson(res, 404, { ok: false, error: 'Billing endpoint not found.' });

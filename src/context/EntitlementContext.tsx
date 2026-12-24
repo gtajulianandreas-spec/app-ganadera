@@ -12,7 +12,8 @@ import {
   type OfflineLicenseState,
 } from '../services/billingService';
 import { syncEngine } from '../sync/engine';
-import { resolveApiUrl } from '../services/apiConfig';
+import { resolveApiUrl, isNativePlatform } from '../services/apiConfig';
+import { initNativeBilling, logoutNativeBilling } from '../services/nativeBilling';
 
 interface EntitlementContextValue {
   catalog: BillingCatalogResponse;
@@ -133,6 +134,13 @@ export const EntitlementProvider: React.FC<{ children: React.ReactNode }> = ({ c
   useEffect(() => {
     if (!userId) {
       setLiveEntitlement(null);
+      if (isNativePlatform()) {
+        void logoutNativeBilling();
+      }
+      return;
+    }
+    if (isNativePlatform()) {
+      void initNativeBilling(userId);
     }
   }, [userId]);
 
